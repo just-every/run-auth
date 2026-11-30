@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 (30 Nov 2026)
+
+Release carries the site bundle for the Run Edit Run catalogue.
+
 ## 0.1.2 (26 Nov 2026)
 
 The hosted demo. No migrations; an installation's sign-in is unchanged.

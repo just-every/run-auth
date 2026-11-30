@@ -1,8 +1,8 @@
 {
-  "version": "0.1.2",
-  "previousVersion": "0.1.1",
-  "date": "2026-11-26",
-  "publicReleaseNotes": "Adds the hosted demo: each release deploys demo.run-auth.com, where a visitor gets their own copy of Auth signed in as its owner. No migrations; existing installations are unchanged.",
+  "version": "0.1.3",
+  "previousVersion": "0.1.2",
+  "date": "2026-11-30",
+  "publicReleaseNotes": "Release carries the site bundle for the Run Edit Run catalogue.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Use the committed setup manifest and deployment specification. Keep existing issuer and database migration history. Follow docs/backup-and-restore.md before moving an installation."
