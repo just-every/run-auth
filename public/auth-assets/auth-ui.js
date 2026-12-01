@@ -17,6 +17,11 @@
   }
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
+    invalid_swa_url: 'Enter the app’s exact HTTPS sign-in URL. Local Auth also allows HTTP loopback addresses.',
+    invalid_swa_selectors: 'Enter distinct CSS selectors for the username and password inputs.',
+    invalid_swa_credential: 'Enter both the app username and password.',
+    swa_url_in_use: 'A password-only app already uses that sign-in URL.',
+    launcher_access_unavailable: 'You no longer have access to that app. Reload Your apps.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,

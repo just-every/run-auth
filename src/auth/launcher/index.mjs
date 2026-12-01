@@ -52,6 +52,7 @@ export async function launcherOpen(ctx,request) {
  const s=await requireSession(ctx,request),id=new URL(request.url).searchParams.get('id');
  const tile=(await launcher(ctx,s.person_id)).find(t=>t.id===id);
  if(!tile||tile.state!=='ready'||!tile.launch)fail('launcher_access_unavailable',403);
+ if(tile.kind==='swa'&&!tile.credentialSaved)fail('swa_credential_required',404);
  await run(ctx,`INSERT INTO auth_launcher_preferences(person_id,tile_id,last_used_at) VALUES(?,?,?) ON CONFLICT(person_id,tile_id) DO UPDATE SET last_used_at=excluded.last_used_at`,s.person_id,tile.id,ctx.now());
  return new Response(null,{status:303,headers:{location:tile.launch,'cache-control':'no-store','referrer-policy':'no-referrer'}});
 }

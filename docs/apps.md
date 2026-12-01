@@ -36,4 +36,8 @@ When adding a native app, administrators can set its **App sign-in URL**. SAML a
 
 Administrators add **Group bookmarks** on **Company apps**, choosing a name, URL, icon and group. Only current group members see these links. They carry no Auth credential or protocol assertion. Removing membership hides the tile and refuses its saved launch address. Bookmarks do not control access to the external website itself.
 
-Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. Password extension support, RER local linking and vendor qualification remain pending.
+Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. RER local linking and vendor qualification remain pending.
+
+### Password-only apps in Chrome
+
+An administrator adds the app's exact sign-in URL and form selectors, then assigns it to employees or groups. On **My account**, each assigned employee saves their app username and password and opens the app from its tile. With the unpacked **Auth sign-in** Chrome extension connected to the company's Auth site, **Fill and sign in** submits the app's sign-in form. Auth checks current access each time. See [the company apps guide](../COMPANY-APPS.md#password-only-apps-in-chrome) for setup.

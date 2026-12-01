@@ -30,7 +30,10 @@ async function passwordSite(t,credential) {
   res.writeHead(404).end();
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- t.after(()=>new Promise(resolve=>server.close(resolve)));
+ t.after(()=>new Promise(resolve=>{
+  server.close(resolve);
+  server.closeAllConnections();
+ }));
  site.signIn=`http://localhost:${server.address().port}/signin`;
  site.session=`http://localhost:${server.address().port}/session`;
  return site;
@@ -38,6 +41,8 @@ async function passwordSite(t,credential) {
 
 async function extensionBrowser(t) {
  const directory=await mkdtemp(join(tmpdir(),'auth-chrome-'));
+ let context;
+ t.after(async()=>{try {await context?.close();} finally {await rm(directory,{recursive:true,force:true});}});
  const extension=join(directory,'extension');
  await cp(new URL('../../extensions/chrome/',import.meta.url),extension,{recursive:true});
  const path=join(extension,'manifest.json');
@@ -46,12 +51,12 @@ async function extensionBrowser(t) {
  const manifest=JSON.parse(await readFile(path,'utf8'));
  manifest.host_permissions=['http://localhost/*'];
  await writeFile(path,JSON.stringify(manifest));
- const context=await chromium.launchPersistentContext(join(directory,'profile'),{
+ context=await chromium.launchPersistentContext(join(directory,'profile'),{
   channel:'chromium',headless:true,executablePath:process.env.AUTH_CHROMIUM||undefined,
+  ignoreDefaultArgs:['--disable-extensions'],
   args:['--no-sandbox','--use-mock-keychain','--password-store=basic',
    `--disable-extensions-except=${extension}`,`--load-extension=${extension}`],
  });
- t.after(async()=>{try {await context.close();} finally {await rm(directory,{recursive:true,force:true});}});
  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
  const popup=await context.newPage();
  await popup.goto(new URL('popup.html',worker.url()).href);
@@ -101,7 +106,7 @@ test('Chrome fills an assigned employee’s saved sign-in on the configured page
  await expect(appPanel.getByText('Password sign-in · Individual credentials')).toBeVisible();
  await appPanel.getByLabel('Give access to').selectOption({label:email});
  await appPanel.getByRole('button',{name:'Assign',exact:true}).click();
- await expect(appPanel.getByText(email,{exact:true})).toBeVisible();
+ await expect(appPanel.getByRole('button',{name:'Remove access'})).toBeVisible();
 
  await account.goto(app.origin+'/app/account');
  const tile=account.locator('[data-launcher-tile]').filter({hasText:'Stockroom'});
@@ -142,12 +147,17 @@ test('Chrome fills an assigned employee’s saved sign-in on the configured page
  assert.equal(lookalike.posts,0);
  site.action='/session';
 
+ // Direct visits use the same live release path as the launcher.
+ await target.goto(site.signIn);
+ assert.equal(await fill(target),'Sign-in submitted.');
+ await expect(target.getByRole('heading',{name:'Signed in to Stockroom'})).toBeVisible();
+
  await appPanel.getByRole('button',{name:'Remove access'}).click();
  await expect(appPanel.getByText('Nobody is assigned yet.')).toBeVisible();
  await target.goto(site.signIn);
  assert.equal(await fill(target),denied);
  await expect(target.getByLabel('Password')).toHaveValue('');
- assert.equal(site.posts,1);
+ assert.equal(site.posts,2);
  await account.reload();
  await expect(tile).toHaveCount(0);
 });

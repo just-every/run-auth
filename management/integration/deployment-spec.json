@@ -486,6 +486,12 @@
       "name": "0081_owner_signins.sql",
       "sha256": "282371e5a3e6f3bfb228eb43ed8c99f6550d43634cf1f1f34794aa819060ab9f",
       "sql": "-- One-time owner sign-in grants minted by rer signin with the deployment's\n-- Cloudflare credentials. Only the token digest is stored.\nCREATE TABLE IF NOT EXISTS oa_owner_signins (\n id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id), operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0082_auth_swa.sql",
+      "sha256": "71c9f7c04b19308089c5c46f7643ba98bfc6288016fd1212aaf71610c79c7525",
+      "sql": "-- Keep the password recipe separate from the existing SAML and OIDC settings.\nCREATE TABLE auth_swa_apps (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n username_selector TEXT NOT NULL,\n password_selector TEXT NOT NULL\n);\n\nCREATE TABLE auth_swa_credentials (\n app_id TEXT NOT NULL REFERENCES auth_swa_apps(app_id) ON DELETE CASCADE,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n sealed_credential TEXT NOT NULL,\n PRIMARY KEY(app_id,person_id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

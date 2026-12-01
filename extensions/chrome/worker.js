@@ -7,7 +7,7 @@ const results = {
   factor_step_up_required: 'Confirm your sign-in method in Auth, then try again.',
 }
 
-export async function fillTab(tabId) {
+async function fillTab(tabId) {
   const {issuer} = await chrome.storage.local.get('issuer')
   if (!issuer) return 'Connect your Auth site first.'
   const site = authSite(issuer)
@@ -20,16 +20,16 @@ export async function fillTab(tabId) {
     return results.launcher_access_unavailable
   }
 
-  const account = issuer + '/app/account'
+  const account = issuer + '/app'
   const tabs = await chrome.tabs.query({url: site.permission})
-  const authTab = tabs.find(tab => tab.id !== tabId && tab.url === account)
+  const authTab = tabs.find(tab => tab.id !== tabId && tab.url?.split(/[?#]/, 1)[0] === account)
   if (!authTab) return 'Open My account on your connected Auth site and leave it open.'
 
   const [{result}] = await chrome.scripting.executeScript({
     target: {tabId: authTab.id},
     args: [account, issuer + '/api/auth/launcher/swa/fill', pageUrl],
     func: async (account, endpoint, pageUrl) => {
-      if (location.href !== account) return {error: 'sign_in_required'}
+      if (location.origin + location.pathname !== account) return {error: 'sign_in_required'}
       const response = await fetch(endpoint, {
         method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
         headers: {'content-type': 'application/json'}, body: JSON.stringify({pageUrl}),

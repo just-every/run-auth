@@ -27,6 +27,7 @@ test('password-only credentials are individual, encrypted, tenant-bound and reau
  const grant=(principalId)=>command('company-apps/assign',{appId,principalType:'person',principalId});
  assert.equal((await grant('employee')).status,200);
  assert.equal((await grant('colleague')).status,200);
+ assert.equal((await r.call('/api/auth/launcher/open?id='+appId,{cookie:employee})).status,404);
  const saved=await command('launcher/swa/save',{appId,...own,personId:'colleague'},employee);
  assert.equal(saved.status,200);
  assert.ok(!(await saved.text()).includes(own.password));
@@ -36,6 +37,9 @@ test('password-only credentials are individual, encrypted, tenant-bound and reau
  assert.ok(!JSON.stringify(stored).includes(own.username)&&!JSON.stringify(stored).includes(own.password));
  assert.ok(!portableTables().includes('auth_swa_credentials'));
  assert.ok(portableTables().includes('auth_swa_apps'));
+ const open=await r.call('/api/auth/launcher/open?id='+appId,{cookie:employee});
+ assert.equal(open.status,303);
+ assert.equal(open.headers.get('location'),recipe.launchUrl);
 
  const fill={pageUrl:recipe.launchUrl};
  assert.equal((await command('launcher/swa/fill',fill,colleague)).status,404);
