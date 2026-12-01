@@ -223,6 +223,10 @@ export interface DirectoryPerson {
   conflicts: { field: string }[]
   groups: { id: string; name: string; via: 'manual' | 'rule'; why?: string[] }[]
   apps: { appId: string; app: string; role: string | null }[]
+  offboarding?: {
+    localDeniedAt: number
+    apps: { appId: string; name: string; status: 'pending' | 'needs_attention' | 'verified'; dispatchedAt: number | null; verifiedAt: number | null; operation: 'deactivate' | 'delete' | 'none' | null }[]
+  } | null
 }
 export interface DirectoryAttribute { key: string; label: string; type: string; choices: string[] | null; visibility: string; employeeEditable: boolean; standard: boolean }
 export interface DirectoryGroup {

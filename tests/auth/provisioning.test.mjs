@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
 import {scimServer} from './scim-server.mjs';
+import {emailSession} from './runtime.mjs';
+import {register} from './webauthn.mjs';
 
 const BASE='https://scim.example.com/scim/v2';
 const remote=(scim,externalId)=>[...scim.users.values()].find(u=>u.externalId===externalId);
@@ -98,6 +100,146 @@ test('a provider answering 429 and 503, or losing a response, is retried until i
  scim.fail(10,503);await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'carol'});
  r.now+=16*60000;const model=await appModel(r,app.id);
  assert.equal(model.provisioning.lastError,'http_503');assert.equal(model.obligations.find(o=>o.subject_id==='carol').overdue,true);
+});
+
+test('directory termination keeps a per-worker SCIM plan pending across restart until remote removal is read back',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ const healthy=await scimServer(t);
+ r.edges={'https://healthy-scim.example.com':healthy.url};
+ await connect();
+ const other=await addApp(r,{name:'Healthy app',entityId:'https://healthy.example.com',acsUrl:'https://healthy.example.com/acs',assign:[]});
+ const cmd=async(path,data,status=200)=>{
+  const res=await r.admin(path,data);assert.equal(res.status,status,await res.clone().text());return res.json();
+ };
+ await cmd('provisioning/connect',{appId:other.id,baseUrl:'https://healthy-scim.example.com/scim/v2',token:healthy.token,deprovision:'delete'},201);
+ for(const appId of [app.id,other.id])await cmd('company-apps/assign',{appId,principalType:'person',principalId:'ada'});
+ await cmd('company-apps/assign',{appId:app.id,principalType:'person',principalId:'bob'});
+ const user=remote(scim,'ada'),deleted=remote(healthy,'ada');assert.equal(user.active,true);assert.equal(deleted.active,true);
+ const directory='/api/auth/directory?state=terminated';
+ const plan=async()=>{
+  const res=await r.call(directory,{cookie:r.owner.cookie});assert.equal(res.status,200);
+  const {people}=await res.json();assert.deepEqual(people.map(p=>p.id),['ada']);return people[0].offboarding;
+ };
+ const state=async appId=>(await plan()).apps.find(a=>a.appId===appId);
+ const local=async()=> (await r.call('/api/auth/launcher',{cookie:r.ada})).status;
+ const maintain=async()=>assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(await local(),200);
+ scim.fail(1,503);
+ await cmd('directory/edit',{personId:'ada',state:'terminated'});
+ assert.equal(await local(),401);
+ assert.equal((await r.call(directory,{cookie:r.bob})).status,403);
+ const started=await plan();assert.equal(started.localDeniedAt,r.now);
+ assert.equal((await state(app.id)).status,'pending');assert.equal((await state(app.id)).verifiedAt,null);assert.equal(user.active,true);
+ const verifiedDelete=await state(other.id);assert.equal(verifiedDelete.status,'verified');assert.equal(verifiedDelete.operation,'delete');
+ assert.equal(remote(healthy,'ada'),undefined);assert.equal(healthy.log.at(-1).path,`/scim/v2/Users/${deleted.id}`);assert.equal(healthy.log.at(-1).method,'GET');
+
+ await r.restart();
+ assert.equal(await local(),401);assert.deepEqual(await plan(),started);
+ // Recovery accepts the deactivation but Auth loses the write response.
+ r.now+=30001;scim.lose(503,'PATCH');await maintain();
+ const unconfirmed=await state(app.id);assert.equal(user.active,false);assert.equal(unconfirmed.status,'pending');
+ assert.equal(unconfirmed.verifiedAt,null);assert.equal(unconfirmed.dispatchedAt,r.now);
+ const writes=scim.writes().length;
+ r.now+=60001;await maintain();
+ const verified=await state(app.id);assert.equal(verified.status,'verified');assert.equal(verified.operation,'deactivate');
+ assert.equal(verified.dispatchedAt,unconfirmed.dispatchedAt);assert.equal(verified.verifiedAt,r.now);
+ assert.equal(scim.log.at(-1).method,'GET');assert.equal(scim.log.at(-1).path,`/scim/v2/Users/${user.id}`);
+ assert.equal(scim.writes().length,writes,'readback completes the plan without repeating the deactivation');
+ assert.equal(remote(scim,'bob').active,true);assert.equal(await local(),401);
+
+ user.active=true;
+ r.now++;
+ const sync=await r.call('/api/auth/provisioning/sync',{method:'POST',data:{appId:app.id},cookie:r.owner.cookie});
+ assert.equal(sync.status,200);
+ assert.equal(user.active,false);assert.ok((await state(app.id)).verifiedAt>verified.verifiedAt);
+
+ r.now++;
+ healthy.users.set(deleted.id,{...deleted,active:false});
+ await cmd('provisioning/sync',{appId:other.id});
+ assert.equal(remote(healthy,'ada'),undefined,'delete policy also removes inactive remote accounts');
+ assert.ok((await state(other.id)).verifiedAt>verifiedDelete.verifiedAt);
+});
+
+test('the scheduled worker resumes SCIM offboarding after interruption immediately after the directory commit',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ // The remote create reached the app without returning a resource ID to Auth.
+ scim.lose(503);
+ assert.equal((await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'})).status,200);
+ assert.equal(remote(scim,'ada').active,true);
+ const org=await (await r.admin('organizations/create',{name:'Second employer'})).json();
+ const employer={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(`/org/${org.id}${path}`,options)};
+ const owner=await register(employer,await emailSession(employer,'owner@example.com'));
+ const employerAdmin=(path,data)=>employer.call('/api/auth/'+path,{method:'POST',data,cookie:owner.cookie});
+ assert.equal((await employerAdmin('organizations/invite',{email:'ada@example.com',name:'Second employer worker'})).status,201);
+ const member=await emailSession(employer,'ada@example.com');
+ const memberId=(await (await employer.call('/api/auth/me',{cookie:member})).json()).user.id;
+ assert.equal((await employerAdmin('directory/edit',{personId:memberId,state:'terminated'})).status,200);
+
+ const interrupted=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:'ada',state:'terminated'},cookie:r.owner.cookie,offboardingFault:true});
+ assert.equal(interrupted.status,500);
+ assert.equal((await r.call('/api/auth/me',{cookie:r.ada})).status,401);
+ assert.equal(remote(scim,'ada').active,true);
+ const directory='/api/auth/directory?state=terminated';
+ const rootPlan=async()=>{
+  const result=await r.call(directory,{cookie:r.owner.cookie});assert.equal(result.status,200);
+  return (await result.json()).people[0].offboarding;
+ };
+ assert.equal((await rootPlan()).apps[0].status,'pending');
+ const isolated=await employer.call(directory,{cookie:owner.cookie});assert.equal(isolated.status,200);
+ const {people}=await isolated.json();assert.deepEqual(people.map(p=>p.id),[memberId]);assert.deepEqual(people[0].offboarding.apps,[]);
+
+ await r.restart();
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(remote(scim,'ada').active,false);
+ assert.equal((await rootPlan()).apps[0].status,'verified');
+ assert.equal(scim.writes().filter(w=>w.method==='POST').length,1);
+});
+
+test('SCIM offboarding checks the stable identity when its stored remote ID disappears',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'});
+ const original=remote(scim,'ada');
+ assert.ok(original);
+ const replacement={...original,id:'replacement-user'};
+ scim.users.delete(original.id);
+ scim.users.set(replacement.id,replacement);
+ scim.fail(1,503);
+ await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'bob'});
+ assert.equal(remote(scim,'bob'),undefined);
+ for(const personId of ['ada','bob']) {
+  const response=await r.admin('directory/edit',{personId,state:'terminated'});
+  assert.equal(response.status,200);
+ }
+ const response=await r.call('/api/auth/directory?state=terminated',{cookie:r.owner.cookie});
+ assert.equal(response.status,200);
+ const {people}=await response.json();
+ assert.deepEqual(people.map(({id,offboarding})=>[id,offboarding.apps[0].status,offboarding.apps[0].operation]),
+  [['ada','verified','deactivate'],['bob','verified','none']]);
+ assert.equal(replacement.active,false);
+ assert.ok(scim.log.some(({method,path})=>method==='GET'&&path==='/scim/v2/Users/replacement-user'));
+});
+
+test('SCIM group membership is removed after restart even when the leaver account still needs verification',async t=>{
+ const {r,scim,app,connect}=await provisioned(t);
+ await connect();
+ const group=await (await r.admin('groups/create',{name:'Sales'})).json();
+ for(const email of ['ada@example.com','bob@example.com']) {
+  assert.equal((await r.admin('groups/add',{groupId:group.id,email})).status,200);
+ }
+ assert.equal((await r.admin('company-apps/assign',{appId:app.id,principalType:'group',principalId:group.id})).status,200);
+ const [remoteGroup]=scim.groups.values();
+ assert.equal(remoteGroup.members.length,2);
+ const interrupted=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:'ada',state:'terminated'},cookie:r.owner.cookie,offboardingFault:true});
+ assert.equal(interrupted.status,500);
+ await r.restart();
+ scim.fail(1,503);
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(remote(scim,'ada').active,true);
+ assert.deepEqual(remoteGroup.members.map(member=>member.value),[remote(scim,'bob').id]);
+ const directory=await r.call('/api/auth/directory?state=terminated',{cookie:r.owner.cookie});
+ assert.equal((await directory.json()).people[0].offboarding.apps[0].status,'pending');
 });
 
 test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{

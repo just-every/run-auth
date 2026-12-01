@@ -40,6 +40,10 @@ The owner changes a role with **Update role** on the person's row.
 
 **Suspend** ends a person's access at once: their Auth sessions end and every app you linked is told to sign them out. Suspended people stay on the list, so you keep their history.
 
+## Terminate a worker
+
+On **People**, open **Edit**, set **State** to **Terminated**, and save. Auth blocks the worker's access immediately. Open **SCIM offboarding** on their row to see which apps have verified removal and which still need attention. Pending checks resume after a restart. An app is marked verified when Auth reads back that the account is inactive or absent, according to the app's provisioning settings. If a connector needs attention, check it on **Apps** and retry provisioning after fixing it.
+
 ## Everyone at once
 
 Moving from Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud? **Move people in** stages your provider's user export so you can review and admit people as invitations. See [Move people in](/docs/move-in).
