@@ -15,6 +15,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),primary=page;
+ await page.clock.install();
  page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(30000);
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
@@ -26,7 +27,19 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
   const results=await new AxeBuilder({page}).analyze();
   assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],`${width} ${theme} ${name}`);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}px`);
-  for(const control of await page.locator('[data-tooltip]:visible').all()){await page.mouse.move(0,0);await control.blur();await expect(page.getByRole('tooltip')).toBeHidden();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();}
+  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+10000));
+  try {
+   const tooltip=page.getByRole('tooltip');
+   for(const control of await page.locator('[data-tooltip]:visible').all()){
+    await page.mouse.move(0,0);await control.blur();await expect(tooltip).toBeHidden();
+    await control.hover();await page.clock.runFor(150);await expect(tooltip).toBeHidden();
+    await page.clock.runFor(200);await expect(tooltip).toBeVisible();
+    await page.mouse.move(0,0);await control.focus();assert.equal(await tooltip.isVisible(),true);
+    await page.keyboard.press('Escape');await control.blur();
+   }
+  } finally {
+   await page.clock.resume();
+  }
   await page.screenshot({path:join(directory,`directory-${name}-${width}-${theme}.png`),fullPage:true});
  }});
  const row=name=>page.locator('[data-person-row]',{hasText:name});
@@ -119,7 +132,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await saved(()=>bulk.getByRole('button',{name:'Apply preview'}).click());
  await expect(row('Erin Park')).toContainText('Employee · Platform · US');await expect(page.locator('.group-row',{hasText:'Engineering staff'})).toContainText('No members');
  // The employee's own profile: she edits her name; then the HR system takes it and the page says so.
- const mine=await employee.newPage();await mine.goto(app.origin+'/app/account');
+ const mine=await employee.newPage();await mine.clock.install();await mine.goto(app.origin+'/app/account');
  await mine.getByLabel('Name',{exact:true}).fill('Erin P. Park');
  await expect(mine.getByText('Saved',{exact:true})).toBeVisible();await mine.reload();
  await expect(mine.getByLabel('Name',{exact:true})).toHaveValue('Erin P. Park');await expect(mine.getByRole('heading',{name:'Erin P. Park'})).toBeVisible();

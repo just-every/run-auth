@@ -21,6 +21,7 @@ export async function erasurePortability(t) {
  const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
  await command('directory/attributes',{name:'archive_shift',label:'Archive shift',type:'choice',choices:['day','closing'],visibility:'admin'},201);
+ const retained=await command('directory/onboard',{email:'retained@northwind.example.com',name:'Retained worker',invite:false,set:{'x.archive_shift':'closing'}},201);
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
  const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
  const cli=async(args,expected=0)=>{
@@ -40,7 +41,6 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
- await command('directory/edit',{personId:ownerId,set:{'x.archive_shift':'closing'}});
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -72,7 +72,7 @@ export async function erasurePortability(t) {
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const directory=await (await app.get('/api/auth/directory?f.x.archive_shift=closing',{cookie:cookieOf(confirmed)})).json();
  assert.deepEqual(directory.attributes.find(field=>field.key==='x.archive_shift'),{key:'x.archive_shift',label:'Archive shift',type:'choice',choices:['day','closing'],visibility:'admin',employeeEditable:false,standard:false});
- assert.deepEqual(directory.people.map(person=>[person.id,person.fields['x.archive_shift']]),[[ownerId,{value:'closing',source:'manual',also:[]}]]);
+ assert.deepEqual(directory.people.map(person=>[person.id,person.fields['x.archive_shift']]),[[retained.id,{value:'closing',source:'manual',also:[]}]]);
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or

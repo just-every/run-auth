@@ -4328,11 +4328,11 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "b6ac13576de11f47fb3fcb9ec10bd8d40fa73508a48c54fa964ebe91c0458108",
+      "sha256": "c63e6ea295aeb3a2f47aa8510445921b6e258d849af07cbbf35632aea200b434",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "6a825f71b9b9339af2eefc1d889493cd3b4b490189dea77d428909ac5947a34e",
+      "sha256": "466fd3da3674465f013ca7e752b9133b219848277bd47761039ffcf22a1f43f8",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
