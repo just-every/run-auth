@@ -9,6 +9,7 @@ const groups = {
   'auth_app_role_order', 'auth_app_reductions', 'auth_app_denials', 'auth_privileged_resources', 'auth_privileged_app_roles', 'auth_decision_operations',
   'auth_reviews', 'auth_review_items', 'auth_review_events', 'auth_review_schedules',
   'auth_retention_expiry', 'auth_retention_policy', 'auth_retention_holds', 'auth_request_policies', 'auth_access_requests',
+  'auth_request_manager_policies', 'auth_request_manager_steps',
   'auth_obligations', 'auth_obligation_history', 'auth_followup_cases',
   'auth_offboarding_plans', 'auth_offboarding_apps',
   'auth_activity', 'auth_activity_details', 'auth_app_assignments', 'auth_apps',

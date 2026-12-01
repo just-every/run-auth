@@ -19,7 +19,9 @@
     employee_passkey_required: 'Sign in with your employee passkey before requesting or cancelling access.',
     invalid_request_duration: 'Choose a whole number of minutes within this app’s permitted duration.',
     request_state_changed: 'This request or its policy changed. Reload before deciding again.',
-    request_decider_required: 'Only the current designated decider can decide this request.',
+    request_decider_required: 'Only the approver for the current step can decide this request.',
+    request_manager_required: 'This app requires an active manager in the directory. Ask your administrator to update your manager.',
+    independent_app_approver_required: 'This app requires a different person for each approval. Ask your administrator to update the request policy.',
     self_approval_refused: 'Another person must decide your access request.',
     existing_access_requires_review: 'This person already has a standing assignment. Review that access before granting temporary access.',
   }
@@ -79,6 +81,17 @@
       if (Number(duration.value) > maximum) duration.value = String(maximum)
     })
   }
+  for (const form of document.querySelectorAll('[data-access-form="request-policy"]')) {
+    const app = form.querySelector('[name="appId"]')
+    app.addEventListener('change', () => {
+      const selected = app.selectedOptions[0].dataset
+      const approver = form.querySelector('[name="deciderId"]')
+      approver.value = selected.deciderId
+      if (!approver.value) approver.value = ''
+      form.querySelector('[name="maxDurationMinutes"]').value = selected.maxDurationMinutes
+      form.querySelector('[name="requireManager"]').checked = selected.requireManager === 'true'
+    })
+  }
   document.addEventListener('submit', async event => {
     const form = event.target.closest('form[data-access-decision], form[data-access-form]')
     if (!form) return
@@ -108,7 +121,7 @@
         if (form.dataset.accessForm === 'review-close') payload = { id: fields.get('id') }
         if (form.dataset.accessForm === 'request-create') payload = { appId: fields.get('appId'), role: String(fields.get('role') || '').trim() || null, purpose: String(fields.get('purpose') || '').trim(), durationMs: durationMs(fields.get('durationMinutes')) }
         if (form.dataset.accessForm === 'request-cancel') payload = { id: fields.get('id') }
-        if (form.dataset.accessForm === 'request-policy') payload = { appId: fields.get('appId'), deciderId: fields.get('deciderId'), maxDurationMs: durationMs(fields.get('maxDurationMinutes')) }
+        if (form.dataset.accessForm === 'request-policy') payload = { appId: fields.get('appId'), deciderId: fields.get('deciderId'), maxDurationMs: durationMs(fields.get('maxDurationMinutes')), requireManager: fields.get('requireManager') === 'on' }
         setStatus('Saving…')
         if (form.dataset.accessForm === 'request-create') {
           setStatus('Waiting for your passkey…')

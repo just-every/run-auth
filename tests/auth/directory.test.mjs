@@ -278,10 +278,12 @@ test('scoped help desk separates view and edit, refuses privileged and out-of-gr
  assert.equal((await r.call('/api/auth/roles/export?personId=peer-auditor',{cookie:bob.cookie})).status,403,'auditor cannot export an equal administrator');
 });
 
-import {accessDecisionsFlow,requestDecisionsFlow,accessReviewsFlow} from './access-decisions-flow.mjs';
+import {accessDecisionsFlow,requestDecisionsFlow,twoStepRequestFlow,employerRequestFlow,accessReviewsFlow} from './access-decisions-flow.mjs';
 import {retentionFlow} from './retention-flow.mjs';
 test('group owners confirm exact ordinary decisions without email and lose stale or privileged authority',accessDecisionsFlow);
 test('independent request decisions bind the current approver and temporary access expires without claiming remote removal',requestDecisionsFlow);
+test('two-step app requests bind the current manager and independent app approver, and only the final approval grants expiring access',twoStepRequestFlow);
+test('two-step app requests and follow-up work in an existing employer and refuse installation identities',employerRequestFlow);
 test('quarterly access snapshots retain delegation, drift, overdue escalation and verified remediation',accessReviewsFlow);
 test('retention previews export before expiry and preserve held classes and unfinished work across restart',retentionFlow);
 

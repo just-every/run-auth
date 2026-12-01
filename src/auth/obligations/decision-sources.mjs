@@ -1,23 +1,33 @@
 import {all,one} from '../core.mjs';
 import {itemDrift} from '../reviews/snapshot.mjs';
 import {businessDue} from './calendar.mjs';
+import {managerStepJoin,nextDeciderSql,pendingRoute,routingColumns,routingJoins} from '../requests/routing.mjs';
 
 // These reserved source prefixes are created only by the obligation engine.
 // Existing employer namespaces keep their installed schema and history.
-export const decisionKind=ob=>ob.kind==='app_setup'?(ob.source_id.startsWith('access-request:')?'access_request':ob.source_id.startsWith('review-item:')?'review_item':null):null;
+const REQUEST_PREFIX='access-request:',APP_STAGE_SUFFIX=':app';
+export const decisionKind=ob=>ob.kind==='app_setup'?(ob.source_id.startsWith(REQUEST_PREFIX)?'access_request':ob.source_id.startsWith('review-item:')?'review_item':null):null;
 export const reviewSourceId=ob=>ob.source_id.slice(ob.source_id.indexOf(':')+1);
 export async function decisionCandidates(ctx) {
- return all(ctx,`SELECT 'app_setup' AS kind,'access-request:'||id AS source_id,decider_id AS owner_id,person_id,app_id,created_at FROM auth_access_requests WHERE state='pending'
+ // The first step keeps its existing ledger entry. A manager approval starts
+ // the app approver's reminder schedule without inheriting an expired deadline.
+ return all(ctx,`SELECT 'app_setup' AS kind,'${REQUEST_PREFIX}'||r.id||CASE WHEN step.approval_id IS NOT NULL THEN '${APP_STAGE_SUFFIX}' ELSE '' END AS source_id,
+  ${nextDeciderSql} AS owner_id,r.person_id,r.app_id,COALESCE(approval.created_at,r.created_at) AS created_at
+  FROM auth_access_requests r ${managerStepJoin} LEFT JOIN auth_decision_operations approval ON approval.id=step.approval_id WHERE r.state='pending'
  UNION ALL SELECT 'app_setup','review-item:'||i.id,i.reviewer_id,i.subject_id,i.app_id,r.created_at FROM auth_review_items i JOIN auth_reviews r ON r.id=i.review_id WHERE r.status='open' AND i.decision IS NULL`);
 }
 export async function decisionSource(ctx,ob) {
  const kind=decisionKind(ob);if(!kind)return null;
  if(kind==='access_request') {
-  const row=await one(ctx,'SELECT r.*,p.decider_id AS current_decider,p.revision AS current_revision,a.id AS current_app,a.disabled_at FROM auth_access_requests r LEFT JOIN auth_request_policies p ON p.app_id=r.app_id LEFT JOIN auth_apps a ON a.id=r.app_id WHERE r.id=?',reviewSourceId(ob));
+  const appStage=ob.source_id.endsWith(APP_STAGE_SUFFIX);
+  const requestId=ob.source_id.slice(REQUEST_PREFIX.length,appStage?-APP_STAGE_SUFFIX.length:undefined);
+  const row=await one(ctx,`SELECT r.*,${routingColumns} FROM auth_access_requests r ${routingJoins} WHERE r.id=?`,requestId);
+  if(!appStage&&row?.manager_approval_id)return {state:'completed'};
   if(!row||row.state==='cancelled')return {state:'cancelled'};
   if(row.state!=='pending')return {state:'completed'};
-  if(!row.current_app||row.policy_revision!==row.current_revision||row.decider_id!==row.current_decider||row.disabled_at!==null)return {state:'expired',error:'request_authority_changed'};
-  return {state:'open',action:'decide_access_request',deciderId:row.decider_id,personId:row.person_id};
+  const route=pendingRoute(row);
+  if(!route||appStage&&!row.manager_approval_id)return {state:'expired',error:'request_authority_changed'};
+  return {state:'open',action:'decide_access_request',deciderId:route.deciderId,personId:row.person_id};
  }
  const item=await one(ctx,'SELECT i.*,r.status,r.due_at FROM auth_review_items i JOIN auth_reviews r ON r.id=i.review_id WHERE i.id=?',reviewSourceId(ob));
  if(!item)return {state:'cancelled'};
