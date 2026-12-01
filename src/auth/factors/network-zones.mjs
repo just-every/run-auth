@@ -1,4 +1,4 @@
-import {auditDetail,fail,hash,json,one,random,requireSession,run} from '../core.mjs';
+import {auditDetail,fail,hash,json,one,random,requireSession} from '../core.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 import {address,matchedIpRange,normalizeIpRanges} from '../network-address.mjs';
 
@@ -6,8 +6,8 @@ export const NETWORK_ZONE_PATH='/api/auth/company-apps/network-zone';
 
 export function clientNetworkAddress(ctx,request) {
  // Capture ingress evidence before internal redirects or tenant routing clone
- // the Request. A local listener or a caller-supplied forwarding header proves nothing.
- return !ctx.local&&request.cf?address(request.headers.get('cf-connecting-ip')):null;
+ // the Request. Cloudflare Worker subrequests do not attest the browser's IP.
+ return !ctx.local&&request.cf&&!request.headers.has('cf-worker')?address(request.headers.get('cf-connecting-ip')):null;
 }
 
 export function networkZoneOf(row) {
@@ -22,10 +22,11 @@ export async function networkZoneCurrent(ctx,appId,revision) {
  return Boolean((await one(ctx,`SELECT ${guard.clause} AS current`,...guard.args)).current);
 }
 
-export async function recordZoneIssuance(ctx,s,appId,event,revision) {
+export async function recordZoneIssuance(ctx,s,appId,event,revision,writeSession) {
  const guard=networkZoneGuard(appId,revision);
- const result=await run(ctx,`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
-  SELECT ?,?,?,? WHERE ${guard.clause}`,s.person_id,event,appId,ctx.now(),...guard.args);
+ const audit=ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+  SELECT ?,?,?,? WHERE ${guard.clause}`).bind(s.person_id,event,appId,ctx.now(),...guard.args);
+ const result=writeSession?(await ctx.db.batch([audit,writeSession(guard)]))[0]:await audit.run();
  return Boolean(result.meta.changes);
 }
 

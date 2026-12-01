@@ -323,7 +323,8 @@ test('a company OIDC app allows verified zones and retires outstanding codes whe
  await admin('publish',{...draft,digest:preview.digest});
  assert.equal((await (await redeem(before)).json()).error,'invalid_grant');
  assert.equal((await redeem(otherCode,other,otherUri)).status,200,'publishing affects only the selected app');
- for(const source of [outside,unverified,{edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15, 192.0.2.8'}}]){
+ const workerRequest={edgeAddressVerified:true,headers:{...allowed.headers,'cf-worker':'example.com'}};
+ for(const source of [outside,unverified,workerRequest,{edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15, 192.0.2.8'}}]){
   const result=await authorize(source);
   assert.equal(result.get('error'),'access_denied');assert.equal(result.get('code'),null);assert.equal(result.get('state'),'zone');
   const implicit=await authorize(source,app,uri,'id_token');
@@ -349,13 +350,34 @@ test('a company OIDC app allows verified zones and retires outstanding codes whe
  const jwks=createLocalJWKSet(await (await r.call('/oidc/jwks')).json());
  const {payload}=await jwtVerify(tokens.id_token,jwks,{issuer:r.origin,audience:app.clientId});
  assert.equal(payload.email,'ada@example.com');
+ const issuanceCount=async()=> (await r.db.prepare("SELECT count(*) AS n FROM auth_activity WHERE event='id_token_issued' AND subject_id=?").bind(app.id).first()).n;
+ assert.equal(await issuanceCount(),1,'successful code redemption appears in Activity');
  assert.equal((await (await redeem(code)).json()).error,'invalid_grant','the code has one winner');
  const stale=(await authorize(allowed)).get('code');
  const next={appId:app.id,ranges:['2001:db8:2::/48']};
  const nextPreview=await admin('preview',next);
  const otherDraft={appId:app.id,ranges:['203.0.113.0/24']};
  const otherPreview=await admin('preview',otherDraft);
- await admin('publish',{...next,digest:nextPreview.digest});
+
+ // The hook runs after the code is consumed but before Auth returns tokens.
+ const edge=await hookServer(t);
+ r.edges=edge.edges;
+ const hook=await r.admin('hooks/register',{point:'token',appId:app.id,url:'https://hooks.example.com/zone-change',timeoutMs:10000});
+ assert.equal(hook.status,201);
+ let entered,release;
+ const started=new Promise(done=>{entered=done;}),held=new Promise(done=>{release=done;});
+ edge.responses.set('/zone-change',async()=>{entered();await held;return {body:{claims:{}}};});
+ const raceCode=(await authorize(allowed)).get('code'),pending=redeem(raceCode);
+ try {
+  await Promise.race([started,pending.then(response=>assert.fail(`Redemption finished before the token hook with status ${response.status}`))]);
+  await admin('publish',{...next,digest:nextPreview.digest});
+ } finally {
+  release();
+ }
+ const refused=await pending;
+ assert.equal(refused.status,400);
+ assert.deepEqual(await refused.json(),{error:'invalid_grant'});
+ assert.equal(await issuanceCount(),1,'the refused redemption does not record issuance');
  await admin('publish',{...otherDraft,digest:otherPreview.digest},409);
  assert.equal((await (await redeem(stale)).json()).error,'invalid_grant');
  assert.equal((await authorize(allowed)).get('error'),'access_denied');

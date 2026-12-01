@@ -45,8 +45,12 @@ async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToke
   out.id_token=await signToken(ctx,claims,{alg,expiresAt:Math.floor(ctx.now()/1000)+TOKEN_SECONDS});
  }
  await recheckIssuance(ctx,s,{appId:client.app_id,appVersion:client.app_version,mappingVersion:client.mapping_version,assignmentRole:assigned.role});
- await run(ctx,'INSERT OR IGNORE INTO auth_oidc_sessions(session_id,client_id,created_at) VALUES(?,?,?)',s.id,client.client_id,ctx.now());
  return out;
+}
+
+function recordOidcIssuance(ctx,s,client,event,revision) {
+ return recordZoneIssuance(ctx,s,client.app_id,event,revision,guard=>ctx.db.prepare(`INSERT OR IGNORE INTO auth_oidc_sessions(session_id,client_id,created_at)
+  SELECT ?,?,? WHERE ${guard.clause}`).bind(s.id,client.client_id,ctx.now(),...guard.args));
 }
 
 export async function genericAuthorize(ctx,request,login,client) {
@@ -97,7 +101,9 @@ export async function genericAuthorize(ctx,request,login,client) {
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
- if(!await recordZoneIssuance(ctx,s,client.app_id,'oidc_authorized',zone.revision))return error('access_denied');
+ const recorded=front?await recordOidcIssuance(ctx,s,client,'oidc_authorized',zone.revision)
+  :await recordZoneIssuance(ctx,s,client.app_id,'oidc_authorized',zone.revision);
+ if(!recorded)return error('access_denied');
  return respond(ctx,uri,mode,{code,...issued,state});
 }
 
@@ -135,7 +141,7 @@ export async function genericToken(ctx,request) {
   if(!await networkZoneCurrent(ctx,client.app_id,code.zone_revision))return oauthError('invalid_grant');
   try {
    const offline=await initialFamily(ctx,client,code);
-   if(!await recordZoneIssuance(ctx,s,client.app_id,'id_token_issued',code.zone_revision)){
+   if(!await recordOidcIssuance(ctx,s,client,'id_token_issued',code.zone_revision)){
     await endFamily(ctx,offline.grant_id,'network_zone_changed');
     return oauthError('invalid_grant');
    }
@@ -143,5 +149,6 @@ export async function genericToken(ctx,request) {
   }
   catch(error){if(error instanceof AuthError)return oauthError(error.message,error.status);throw error;}
  }
+ if(!await recordOidcIssuance(ctx,s,client,'id_token_issued',code.zone_revision))return oauthError('invalid_grant');
  return json({...issued,scope:scopes.join(' ')},200,{pragma:'no-cache'});
 }

@@ -97,11 +97,14 @@ async function issue(ctx,app,s,acs,inResponseTo,reply) {
  if(!assigned){await audit(ctx,s.person_id,'saml_refused_unassigned',app.id);return samlPage('You are not assigned to this app',`Ask an administrator for access to ${app.name}.`,403);}
  const zone=await checkNetworkZone(ctx,s,app.id,inResponseTo?'SAML sign-in':'SAML launch');
  if(!zone.allowed)return zoneRefusal();
- const element=await signInResponse(ctx,{app,s,acs,inResponseTo,role:assigned.role});
+ const {element,subject,format,sessionIndex,createdAt}=await signInResponse(ctx,{app,s,acs,inResponseTo,role:assigned.role});
  await requireAppAccess(ctx,s);
  await requireFactorAssurance(ctx,s,app.id);
  const response=await reply(element);
- if(!await recordZoneIssuance(ctx,s,app.id,'saml_assertion_issued',zone.revision))return zoneRefusal();
+ const recorded=await recordZoneIssuance(ctx,s,app.id,'saml_assertion_issued',zone.revision,guard=>ctx.db.prepare(`INSERT INTO auth_saml_sessions(session_id,app_id,name_id,name_id_format,session_index,created_at)
+  SELECT ?,?,?,?,?,? WHERE ${guard.clause} ON CONFLICT(session_id,app_id) DO UPDATE SET name_id=excluded.name_id,name_id_format=excluded.name_id_format,ended_at=NULL`
+ ).bind(s.id,app.id,subject,format,sessionIndex,createdAt,...guard.args));
+ if(!recorded)return zoneRefusal();
  return response;
 }
 
