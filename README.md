@@ -20,20 +20,37 @@ That one line clones Auth, installs everything, makes you the owner and prints a
 
 ## Start locally with your own owner email
 
-The source lives at [just-every/run-auth](https://github.com/just-every/run-auth). The checkout carries its own copy of rer, so after one command to fetch it, the steps run from the checkout without installing rer:
+If you haven't cloned [just-every/run-auth](https://github.com/just-every/run-auth), the following command creates a checkout:
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-auth
+npx -y @runeditrun/rer@0.2.134 install just-every/run-auth
 cd run-auth
-rer setup --owner-email you@example.com
-rer dev
 ```
 
-Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment; setup never rewrites it silently. Maintained runtimes are Node 22.20.0 and pnpm 10.12.4.
+If you already have a checkout, run installation in its root to keep working on that copy and branch. Auth pins Node 22.20.0 and pnpm 10.12.4. With those versions on your PATH, install from the lockfile, then use the checkout's pinned CLI:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec rer install
+pnpm exec rer setup --owner-email you@example.com --non-interactive
+pnpm exec rer dev
+```
+
+The CLI can fetch the pinned runtimes. If those downloads fail and npm registry access works, run a shell with the exact versions and use the same commands there:
+
+```sh
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 -- bash
+node --version
+pnpm --version
+```
+
+Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment; setup never rewrites it silently.
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-For first enrollment, open `/signin`, request an email link and open the link from the gated local outbox in that same browser. Complete `/setup`, open Sign-in methods, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Setup does not issue a sign-in link bound to a CLI process.
+For first enrollment, start with `pnpm exec rer dev --login` in place of the development session. If dev is already running, stop it with `pnpm exec rer dev --stop` before restarting. In one local browser, open the gated outbox URL reported by dev and follow its link to `/signin`. Request an email link for the owner address, return to the outbox and open the new message's link in that same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the outbox entry URL and sign-in links out of shared logs.
+
+Stop dev before verifying. Use `pnpm exec playwright install chromium` to install the browser for `pnpm exec rer verify`, or set `AUTH_CHROMIUM` to an existing Chromium executable. On Linux systems missing browser libraries, Playwright documents its `install --with-deps chromium` option.
 
 ## Implemented and pending
 
