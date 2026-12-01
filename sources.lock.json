@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8bc275968aa203c952883c27cc42d63cee53b79114edcca462ca69bd9be1bb54",
+      "sha256": "4a5e8097ecbdf083912f8825eef845aa3c17e5507844929c841bac5a88c4b76b",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a1ca21b4af1f858fdb335653b8e18bd6ae809fc3a2d8944646452ab9a6189f2f",
+      "sha256": "2437f66263c5af5bc35ecf5189c6af3bf45b588273a4f8f719cd56b4c902d006",
       "executable": false
     },
     "deploy-demo.json": {
@@ -696,7 +696,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "d9c66a4a64ab06c045cc5d5fcdbb64cd97e1b40f8c2da78632a650441a03e549",
+      "sha256": "8be63b11a89342f5f25ed67f655266e8713436369b928a8e3ce7d80350fbc99d",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1900,15 +1900,15 @@
       "executable": false
     },
     "src/auth/move-in/okta-review.mjs": {
-      "sha256": "66b3b6656384821a1b7c4e2284cde8588874036ddd68847ddec1602b73e084ed",
+      "sha256": "eac296fd0b4bfd4e3bfa56fb32c25c1e0579e46206229be7e19e183181a8c5ff",
       "executable": false
     },
     "src/auth/move-in/parse.mjs": {
-      "sha256": "0de02ee68de98b80aea49860d7b1ffebd97b1f9893878e8ebf6006b8e5321bb4",
+      "sha256": "6c328489141be544ef228afe49d124117241e8544959137baa5e6ca0b77d7c5e",
       "executable": false
     },
     "src/auth/move-in/review.mjs": {
-      "sha256": "712d6d6991a086a4b5fb296d5d72a32054ca11c3f16d59468da18e6725507357",
+      "sha256": "6826a0c5b0b254a4e4a05cb396e32928e0ba8bd9f4a63dc1de205c50ae13eb0e",
       "executable": false
     },
     "src/auth/move-in/routes.mjs": {
@@ -2348,7 +2348,7 @@
       "executable": false
     },
     "src/auth/ui-contract.md": {
-      "sha256": "e76635a0161da2d8ed5ce10d97a48caeae27bd6d8b54ff4ef10deece4cc5ed9f",
+      "sha256": "46d3493bd9f2b7ed427e60244be46ff1010bad05d19f0cff5eef4cf90989ec9a",
       "executable": false
     },
     "src/auth/upstreams.mjs": {
@@ -3656,7 +3656,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "24a3b417e0276baae5ec1268b7e7e6112e8042bcfb8143196a547452bada95e8",
+      "sha256": "e57dda90e0a9d638faa6d19cf21d4d29f245b8e521e2865983a41d02f05444bc",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3760,7 +3760,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "7e93e5bc51b08c36945c09dba44650a8147eba7599323ac34c65fe8feeff6e57",
+      "sha256": "7ee606cfbae90211e1b82d38d35d42de9ad0e9479b303d7f89dc20c03bc29e8e",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4020,7 +4020,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "a874a7ec35543f98d45330a5b1d1f8d04187357fa2d2045c6ec4b1509e767cdc",
+      "sha256": "0ee46fbc117f36dda0675d1687a6e939a318ca38fde573ae337b8644425646b0",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4284,7 +4284,7 @@
       "executable": false
     },
     "tests/fixtures/move-in/okta-migration.json": {
-      "sha256": "2aebcc601328888fb320772e8bc20413c99ac41dc34eab65e328c5de197be5dd",
+      "sha256": "abd846519f009879ba4981149a3ae0d6e975699cd11bc70ebd41e2fadc44e741",
       "executable": false
     },
     "tests/fixtures/move-in/okta-users.json": {
@@ -4292,7 +4292,7 @@
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "c69770323acd6e120a29abe8196a6583c286c05afd1ded492a5c11f9c45124b6",
+      "sha256": "6dc4ab6a3d8d92b860cf06b80c5a8558c7b37a72b820a0dcfcc48ad8630ceff6",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "a9132f740f4c767f2e92fc4630c0b236459b8d90ab5cdd7f5724b5731f7388f0",
+      "sha256": "25d3b48c353921d2f6f16e5580bc63cfaea5b24f8c98afd131dab03b3fccfca2",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

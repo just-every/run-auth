@@ -54,13 +54,15 @@ Use authorized exports from one Okta tenant. Follow the pagination links and ass
 | `apps` | Applications from `GET /api/v1/apps` |
 | `groupMembers` | For each group, wrap `GET /api/v1/groups/{groupId}/users` as `{"groupId":"…","users":[…]}` |
 | `appUsers` | For each app, wrap `GET /api/v1/apps/{appId}/users` as `{"appId":"…","users":[…]}`. Keep the app user's `id` and `scope`. |
-| `appGroups` | For each app, wrap `GET /api/v1/apps/{appId}/groups` as `{"appId":"…","groups":[…]}` |
+| `appGroups` | For each app, wrap `GET /api/v1/apps/{appId}/groups` as `{"appId":"…","groups":[…]}`. Keep each group's `id` and, when supplied, its integer `priority`. |
 
 Set `"format": "okta-migration"` and `"version": 1` at the top level. A small synthetic file shows the shape and example findings. [Example bundle](tests/fixtures/move-in/okta-migration.json) · [Okta Groups API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/Group/) · [Okta Applications API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/Application/) · [Okta application users](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/ApplicationUsers/) · [Okta application groups](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/ApplicationGroups/)
 
 On **People → Move people in**, confirm your email and stage the bundle. The review lists every supplied membership and assignment, even when its user, group or app ID is absent from the inventory. References use case-sensitive Okta IDs within this batch. Duplicate IDs and assignments, existing-person collisions and disabled users are flagged. Group-derived app user records remain visible with a prompt to review the group assignment.
 
-Use the inventory to plan manual group setup and work with app owners on SAML and OIDC configuration or alternatives for unsupported app modes. The preview stores the source IDs and display metadata needed for review. Staging leaves all current membership, app and grant records as they were. The preview is excluded from installation exports.
+The preview keeps the normalized user fields listed above, group IDs, names and types, app IDs, labels and sign-on modes, and each relationship's endpoint IDs. App user scope and app group priority appear alongside the mappings. The review counts fields it leaves out by section, including additional profile attributes, assignment profiles and roles, and SAML, OIDC or SWA settings. An omitted object such as `settings` counts as one field. Keep the original export for details, and remove credentials, tokens, private keys and other secrets before uploading.
+
+Use the inventory to plan manual group setup and work with app owners on SAML and OIDC configuration or alternatives for unsupported app modes. Staging leaves all current membership, app and grant records as they were. The preview is excluded from installation exports.
 
 Each file is limited to 1 MB, up to 2,000 people, 2,000 groups and apps combined, and 2,000 assignment records. If you split a bundle, include the referenced users, groups and apps in each part.
 

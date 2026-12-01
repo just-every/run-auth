@@ -120,11 +120,13 @@ export interface OktaPreviewReference {
 export interface OktaMoveInPreview {
   groups: Array<OktaPreviewReference & { type: string }>
   apps: Array<OktaPreviewReference & { mode: string }>
+  omittedFields: Partial<Record<'bundle' | 'users' | 'groups' | 'apps' | 'groupMembers' | 'appUsers' | 'appGroups', number>> | null
   assignments: Array<{
     kind: 'group_member' | 'app_user' | 'app_group'
     from: OktaPreviewReference
     to: OktaPreviewReference
     scope: string | null
+    priority?: number
     reasons: string[]
   }>
 }

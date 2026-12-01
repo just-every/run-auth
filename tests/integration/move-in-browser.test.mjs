@@ -140,6 +140,11 @@ test('Okta migration bundle previews group and app mappings at desktop and mobil
  await expect(assignments.getByText('Group ID appears more than once')).toBeVisible();
  await expect(assignments.getByText('Already a person: nothing changes')).toBeVisible();
  await expect(assignments.getByRole('link',{name:'Ada Lovelace'}).first()).toHaveAttribute('href','#move-in-person-0');
+ await expect(assignments.getByText('Scope GROUP',{exact:true})).toBeVisible();
+ await expect(assignments.getByText('Priority 0',{exact:true})).toBeVisible();
+ await expect(preview.getByText('Apps omitted 1 field.')).toBeVisible();
+ await expect(preview.getByText('App user assignments omitted 2 fields.')).toBeVisible();
+ await expect(preview.getByText('App group assignments omitted 1 field.')).toBeVisible();
  const inventory=preview.getByRole('region',{name:'Okta groups and apps'});
  await expect(inventory.getByText('Unsupported app mode.',{exact:false})).toHaveCount(2);
  await expect(inventory.getByRole('row').filter({hasText:'00gEngineering'})).toContainText('Engineering <review>');

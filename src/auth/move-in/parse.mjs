@@ -54,9 +54,19 @@ function csvRecords(text) {
 
 const object=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
 const oktaId=value=>typeof value==='string'&&value.length>0&&value.length<=256&&!/[^A-Za-z0-9_-]/.test(value);
+const oktaCode=value=>typeof value==='string'&&value.length<=64&&oktaId(value)?value:'';
+const oktaPriority=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+const OKTA_SECTIONS=['users','groups','apps','groupMembers','appUsers','appGroups'];
 
 function oktaBundle(value) {
  if(value.version!==1)refuse('invalid_okta_bundle','Choose an Okta migration bundle with version 1.');
+ const omittedFields={};
+ // Count dropped fields by section without storing source field names or values.
+ // Nested objects outside the preview's allowlist count as one field.
+ function report(section,record,kept) {
+  const count=Object.keys(record).filter(field=>!kept.includes(field)).length;
+  if(count)omittedFields[section]=(omittedFields[section]??0)+count;
+ }
  function list(parent,key,path,valid) {
   const records=parent[key];
   if(!Array.isArray(records)||!records.every(record=>object(record)&&valid(record))) {
@@ -64,28 +74,49 @@ function oktaBundle(value) {
   }
   return records;
  }
+ report('bundle',value,['format','version',...OKTA_SECTIONS]);
  const source=JSON_SOURCES.find(item=>item.system==='okta');
  const users=list(value,'users','users',user=>oktaId(user.id)&&source.detect(user));
- const groups=list(value,'groups','groups',group=>oktaId(group.id)).map(group=>({
-  id:group.id,label:clip(group.profile?.name,160),type:clip(group.type,64),
- }));
- const apps=list(value,'apps','apps',app=>oktaId(app.id)).map(app=>({
-  id:app.id,label:clip(app.label,160),mode:clip(app.signOnMode,64),
- }));
+ for(const user of users) {
+  report('users',user,['id','status','profile']);
+  report('users',user.profile,['email','login','displayName','firstName','lastName','department']);
+ }
+ const groups=list(value,'groups','groups',group=>oktaId(group.id)).map(group=>{
+  const type=oktaCode(group.type);
+  report('groups',group,['id',...(type?['type']:[]),...(object(group.profile)?['profile']:[])]);
+  if(object(group.profile))report('groups',group.profile,['name']);
+  return {id:group.id,label:clip(group.profile?.name,160),type};
+ });
+ const apps=list(value,'apps','apps',app=>oktaId(app.id)).map(app=>{
+  const mode=oktaCode(app.signOnMode);
+  report('apps',app,['id','label',...(mode?['signOnMode']:[])]);
+  return {id:app.id,label:clip(app.label,160),mode};
+ });
  let assignments=0;
- function related(key,parentId,childKey,includeScope=false) {
+ function related(key,parentId,childKey,metadata) {
   return list(value,key,key,page=>oktaId(page[parentId])).map((page,index)=>{
+   report(key,page,[parentId,childKey]);
    const records=list(page,childKey,`${key}[${index}].${childKey}`,record=>oktaId(record.id));
    assignments+=records.length;
    if(assignments>MAX_ROWS)refuse('too_many_rows',`An Okta bundle can contain up to ${MAX_ROWS} assignment records. Split the bundle and include the referenced users, groups and apps in each part.`);
-   return {id:page[parentId],records:records.map(record=>({id:record.id,...(includeScope?{scope:clip(record.scope,64)}:{})}))};
+   return {id:page[parentId],records:records.map(record=>{
+    const details=metadata?.(record)??{};
+    report(key,record,['id',...Object.keys(details)]);
+    return {id:record.id,...details};
+   })};
   });
  }
  if(groups.length+apps.length>MAX_ROWS)refuse('too_many_rows',`An Okta bundle can contain up to ${MAX_ROWS} groups and apps combined.`);
  const groupMembers=related('groupMembers','groupId','users');
- const appUsers=related('appUsers','appId','users',true);
- const appGroups=related('appGroups','appId','groups');
- return {source,users,okta:{groups,apps,groupMembers,appUsers,appGroups}};
+ const appUsers=related('appUsers','appId','users',record=>{
+  const scope=oktaCode(record.scope);
+  return scope?{scope}:{};
+ });
+ const appGroups=related('appGroups','appId','groups',record=>{
+  const priority=oktaPriority(record.priority);
+  return priority===null?{}:{priority};
+ });
+ return {source,users,okta:{groups,apps,groupMembers,appUsers,appGroups,omittedFields}};
 }
 
 function jsonRecords(text) {

@@ -16,7 +16,7 @@ export function classify(ctx,rows,people,{uniqueSourceIds=false}={}) {
   if(row.emailProblem==='invalid_email'||!row.email)reasons.push('invalid_email');
   else if(row.emailProblem==='refused_domain'||reserved(ctx,row.email))reasons.push('refused_domain');
   if(person?.role==='owner')reasons.push('owner_address');
-  else if(person)reasons.push('existing_person');
+  else if(person&&!(uniqueSourceIds&&row.status==='admitted'&&row.personId===person.id))reasons.push('existing_person');
   const twins=row.email&&!row.emailProblem?mailboxes.get(mailboxOf(row.email)).filter(other=>other!==row):[];
   if(twins.length)reasons.push('duplicate_in_file');
   if(sourceIds.get(row.sourceId)>1)reasons.push('duplicate_source_id');

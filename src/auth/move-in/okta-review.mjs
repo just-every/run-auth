@@ -11,10 +11,7 @@ function indexById(records,key) {
 function reference(index,id,kind) {
  const match=index.get(id);
  if(!match)return {id,reasons:[`${match===null?'ambiguous':'missing'}_${kind}`]};
- if(kind==='user') {
-  const reasons=match.reasons.filter(reason=>reason!=='existing_person'||match.status!=='admitted');
-  return {id,label:match.displayName||match.email,rowIndex:match.idx,reasons};
- }
+ if(kind==='user')return {id,label:match.displayName||match.email,rowIndex:match.idx,reasons:match.reasons};
  return {id,label:match.label,reasons:match.reasons};
 }
 
@@ -42,11 +39,11 @@ export function oktaReview(snapshot,rows) {
    const reasons=[...from.reasons,...to.reasons];
    if(occurrences.get(JSON.stringify([record.id,page.id]))>1)reasons.push('duplicate_assignment');
    if(kind==='app_user'&&record.scope!=='USER')reasons.push(record.scope==='GROUP'?'inherited_assignment':'unknown_assignment_scope');
-   assignments.push({kind,from,to,scope:record.scope||null,reasons});
+   assignments.push({kind,from,to,scope:record.scope||null,...(record.priority===undefined?{}:{priority:record.priority}),reasons});
   }
  }
  add(snapshot.groupMembers,'group_member',users,'user',groupIndex,'group');
  add(snapshot.appUsers,'app_user',users,'user',appIndex,'app');
  add(snapshot.appGroups,'app_group',groupIndex,'group',appIndex,'app');
- return {groups,apps,assignments};
+ return {groups,apps,assignments,omittedFields:snapshot.omittedFields??null};
 }

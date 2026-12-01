@@ -2,7 +2,7 @@
   "format": "okta-migration",
   "version": 1,
   "users": [
-    {"id":"00uAda","status":"ACTIVE","profile":{"email":"ada@northwind.example.com","displayName":"Ada Lovelace"}},
+    {"id":"00uAda","status":"ACTIVE","profile":{"email":"ada@northwind.example.com","displayName":"Ada Lovelace","title":"unreviewed-source-title"}},
     {"id":"00uGrace","status":"SUSPENDED","profile":{"email":"grace@northwind.example.com","displayName":"Grace Hopper"}},
     {"id":"00uConflict","status":"ACTIVE","profile":{"email":"existing@northwind.example.com","displayName":"Existing person"}},
     {"id":"00uDuplicate","status":"ACTIVE","profile":{"email":"one@northwind.example.com","displayName":"First duplicate ID"}},
@@ -26,13 +26,13 @@
     {"groupId":"00gDuplicate","users":[{"id":"00uAda"}]}
   ],
   "appUsers": [
-    {"appId":"0oaSaml","users":[{"id":"00uAda","scope":"USER"},{"id":"00uGrace","scope":"GROUP"}]},
+    {"appId":"0oaSaml","users":[{"id":"00uAda","scope":"USER","profile":{"role":"unreviewed-user-role"}},{"id":"00uGrace","scope":"GROUP"}]},
     {"appId":"0oaSwa","users":[{"id":"00uAda","scope":"USER"}]},
-    {"appId":"0oaOidc","users":[{"id":"00uAda"}]},
+    {"appId":"0oaOidc","users":[{"id":"00uAda","scope":"USER "}]},
     {"appId":"0oaOidc","users":[{"id":"00uAda","scope":"USER"}]}
   ],
   "appGroups": [
-    {"appId":"0oaSaml","groups":[{"id":"00gEngineering"},{"id":"00gMissing"}]},
+    {"appId":"0oaSaml","groups":[{"id":"00gEngineering","priority":0,"profile":{"role":"unreviewed-group-role"}},{"id":"00gMissing","priority":1}]},
     {"appId":"0oaMissing","groups":[{"id":"00gEveryone"}]}
   ]
 }

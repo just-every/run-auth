@@ -53,9 +53,12 @@ test('Okta bundle previews every source assignment without changing live access'
  assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_batches'),0);
  const batchId=await staged(r,cookie,name),url='/api/auth/move-in?batch='+batchId;
  assert.equal((await r.call(url)).status,401);
- const response=await r.call(url,{cookie});
- assert.equal(response.status,200);
- const {rows,oktaPreview:preview}=await response.json();
+ const readBatch=async()=>{
+  const response=await r.call(url,{cookie});
+  assert.equal(response.status,200);
+  return response.json();
+ };
+ const {rows,oktaPreview:preview}=await readBatch();
  assert.deepEqual(preview.groups.map(group=>group.id),bundle.groups.map(group=>group.id));
  assert.deepEqual(preview.apps.map(app=>[app.id,app.reasons]),[
   ['0oaSaml',[]],['0oaSwa',['unsupported_app']],['0oaOidc',[]],['0oaUnused',['unsupported_app']],
@@ -80,15 +83,27 @@ test('Okta bundle previews every source assignment without changing live access'
  assert.deepEqual(preview.assignments[0].from,{id:'00uAda',label:'Ada Lovelace',rowIndex:0,reasons:[]});
  assert.equal(preview.assignments[0].to.label,'Engineering <review>');
  assert.equal(preview.assignments[8].scope,'GROUP');
+ assert.equal(preview.assignments[10].scope,null,'malformed scope does not become a direct assignment');
+ assert.equal(preview.assignments[12].priority,0);
+ assert.equal(preview.assignments[13].priority,1);
+ assert.deepEqual(preview.omittedFields,{users:1,apps:1,appUsers:2,appGroups:1});
  assert.ok(rows.filter(row=>row.sourceId==='00uDuplicate').every(row=>!row.admittable&&row.reasons.includes('duplicate_source_id')));
  const snapshot=await r.db.prepare('SELECT snapshot FROM auth_import_okta WHERE batch_id=?').bind(batchId).first('snapshot');
  assert.ok(!snapshot.includes('unneeded-source-field'));
+ assert.ok(!snapshot.includes('unreviewed-'));
  assert.ok(!snapshot.includes('ada@northwind.example.com'));
  const duplicate=await stage(r,cookie,name);
  assert.deepEqual(await duplicate.json(),{batchId,duplicate:true});
  assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_okta'),1);
  assert.equal((await admit(r,cookie,batchId,[3,4])).status,200);
  assert.deepEqual(await live(),before);
+
+ const admitted=await admit(r,cookie,batchId,[0]);
+ assert.equal((await admitted.json()).admitted,1);
+ assert.deepEqual((await readBatch()).oktaPreview.assignments[0].from.reasons,[]);
+ await r.db.prepare('UPDATE oa_operators SET email=? WHERE email=?').bind('renamed@northwind.example.com',ADA).run();
+ await r.person('replacement',ADA);
+ assert.deepEqual((await readBatch()).oktaPreview.assignments[0].from.reasons,['existing_person']);
 });
 
 test('Okta preview batches are private to each company',async t=>{

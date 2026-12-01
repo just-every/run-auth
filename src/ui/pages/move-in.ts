@@ -55,6 +55,15 @@ const oktaFindings: Record<string, string> = {
   unsupported_app: 'Unsupported app mode. Plan a replacement with the app owner.',
 }
 const assignmentLabels = { group_member: 'Group membership', app_user: 'App user', app_group: 'App group' }
+const oktaSections = {
+  bundle: 'Bundle',
+  users: 'Users',
+  groups: 'Groups',
+  apps: 'Apps',
+  groupMembers: 'Group memberships',
+  appUsers: 'App user assignments',
+  appGroups: 'App group assignments',
+} as const
 
 const oktaReference = (ref: OktaPreviewReference): string => {
   const label = escape(ref.label || ref.id)
@@ -65,17 +74,29 @@ const oktaFinding = (reasons: string[], resolved: string): string => reasons.len
   ? `<ul class="kept-list">${reasons.map(reason => `<li>${escape(oktaFindings[reason] ?? reason)}</li>`).join('')}</ul>`
   : escape(resolved)
 
+const oktaOmissions = (fields: OktaMoveInPreview['omittedFields']): string => {
+  const items = (Object.keys(oktaSections) as Array<keyof typeof oktaSections>).map(section => {
+    const count = fields?.[section]
+    return count ? `<li>${oktaSections[section]} omitted ${count} ${count === 1 ? 'field' : 'fields'}.</li>` : ''
+  }).join('')
+  if (fields && !items) return ''
+  return `<div class="notice-panel" role="note"><strong>Fields left out of the preview</strong><p>Use the original export to review details such as app settings and assignment profiles or roles. Auth stores only the fields used for this review.</p>${items ? `<ul class="kept-list">${items}</ul>` : ''}</div>`
+}
+
 const oktaPreview = (preview: OktaMoveInPreview): string => {
   const inventoryRow = (ref: OktaPreviewReference, type: string, mode: string, next: string): string =>
     `<tr><th scope="row">${oktaReference(ref)}</th><td><span class="mobile-label">Item</span>${type}</td><td><span class="mobile-label">Source type or mode</span>${escape(mode || 'Unknown')}</td><td><span class="mobile-label">Finding</span>${oktaFinding(ref.reasons, next)}</td></tr>`
   const inventory = preview.groups.map(group => inventoryRow(group, 'Group', group.type, 'Review for manual setup')).join('') +
     preview.apps.map(app => inventoryRow(app, 'App', app.mode, 'Configure with the app owner')).join('')
-  const assignments = preview.assignments.map(assignment =>
-    `<tr><th scope="row">${assignmentLabels[assignment.kind]}</th><td><span class="mobile-label">From (Okta ID)</span>${oktaReference(assignment.from)}</td><td><span class="mobile-label">To (Okta ID)</span>${oktaReference(assignment.to)}</td><td><span class="mobile-label">Finding</span>${oktaFinding(assignment.reasons, 'Resolved in this export')}</td></tr>`
-  ).join('')
+  const assignments = preview.assignments.map(assignment => {
+    const scope = assignment.scope ? `<span class="move-in-meta">Scope ${escape(assignment.scope)}</span>` : ''
+    const priority = assignment.priority === undefined ? '' : `<span class="move-in-meta">Priority ${assignment.priority}</span>`
+    return `<tr><th scope="row">${assignmentLabels[assignment.kind]}${scope}${priority}</th><td><span class="mobile-label">From (Okta ID)</span>${oktaReference(assignment.from)}</td><td><span class="mobile-label">To (Okta ID)</span>${oktaReference(assignment.to)}</td><td><span class="mobile-label">Finding</span>${oktaFinding(assignment.reasons, 'Resolved in this export')}</td></tr>`
+  }).join('')
   const needsReview = preview.assignments.filter(assignment => assignment.reasons.length > 0).length
   return `<section class="panel stacked move-in-connection okta-preview" aria-labelledby="okta-preview-heading">
 <div><h2 id="okta-preview-heading">Okta group and app preview</h2><p>${preview.groups.length} groups, ${preview.apps.length} apps and ${preview.assignments.length} assignment records. ${needsReview} assignment records need review.</p><p>Matches use exact Okta source IDs from this bundle. Review the inventory before configuring groups and apps in Auth. Staging records a preview only.</p></div>
+${oktaOmissions(preview.omittedFields)}
 ${inventory ? `<div class="table-scroll" tabindex="0" role="region" aria-labelledby="okta-inventory-heading"><h3 id="okta-inventory-heading">Okta groups and apps</h3><table><thead><tr><th scope="col">Name and source ID</th><th scope="col">Item</th><th scope="col">Source type or mode</th><th scope="col">Finding</th></tr></thead><tbody>${inventory}</tbody></table></div>` : emptyState('This bundle has no groups or apps.')}
 ${assignments ? `<div class="table-scroll" tabindex="0" role="region" aria-labelledby="okta-assignments-heading"><h3 id="okta-assignments-heading">Okta assignment mappings</h3><table><thead><tr><th scope="col">Assignment</th><th scope="col">From (Okta ID)</th><th scope="col">To (Okta ID)</th><th scope="col">Finding</th></tr></thead><tbody>${assignments}</tbody></table></div>` : emptyState('This bundle has no assignment records.')}
 </section>`
