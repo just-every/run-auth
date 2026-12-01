@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "060b00741b207cf83ded436fefbf0e8c0bbf34537391f8f782499a522887b67d",
+      "sha256": "75a80c13cbe4238c691be8ef6694d671a813204354919477d8cc9e2042ae7e68",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
-      "sha256": "70ff3f5e4e54407d682a92ea0573264c1271b4c6c5a3a589b0230aea46e14fd5",
+      "sha256": "8dc47d1a9493e72ca8dc5768e99fdd3baed66313cd8d95ab87f6bf19c34b503e",
       "executable": false
     },
     "tests/integration/helpers/campaign-journey.mjs": {

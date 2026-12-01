@@ -80,7 +80,9 @@ export async function accessReviewJourney(t) {
  await expect(worker.locator(requestSelector).locator('[data-request-next]')).toHaveText('Next approval · App approver · Owner');
  await expect(worker.locator(requestSelector)).toContainText('Manager approval recorded by Morgan Ellis');
  await expect(worker.locator(requestSelector)).toContainText('Pending decision');
- await shoot('request-awaiting-app-approver',worker,['[data-access-requests]']);
+ await worker.setViewportSize({width:390,height:1000});
+ await expect(worker.locator(requestSelector).locator('[data-request-next]')).toHaveText('Next approval · App approver · Owner');
+ assert.ok(await worker.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await owner.reload();
  const finalApproval=owner.locator(requestSelector).locator('[data-access-decision="request"]');
  await finalApproval.getByLabel('Decision reason').fill('Approved read access for the customer handover');
