@@ -44,7 +44,7 @@ function csvRecords(text) {
  if(!records.length)refuse('file_not_recognised','This file is empty.');
  const headers=records[0].map(h=>h.trim());
  const source=CSV_SOURCES.find(s=>s.detect(headers));
- if(!source)refuse('file_not_recognised','Auth cannot recognise this CSV. It reads the user lists exported by Google Workspace, Microsoft Entra, Auth0 and JumpCloud with their own column names.');
+ if(!source)refuse('file_not_recognised','Auth cannot recognise this CSV. Use the original columns from a Google Workspace, Microsoft Entra, Auth0 or JumpCloud user export, or a OneLogin User Details report with User Id, Email, Status and State.');
  const unescape=source.unescape||(value=>value);
  // Each record keeps only the columns its source reads.
  const read=source.columns.map(name=>[name,headers.indexOf(name)]).filter(([,i])=>i>=0);

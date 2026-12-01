@@ -16,16 +16,17 @@ export const oneLoginCsv = {
   const status = row.Status.trim().toLowerCase();
   const state = row.State.trim().toLowerCase();
   const blocked = disabledStatuses.includes(status) || disabledStates.includes(state);
-  const fullName = row['Full name'] ?? row['Full Name'];
-  const firstName = row['First name'] ?? row['First Name'];
-  const lastName = row['Last name'] ?? row['Last Name'];
-  const name = fullName?.trim() || [firstName?.trim(), lastName?.trim()].filter(Boolean).join(' ');
+  const active = enabledStatuses.includes(status) && (state === '' || state === 'approved');
+  const fullName = row['Full name']?.trim() || row['Full Name']?.trim();
+  const firstName = row['First name']?.trim() || row['First Name']?.trim();
+  const lastName = row['Last name']?.trim() || row['Last Name']?.trim();
+  const name = fullName || [firstName, lastName].filter(Boolean).join(' ');
   const department = row.Department?.trim();
   return {
-   sourceId: row['User Id'] ?? row['User ID'],
+   sourceId: row['User Id']?.trim() || row['User ID'],
    email: row.Email,
    name,
-   disabled: blocked ? true : enabledStatuses.includes(status) ? false : null,
+   disabled: blocked ? true : active ? false : null,
    groups: department ? [`Department ${department}`] : [],
   };
  },

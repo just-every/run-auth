@@ -41,7 +41,8 @@ test('OneLogin User Details stages documented fields, flags awkward rows and adm
  assert.equal(rows[8].displayName, null);
  assert.equal(rows[8].disabled, null);
  assert.deepEqual(rows[8].groups, []);
- assert.equal(rows[8].selected, true);
+ assert.deepEqual(rows[8].reasons, ['unconfirmed_source_status']);
+ assert.equal(rows[8].selected, false);
  assert.equal(rows[3].email, null, 'a username is not a substitute for the email column');
  for (const row of rows.slice(3, 5)) {
   assert.deepEqual(row.reasons, ['invalid_email']);
@@ -77,6 +78,39 @@ test('OneLogin User Details stages documented fields, flags awkward rows and adm
  assert.equal((await r.mails()).length, beforeMail);
 });
 
+test('OneLogin IDs with conflicting emails require a corrected export and admit only once across uploads', async t => {
+ const {r, cookie} = await ownerInstall(t);
+ const original = 'jo@example.com';
+ const updated = 'jo.park@example.com';
+ async function upload(...emails) {
+  const text = 'User Id,Email,Status,State\n' + emails.map(address => '1047617,' + address + ',Active,Approved').join('\n');
+  const response = await stage(r, cookie, file, {text});
+  assert.equal(response.status, 201);
+  return (await response.json()).batchId;
+ }
+
+ const conflicting = await upload(original, updated);
+ for (const row of await review(r, cookie, conflicting)) {
+  assert.deepEqual(row.reasons, ['conflicting_source_id']);
+  assert.equal(row.admittable, false);
+ }
+ assert.equal((await (await admit(r, cookie, conflicting, [0, 1])).json()).admitted, 0);
+
+ const batches = [await upload(original), await upload(updated)];
+ const results = await Promise.all(batches.map(async batch => {
+  const response = await admit(r, cookie, batch, [0]);
+  assert.equal(response.status, 200);
+  return response.json();
+ }));
+ assert.equal(results.filter(result => result.admitted === 1).length, 1);
+ const rejected = results.findIndex(result => result.admitted === 0);
+ assert.deepEqual(results[rejected].skipped[0].reasons, ['existing_source_id']);
+ const [row] = await review(r, cookie, batches[rejected]);
+ assert.deepEqual(row.reasons, ['existing_source_id']);
+ assert.equal(row.admittable, false);
+ assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
+});
+
 test('OneLogin batches and admissions stay in the employer that staged them', async t => {
  const {r, cookie} = await ownerInstall(t);
  async function employer(name) {
@@ -109,4 +143,7 @@ test('OneLogin batches and admissions stay in the employer that staged them', as
   assert.equal(people.status, 200);
   assert.equal(byEmail(await people.json(), email), undefined);
  }
+ const admittedB = await admit(b.client, b.cookie, batchB, [0]);
+ assert.equal(admittedB.status, 200);
+ assert.equal((await admittedB.json()).admitted, 1);
 });

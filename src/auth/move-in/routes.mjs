@@ -20,6 +20,13 @@ async function administrator(ctx,request) {
 }
 const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL',String(id||''))||fail('batch_unavailable',404);
 const people=ctx=>all(ctx,'SELECT id,email,role FROM oa_operators');
+const admittedOneLoginSubjects=`SELECT r.source_id FROM auth_import_rows r JOIN auth_import_batches b ON b.id=r.batch_id
+ JOIN oa_operators p ON p.id=r.person_id WHERE b.source_system='onelogin' AND r.status='admitted' AND r.source_id IS NOT NULL`;
+
+async function classifyRows(ctx,rows,source) {
+ const admittedSubjects=source==='onelogin'?new Set((await all(ctx,admittedOneLoginSubjects)).map(row=>row.source_id)):null;
+ return classify(ctx,rows,await people(ctx),{reviewUnknownStatus:source==='onelogin',admittedSubjects});
+}
 
 // The upload carries the file text, so it has its own larger body limit.
 export async function stage(ctx,request) {
@@ -40,7 +47,7 @@ export async function stage(ctx,request) {
  const open=(id='')=>one(ctx,'SELECT id FROM auth_import_batches WHERE substr(file_hash,1,43)=? AND undone_at IS NULL AND id!=?',fileHash,id);
  const earlier=await open();
  if(earlier)return json({batchId:earlier.id,duplicate:true});
- const id=random(),now=ctx.now(),rows=classify(ctx,parsed.rows,await people(ctx));
+ const id=random(),now=ctx.now(),rows=await classifyRows(ctx,parsed.rows,parsed.sourceSystem);
  const stored=await one(ctx,'SELECT 1 FROM auth_import_batches WHERE file_hash=?',fileHash)?`${fileHash}#${id}`:fileHash;
  const statements=[ctx.db.prepare(`INSERT INTO auth_import_batches(id,source_system,format,file_name,file_hash,export_date,row_count,created_by,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${guard.clause} ON CONFLICT DO NOTHING`).bind(id,parsed.sourceSystem,parsed.format,parsed.fileName,stored,parsed.exportDate,rows.length,s.person_id,now,...guard.args)];
  for(let start=0;start<rows.length;start+=250) {
@@ -63,7 +70,7 @@ export async function stage(ctx,request) {
 async function admit(ctx,request,data) {
  const {s,guard}=await administrator(ctx,request),batch=await openBatch(ctx,data.batchId);
  const wanted=new Set([data.rows??[]].flat().map(Number));
- const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx));
+ const rows=await classifyRows(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),batch.source_system);
  const admitted=[],skipped=[],taken=new Set();
  for(const row of rows) {
   if(!wanted.has(row.idx)||row.status!=='staged')continue;
@@ -71,15 +78,20 @@ async function admit(ctx,request,data) {
   const extension=await invokeHooks(ctx,'user_import',{sourceId:row.sourceId??String(row.idx),email:row.email,name:row.displayName||row.email});
   const liveGuard=authority(ctx,s,['owner','admin']);
   const id=random(),now=ctx.now(),created=`EXISTS(SELECT 1 FROM oa_operators WHERE id=?)`;
+  const sourceId=batch.source_system==='onelogin'?row.sourceId:null;
+  const subjectGuard=sourceId?` AND NOT EXISTS (${admittedOneLoginSubjects} AND r.source_id=?)`:'';
   const statements=[
-   ctx.db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${liveGuard.clause} ON CONFLICT(email) DO NOTHING`).bind(id,row.email,extension.profile?.name??row.displayName??row.email,now,...liveGuard.args),
+   ctx.db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${liveGuard.clause} AND EXISTS(SELECT 1 FROM auth_import_batches WHERE id=? AND undone_at IS NULL)${subjectGuard} ON CONFLICT(email) DO NOTHING`).bind(id,row.email,extension.profile?.name??row.displayName??row.email,now,...liveGuard.args,batch.id,...(sourceId?[sourceId]:[])),
    ctx.db.prepare(`UPDATE auth_import_rows SET status='admitted',person_id=?,admitted_at=? WHERE batch_id=? AND idx=? AND status='staged' AND ${created}`).bind(id,now,batch.id,row.idx,id),
   ];
   if(['auth0','google','custom'].includes(batch.source_system)&&row.sourceId)statements.push(ctx.db.prepare(`INSERT OR IGNORE INTO auth_former_subjects(source_system,subject,person_id,batch_id,created_at) SELECT ?,?,?,?,? WHERE ${created}`).bind(batch.source_system,row.sourceId,id,batch.id,now,id));
   statements.push(ctx.db.prepare(`UPDATE auth_import_history SET person_id=? WHERE batch_id=? AND idx=? AND ${created}`).bind(id,batch.id,row.idx,id));
   const [inserted]=await ctx.db.batch(statements);
   if(inserted.meta.changes){admitted.push(row.email);taken.add(row.email);continue;}
-  await requireAuthority(ctx,s,liveGuard);skipped.push({email:row.email,reasons:['existing_person']});
+  await requireAuthority(ctx,s,liveGuard);
+  await openBatch(ctx,batch.id);
+  const subjectExists=sourceId&&await one(ctx,admittedOneLoginSubjects+' AND r.source_id=?',sourceId);
+  skipped.push({email:row.email,reasons:[subjectExists?'existing_source_id':'existing_person']});
  }
  if(admitted.length)await auditDetail(ctx,s.person_id,'move_in_admitted',batch.id,{admitted,skipped});
  return json({admitted:admitted.length,skipped});
@@ -173,7 +185,7 @@ export async function moveInModel(ctx,request) {
  const id=new URL(request.url).searchParams.get('batch');
  const batch=id?await one(ctx,'SELECT * FROM auth_import_batches WHERE id=?',id):null;
  if(!batch)return {moveIn:{batches,batch:null,rows:[],...campaigns}};
- const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx));
+ const rows=await classifyRows(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),batch.source_system);
  const histories=await all(ctx,'SELECT idx,history FROM auth_import_history WHERE batch_id=?',batch.id);
  for(const row of rows){const history=histories.find(item=>item.idx===row.idx);if(history)row.profileHistory=JSON.parse(history.history);}
  const subjects=await one(ctx,'SELECT count(*) AS n FROM auth_former_subjects WHERE batch_id=?',batch.id);
