@@ -5,7 +5,7 @@ import {planEdit} from '../workforce/people/plan.mjs';
 import {setStatement,clearStatement,effective,written} from '../workforce/people/fields.mjs';
 import {matches} from '../workforce/people/groups.mjs';
 import {personChanged,groupChanged} from '../provisioning/obligations.mjs';
-import {emit,personSubject} from '../events/store.mjs';
+import {emit,emitPersonUpdated,personSubject} from '../events/store.mjs';
 
 export async function editProfile(ctx,s,data) {
  const personId=String(data.personId??''),guard=await requireRolePermission(ctx,s,'people.profile.edit',{personId,write:true}),{state}=guard;
@@ -38,7 +38,7 @@ export async function editProfile(ctx,s,data) {
  ]);
  await personChanged(ctx,personId,'person_profile_changed');
  const subject=await personSubject(ctx,personId);
- await emit(ctx,'person.updated',subject,{fields:plan.writes.map(w=>w.field),source:'manual'});
+ await emitPersonUpdated(ctx,subject,{fields:plan.writes.map(w=>w.field),source:'manual'},plan.changes);
  for(const [groups,type,reason] of [[added,'group.member_added','group_member_added'],[removed,'group.member_removed','group_member_removed']])for(const g of groups){await groupChanged(ctx,g.id,[personId],reason);await emit(ctx,type,subject,{group:g.id,via:'rule'});}
  return json({ok:true,operationId});
 }

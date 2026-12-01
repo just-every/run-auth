@@ -3,8 +3,9 @@ import {one,all,run,json,fail,requireSession,random,auditDetail} from '../core.m
 import {seal} from '../keys.mjs';
 import {requireRolePermission,assertGuard,permitted} from '../roles/policy.mjs';
 import {automationUrl} from './network.mjs';
-import {connectionAuthority,loadAutomation} from './authority.mjs';
+import {DEPARTMENT_TRIGGER,connectionAuthority,loadAutomation,requireRunDepartment} from './authority.mjs';
 import {createRun,executeRun} from './engine.mjs';
+import {STANDARD} from '../workforce/people/fields.mjs';
 
 export const AUTOMATIONS_READ='/api/auth/automations';
 export const isAutomationAction=path=>['/automations/connect','/automations/save','/automations/dry-run','/automations/prepare','/automations/approve','/automations/execute','/automations/revoke'].includes(path);
@@ -55,12 +56,15 @@ export async function automationAction(ctx,request,path,data) {
   const requested=paths(data.paths),granted=JSON.parse(c.paths);
   if(requested.some(p=>!granted.includes(p)))fail('automation_step_outside_grant',403);
   const responseField=text(data.responseField,40);if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(responseField))fail('invalid_automation_response_field');
-  const config=JSON.stringify({trigger:'group.member_added',paths:requested,responseField});
+  const trigger=data.trigger??'group.member_added';
+  if(trigger!=='group.member_added'&&trigger!==DEPARTMENT_TRIGGER)fail('invalid_automation_trigger');
+  const department=trigger===DEPARTMENT_TRIGGER?text(data.department,STANDARD.department.max):null;
+  const config=JSON.stringify({trigger,...(department===null?{}:{department}),paths:requested,responseField});
   const changed=(await ctx.db.batch([ctx.db.prepare(`INSERT INTO auth_automations(id,name,version,config,updated_by,updated_at) SELECT ?,?,1,?,?,? WHERE ${guard.clause} ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=version+1,config=excluded.config,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE auth_automations.version=?`).bind(id,text(data.name),config,s.person_id,ctx.now(),...guard.args,Number(data.version??0)),ctx.db.prepare('INSERT INTO auth_automation_versions(automation_id,version,name,config,created_by,created_at) SELECT id,version,name,config,updated_by,updated_at FROM auth_automations WHERE id=? AND changes()>0').bind(id)]))[0];
   if(!changed.meta.changes)fail('automation_version_changed',409);
   await auditDetail(ctx,s.person_id,'automation_version_published',id,{});return json({id},201);
  }
- const {a}=await loadAutomation(ctx,id);
+ const {a,config}=await loadAutomation(ctx,id);
  if(path==='/automations/dry-run'||path==='/automations/prepare') {
   if(!personId)fail('automation_person_required');
   const dry=path==='/automations/dry-run',runId=await createRun(ctx,a,c,personId,{dry,guard});
@@ -75,6 +79,7 @@ export async function automationAction(ctx,request,path,data) {
  if(r.automation_version!==a.version||r.connection_version!==c.version)fail('automation_approval_changed',409);
  const p=await one(ctx,"SELECT version FROM oa_operators WHERE id=? AND status='active'",r.person_id);
  if(!p||p.version!==r.person_version)fail('automation_person_changed',409);
+ requireRunDepartment(config,r,scoped.state.dir.people.get(r.person_id));
  const changed=await run(ctx,`UPDATE auth_automation_runs SET state='approved',approved_by=?,session_id=?,epoch=?,approved_at=? WHERE id=? AND state='awaiting_approval' AND ${scoped.clause} AND EXISTS(SELECT 1 FROM auth_automations WHERE id=? AND version=?)`,s.person_id,s.id,scoped.state.epoch,ctx.now(),r.id,...scoped.args,a.id,a.version);
  if(!changed.meta.changes)fail('automation_approval_changed',409);
  await auditDetail(ctx,s.person_id,'automation_run_approved',r.id,{personId:r.person_id,version:a.version});

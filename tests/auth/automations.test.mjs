@@ -6,18 +6,75 @@ import {portableTables} from '../../src/auth/stores.mjs';
 
 import {host,credentials,service} from './automations-service.mjs';
 async function ok(response,status=200){assert.equal(response.status,status,await response.clone().text());return response.json();}
-async function setup(t) {
+async function setup(t,settings={}) {
  const r=await samlInstall(t),remote=await service(t,r);
  const group=await ok(await r.admin('groups/create',{name:'Automation group'}),201);
  await ok(await r.admin('groups/add',{groupId:group.id,personId:'ada'}));
  const connection=await ok(await r.admin('automations/connect',{name:'REST connection',origin:host,tokenUrl:host+'/token',groupId:group.id,paths:['/first','/second'],...credentials,grant:true}),201);
- const config={id:connection.id,name:'Group workflow',paths:['/first','/second'],responseField:'id',version:0};
+ const config={id:connection.id,name:'Group workflow',paths:['/first','/second'],responseField:'id',version:0,...settings};
  await ok(await r.admin('automations/save',config),201);
  const prepare=async()=>ok(await r.admin('automations/prepare',{id:connection.id,personId:'ada'}),201);
  const approve=async id=>ok(await r.admin('automations/approve',{id:connection.id,runId:id,confirm:id}));
  const execute=id=>r.admin('automations/execute',{id:connection.id,runId:id});
  return {r,remote,group,connection,config,prepare,approve,execute};
 }
+
+test('department moves prepare one scoped run across event replay and call the service only after approval',async t=>{
+ const {r,remote,group,config,approve,execute}=await setup(t,{name:'Support workflow',trigger:'person.department_changed',department:'Support'});
+ const edit=(personId,set,source)=>r.admin('directory/edit',{personId,set,source}).then(ok);
+ const runs=async()=>(await ok(await r.call('/api/auth/automations',{cookie:r.owner.cookie}))).runs;
+ const maintain=async()=>ok(await r.call('/',{action:'maintain'}));
+ const sub=await ok(await r.admin('events/subscribe',{url:host+'/events',types:['person.updated']}),201);
+ const watermark=async()=>(await ok(await r.call('/api/auth/events',{headers:{authorization:'Bearer '+sub.readKey}}))).events.at(-1);
+
+ assert.equal((await r.admin('automations/save',{...config,version:1,department:' '})).status,400);
+ assert.equal((await r.admin('automations/save',{...config,version:1,trigger:'unknown'})).status,400);
+ await edit('ada',{department:'Engineering'});
+ await edit('ada',{department:'Support'},'hr'); // A lower-priority update leaves Engineering effective.
+ await edit('ada',{title:'Engineer'});
+ await edit('bob',{department:'Support'});
+ await ok(await r.admin('groups/add',{groupId:group.id,personId:'bob'}));
+ await edit('bob',{kind:'contractor',department:'Engineering'});
+ await edit('bob',{department:'Support'});
+ await maintain();
+ assert.deepEqual(await runs(),[]);
+
+ await edit('ada',{department:'Support'});
+ const moved=await watermark();
+ assert.deepEqual(moved.data,{fields:['department'],source:'manual'});
+ const [pending]=await runs();
+ assert.equal(pending.person_id,'ada');
+ assert.equal(pending.state,'awaiting_approval');
+ assert.deepEqual(pending.steps.map(step=>step.state),['intended','intended']);
+ assert.equal((await execute(pending.id)).status,409);
+ assert.equal((await edit('ada',{department:'Support'})).changed,false);
+ await edit('ada',{location:'Remote'});
+ await r.restart();
+ const delivered=remote.events.filter(event=>event.id===moved.id).length;
+ await ok(await r.admin('events/replay',{id:sub.id,seq:moved.seq}));
+ assert.equal(remote.events.filter(event=>event.id===moved.id).length,delivered+1);
+ await maintain();
+ assert.deepEqual((await runs()).map(run=>run.id),[pending.id]);
+ assert.deepEqual(remote.calls,[]);
+
+ await approve(pending.id);
+ assert.deepEqual(remote.calls,[]);
+ await maintain();
+ assert.deepEqual(remote.calls.map(call=>call.path),['/token','/first','/second']);
+ assert.equal((await runs())[0].state,'completed');
+ await maintain();
+ assert.equal(remote.calls.length,3);
+
+ await edit('ada',{department:'Engineering'});
+ await edit('ada',{department:'Support'});
+ const reentry=(await runs()).find(run=>run.state==='awaiting_approval');
+ assert.notEqual(reentry.id,pending.id);
+ await edit('ada',{department:'Engineering'});
+ const stale=await r.admin('automations/approve',{id:config.id,runId:reentry.id,confirm:reentry.id});
+ assert.equal(stale.status,409);
+ assert.deepEqual(await stale.json(),{error:'automation_person_changed'});
+ assert.equal(remote.calls.length,3);
+});
 
 test('automation public doors dry run without calls, acquire OAuth and chain two signed steps, retain history and exclude credentials from projections and archives',async t=>{
  const {r,remote,connection,prepare,approve,execute}=await setup(t);

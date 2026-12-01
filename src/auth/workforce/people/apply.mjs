@@ -9,7 +9,7 @@ import {addRuleMember,dropRuleMember} from './groups.mjs';
 import {planEdit} from './plan.mjs';
 import {fencePerson} from '../../links/logout.mjs';
 import {personChanged,groupChanged} from '../../provisioning/obligations.mjs';
-import {emit,personSubject} from '../../events/store.mjs';
+import {emit,emitPersonUpdated,personSubject} from '../../events/store.mjs';
 
 const EVENTS={suspend:'person.suspended',terminate:'person.terminated',restore:'person.restored',rehire:'person.restored'};
 const REASONS={suspend:'person_suspended',terminate:'person_terminated',restore:'person_restored',rehire:'person_restored'};
@@ -49,7 +49,7 @@ async function afterwards(ctx,actorId,e,bulk) {
  }
  if(e.emailChange){await fencePerson(ctx,id);await personChanged(ctx,id,'person_email_changed');}
  else if(e.nameChange&&!e.state)await personChanged(ctx,id,'person_name_changed');
- if(e.writes.length||e.nameChange||e.emailChange)await emit(ctx,'person.updated',subject,{fields:[...new Set([...e.writes.map(w=>w.field),...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source});
+ if(e.writes.length||e.nameChange||e.emailChange)await emitPersonUpdated(ctx,subject,{fields:[...new Set([...e.writes.map(w=>w.field),...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source},e.changes);
  for(const [list,type,reason] of [[e.groups.added,'group.member_added','group_member_added'],[e.groups.removed,'group.member_removed','group_member_removed']])
   for(const gr of list){await emit(ctx,type,subject,{group:gr.id,via:'rule'});await groupChanged(ctx,gr.id,[id],reason);}
  await auditDetail(ctx,actorId,e.state?`person_${e.state.kind==='terminate'?'terminated':e.state.kind==='suspend'?'suspended':e.state.kind==='rehire'?'rehired':'restored'}`:'directory_person_updated',id,{source:e.source,bulk,changes:e.changes,state:e.state,email:e.emailChange,groups:{added:e.groups.added.map(g=>g.name),removed:e.groups.removed.map(g=>g.name)},apps:e.apps});

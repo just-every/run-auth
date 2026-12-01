@@ -1,5 +1,14 @@
 import {one,fail,requireSession,sessionById} from '../core.mjs';
 import {requireRolePermission,assertGuard} from '../roles/policy.mjs';
+import {STANDARD,winning} from '../workforce/people/fields.mjs';
+
+export const DEPARTMENT_TRIGGER='person.department_changed';
+
+export function requireRunDepartment(config,r,person) {
+ if(config.trigger!==DEPARTMENT_TRIGGER||!r.event_id)return;
+ const kind=winning(person?.fields,'kind')?.value??STANDARD.kind.default;
+ if(kind!=='employee'||winning(person?.fields,'department')?.value!==config.department)fail('automation_person_changed',409);
+}
 
 export async function connectionAuthority(ctx,s,c,personId=null) {
  const guard=await requireRolePermission(ctx,s,'automations.manage',{groupId:c.group_id,...(personId?{personId}:{}),write:true});
@@ -20,6 +29,7 @@ export async function executionAuthority(ctx,r,request) {
  const guard=await connectionAuthority(ctx,s,c,r.person_id);
  const person=guard.state.dir.people.get(r.person_id);
  if(guard.state.epoch!==r.epoch||person?.version!==r.person_version||person?.status!=='active')fail('automation_authority_changed',409);
+ requireRunDepartment(config,r,person);
  const live={...guard,clause:`${guard.clause} AND EXISTS(SELECT 1 FROM auth_automations WHERE id=? AND version=?) AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') AND EXISTS(SELECT 1 FROM auth_automation_runs WHERE id=? AND approved_by=? AND session_id=? AND epoch=? AND state IN ('approved','running') AND (state='approved' OR lease_until>?))`,args:[...guard.args,a.id,a.version,r.person_id,r.person_version,r.id,r.approved_by,r.session_id,r.epoch,ctx.now()]};
  await assertGuard(ctx,live);
  return {a,c,config,s,guard:live};

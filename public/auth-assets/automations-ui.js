@@ -1,3 +1,15 @@
+for(const trigger of document.querySelectorAll('[data-automation-form] select[name=trigger]')) {
+ const field=trigger.form.querySelector('[data-automation-department]'),input=field.querySelector('input');
+ const update=()=>{
+  const enabled=trigger.value==='person.department_changed';
+  field.hidden=!enabled;
+  input.disabled=!enabled;
+  input.required=enabled;
+ };
+ trigger.addEventListener('change',update);
+ update();
+}
+
 for(const form of document.querySelectorAll('[data-automation-form]'))form.addEventListener('submit',async event=>{
  event.preventDefault();const button=form.querySelector('button'),result=form.querySelector('[data-automation-result]');button.disabled=true;
  const data=Object.fromEntries(new FormData(form));

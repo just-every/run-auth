@@ -4,9 +4,12 @@ import {createHmac} from 'node:crypto';
 export const host='https://automation.example.com';
 export const credentials={clientId:'synthetic-auth-1',clientSecret:'synthetic-auth-2',signingKey:'synthetic-auth-3',scope:'synthetic-auth-4'};
 export async function service(t,r) {
- const calls=[],state=[],script=[];
+ const calls=[],state=[],script=[],events=[];
  const server=createServer(async(req,res)=>{
   let body='';for await(const chunk of req)body+=chunk;
+  if(req.url==='/events') {
+   events.push(JSON.parse(body));res.writeHead(200);res.end();return;
+  }
   calls.push({path:req.url,headers:req.headers,body});
   const control=script.shift();
   if(control?.beforeReply)await control.beforeReply();
@@ -23,5 +26,5 @@ export async function service(t,r) {
   res.writeHead(control?.status??200,{'content-type':'application/json'});res.end(control?.body??JSON.stringify(req.url==='/first'?{id:'remote-record-1',ignored:credentials.clientSecret}:{ok:true}));
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));t.after(()=>{server.closeAllConnections();return new Promise(done=>server.close(done));});
- r.edges={[host]:`http://127.0.0.1:${server.address().port}`};return {calls,state,script};
+ r.edges={[host]:`http://127.0.0.1:${server.address().port}`};return {calls,state,script,events};
 }

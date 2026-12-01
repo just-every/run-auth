@@ -7,7 +7,7 @@ import {chromium,expect} from '@playwright/test';
 import {openApp} from './runtime.mjs';
 import {service} from '../auth/automations-service.mjs';
 
-test('automation editor publishes two steps, previews a person without remote changes and retains failed run history at desktop and phone widths in both themes',async t=>{
+test('automation editor publishes a department trigger, previews a person and retains failed run history at desktop and phone widths in both themes',async t=>{
  const edge={},remote=await service(t,edge);
  const app=await openApp({outboundService:async request=>{
   const url=new URL(request.url);
@@ -32,9 +32,10 @@ test('automation editor publishes two steps, previews a person without remote ch
  // Wait for the passkey registration navigation before using its authority.
  await expect.poll(async()=>{const response=await context.request.get(app.origin+'/api/auth/automations');return response.status();}).toBe(200);
  const group=await post('groups/create',{name:'Automation group'},201);
- const people=await(await context.request.get(app.origin+'/api/auth/people')).json();
- const owner=people.people?.find(p=>p.email===app.vars.OWNER_EMAIL)??people.find?.(p=>p.email===app.vars.OWNER_EMAIL);assert.ok(owner);
- await post('groups/add',{groupId:group.id,personId:owner.id});
+ const moverEmail='mover@example.com';
+ const mover=await post('directory/onboard',{email:moverEmail,name:'Moving Employee',set:{department:'Engineering'}},201);
+ await app.signIn('/app/account',moverEmail);
+ await post('groups/add',{groupId:group.id,personId:mover.id});
  await page.goto(app.origin+'/app/apps');
  const panel=()=>page.getByRole('region',{name:'Automation settings'});
  await panel().getByText('Grant a connection',{exact:true}).click();
@@ -50,19 +51,28 @@ test('automation editor publishes two steps, previews a person without remote ch
   }
   await page.setViewportSize({width:1440,height:1000});
  };
+ await panel().getByLabel('Trigger',{exact:true}).selectOption({label:'Employee moves into a department'});
+ await panel().getByLabel('Target department',{exact:true}).fill('Support');
  await snapshots('editor');
  await panel().getByRole('button',{name:'Publish version'}).click();await expect(panel().getByRole('button',{name:'Dry run',exact:true})).toBeVisible();
+ await panel().getByText('Edit automation',{exact:true}).click();
+ await expect(panel().getByLabel('Target department',{exact:true})).toHaveValue('Support');
+ await panel().getByLabel('Chosen person',{exact:true}).selectOption(mover.id);
  await panel().getByRole('button',{name:'Dry run',exact:true}).click();
  await expect(panel().getByText('Dry run complete. No outbound calls.',{exact:true})).toBeVisible();
  await expect(panel().locator('[data-automation-preview]')).toContainText('Value from step one');assert.deepEqual(remote.calls,[]);assert.deepEqual(remote.state,[]);
  await snapshots('dry-run');
- await panel().getByRole('button',{name:'Prepare run'}).click();await expect(panel().getByRole('button',{name:'Approve this run'})).toBeVisible();
+ await post('directory/edit',{personId:mover.id,set:{department:'Support'}});
+ await page.reload();
+ await expect(panel().getByRole('button',{name:'Approve this run'})).toBeVisible();
+ assert.deepEqual(remote.calls,[]);
  const model=await(await context.request.get(app.origin+'/api/auth/automations')).json(),run=model.runs.find(r=>r.state==='awaiting_approval');assert.ok(run);
+ assert.equal(run.person_id,mover.id);
  await panel().getByLabel('Type the exact run ID to approve',{exact:true}).fill(run.id);await panel().getByRole('button',{name:'Approve this run'}).click();
  await expect(panel().getByRole('button',{name:'Execute approved run'})).toBeVisible();remote.script.push({}, {},{status:503});
  await panel().getByRole('button',{name:'Execute approved run'}).click();
  await expect(panel().getByText('uncertain',{exact:true})).toBeVisible();await expect(panel().getByRole('alert')).toContainText('unresolved obligation');
- assert.deepEqual(remote.state,[{path:'/first',personId:owner.id},{path:'/second',personId:owner.id,responseId:'remote-record-1'}]);
+ assert.deepEqual(remote.state,[{path:'/first',personId:mover.id},{path:'/second',personId:mover.id,responseId:'remote-record-1'}]);
  await snapshots('failure');
  // Shared shell icon controls have delayed hover and immediate focus tooltips.
  for(const control of await page.locator('[data-tooltip]:visible').all()) {

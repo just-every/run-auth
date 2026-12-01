@@ -1,7 +1,30 @@
 import {one,all,run,random,fail} from '../core.mjs';
 import {unseal} from '../keys.mjs';
-import {executionAuthority,loadAutomation} from './authority.mjs';
+import {DEPARTMENT_TRIGGER,executionAuthority,loadAutomation} from './authority.mjs';
 import {requestJson,signedHeaders} from './network.mjs';
+import {SOURCES,STANDARD} from '../workforce/people/fields.mjs';
+
+const groupTrigger="json_extract(a.config,'$.trigger')='group.member_added'";
+const effectiveField=field=>`(SELECT f.value FROM auth_person_fields f WHERE f.person_id=p.id AND f.field='${field}'
+ ORDER BY CASE f.source ${SOURCES.map((source,i)=>`WHEN '${source}' THEN ${i}`).join(' ')} END LIMIT 1)`;
+
+// These statements commit with the native event, selecting only versions and
+// group grants in effect at recording time. The event ID also keys the run.
+export function departmentRunStatements(ctx,eventId,personId,department,now) {
+ return [
+  ctx.db.prepare(`INSERT INTO auth_automation_runs(id,automation_id,automation_version,connection_version,person_id,person_version,event_id,state,created_at)
+   SELECT lower(hex(randomblob(24))),a.id,a.version,c.version,p.id,p.version,?,'awaiting_approval',?
+   FROM oa_operators p JOIN auth_group_members m ON m.person_id=p.id
+   JOIN auth_automation_connections c ON c.group_id=m.group_id AND c.revoked_at IS NULL
+   JOIN auth_automations a ON a.id=c.id
+   WHERE p.id=? AND p.status='active' AND COALESCE(${effectiveField('kind')},?)='employee'
+    AND ${effectiveField('department')}=? AND json_extract(a.config,'$.trigger')=? AND json_extract(a.config,'$.department')=?
+   ON CONFLICT(automation_id,event_id) DO NOTHING`).bind(eventId,now,personId,STANDARD.kind.default,department,DEPARTMENT_TRIGGER,department),
+  ctx.db.prepare(`INSERT INTO auth_automation_steps(run_id,ordinal,state)
+   SELECT r.id,n.ordinal,'intended' FROM auth_automation_runs r CROSS JOIN (SELECT 1 AS ordinal UNION ALL SELECT 2) n
+   WHERE r.event_id=? ON CONFLICT(run_id,ordinal) DO NOTHING`).bind(eventId),
+ ];
+}
 
 export async function createRun(ctx,a,c,personId,{eventId=null,dry=false,guard=null}={}) {
  const person=await one(ctx,"SELECT id,version FROM oa_operators WHERE id=? AND status IN ('active','invited')",personId)||fail('automation_person_unavailable',409);
@@ -14,8 +37,9 @@ export async function createRun(ctx,a,c,personId,{eventId=null,dry=false,guard=n
 export async function automationEvent(ctx,type,subject,data,eventId,occurredAt=ctx.now()) {
  if(type!=='group.member_added'||subject.type!=='person')return;
  if(!await one(ctx,"SELECT 1 FROM oa_operators WHERE id=? AND status IN ('active','invited')",subject.id))return;
- for(const row of await all(ctx,'SELECT a.id FROM auth_automations a JOIN auth_automation_connections c ON c.id=a.id WHERE c.group_id=? AND c.revoked_at IS NULL AND a.updated_at<=?',data.group??'',occurredAt)) {
-  const {a,c}=await loadAutomation(ctx,row.id);
+ for(const row of await all(ctx,`SELECT a.id FROM auth_automations a JOIN auth_automation_connections c ON c.id=a.id WHERE ${groupTrigger} AND c.group_id=? AND c.revoked_at IS NULL AND a.updated_at<=?`,data.group??'',occurredAt)) {
+  const {a,c,config}=await loadAutomation(ctx,row.id);
+  if(config.trigger!=='group.member_added'||c.revoked_at!==null||a.updated_at>occurredAt)continue;
   await createRun(ctx,a,c,subject.id,{eventId});
  }
 }
@@ -68,7 +92,7 @@ export async function executeRun(ctx,id,request=null) {
  return one(ctx,'SELECT id,state,error FROM auth_automation_runs WHERE id=?',id);
 }
 export async function maintainAutomations(ctx) {
- const missed=await all(ctx,`SELECT e.id,e.subject,e.data,e.occurred_at FROM auth_events e WHERE e.type='group.member_added' AND EXISTS(SELECT 1 FROM oa_operators p WHERE p.id=json_extract(e.subject,'$.id') AND p.status IN ('active','invited')) AND EXISTS(SELECT 1 FROM auth_automations a JOIN auth_automation_connections c ON c.id=a.id WHERE c.revoked_at IS NULL AND c.group_id=json_extract(e.data,'$.group') AND a.updated_at<=e.occurred_at AND NOT EXISTS(SELECT 1 FROM auth_automation_runs r WHERE r.automation_id=a.id AND r.event_id=e.id)) ORDER BY e.seq LIMIT 100`);
+ const missed=await all(ctx,`SELECT e.id,e.subject,e.data,e.occurred_at FROM auth_events e WHERE e.type='group.member_added' AND EXISTS(SELECT 1 FROM oa_operators p WHERE p.id=json_extract(e.subject,'$.id') AND p.status IN ('active','invited')) AND EXISTS(SELECT 1 FROM auth_automations a JOIN auth_automation_connections c ON c.id=a.id WHERE ${groupTrigger} AND c.revoked_at IS NULL AND c.group_id=json_extract(e.data,'$.group') AND a.updated_at<=e.occurred_at AND NOT EXISTS(SELECT 1 FROM auth_automation_runs r WHERE r.automation_id=a.id AND r.event_id=e.id)) ORDER BY e.seq LIMIT 100`);
  for(const e of missed)await automationEvent(ctx,'group.member_added',JSON.parse(e.subject),JSON.parse(e.data),e.id,e.occurred_at);
  for(const r of await all(ctx,"SELECT * FROM auth_automation_runs WHERE state='running' AND lease_until<=?",ctx.now()))await finish(ctx,r,'uncertain','interrupted_remote_effect_unverified');
  for(const r of await all(ctx,"SELECT id FROM auth_automation_runs WHERE state='approved' ORDER BY created_at LIMIT 10")) {
