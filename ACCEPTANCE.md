@@ -260,9 +260,11 @@ Existing evidence and limits: No implementing product path or acceptance test ye
 
 Existing evidence and limits: No implementing product path or acceptance test yet.
 
-**AUTH-PRIVILEGED-001 — Server and SSH access without standing keys (missing).** Enroll two Linux servers (one with the agent, one with only the CA key) and one Windows server. As an engineer in a server group, sign in with a passkey, obtain a certificate and SSH in; RDP to the Windows server through the gateway. Be refused sudo until a time-bound request is approved, then gain it and see it expire. Refuse a server outside the person's groups, an expired certificate and an unassigned engineer. Offboard the engineer and see the next connection refused and the local account removed; the audit shows each session.
+**AUTH-PRIVILEGED-001 — Server and SSH access without standing keys (partial).** Enroll two Linux servers (one with the agent, one with only the CA key) and one Windows server. As an engineer in a server group, sign in with a passkey, obtain a certificate and SSH in; RDP to the Windows server through the gateway. Be refused sudo until a time-bound request is approved, then gain it and see it expire. Refuse a server outside the person's groups, an expired certificate and an unassigned engineer. Offboard the engineer and see the next connection refused and the local account removed; the audit shows each session.
 
-Existing evidence and limits: No implementing product path or acceptance test yet.
+<!-- contract-status:AUTH-PRIVILEGED-001 -->
+Existing evidence and limits: `src/auth/ssh/`; `tests/auth/ssh.test.mjs` — a passkey-authenticated group member proves possession of an Ed25519 key, receives a ten-minute certificate scoped to their account and server group, and connects to local OpenSSH; the daemon refuses expired and wrong-group certificates, and Auth refuses unassigned and suspended engineers and records issuance in Activity. `docs/ssh-access.md` — The CA-only Linux path uses administrator-managed accounts and principals, a fixed ten-minute lifetime, and issuance audit. Managed server agents, Windows RDP, time-bound elevation, configurable lifetimes, host session and command audit, and automatic immediate connection denial and account removal on offboarding remain.
+<!-- /contract-status -->
 
 ### Access governance and application authorization
 
@@ -444,7 +446,7 @@ Existing evidence and limits: src/auth/links/logout.mjs; src/auth/agents/keys.mj
 
 Existing evidence: `tests/auth/agents-proposals.test.mjs` — "registered MCP and external API resources execute one person-consented task; operation, person, scope, audience, replay, expiry and live revocation are enforced at each resource" proves both registered resources, exact tasks and all acceptance refusals through independent HTTP handlers using `packages/delegated-resource/index.mjs`, plus concurrent one-use consumption, current authority and person erasure. `tests/integration/agents-browser.test.mjs` — "agents journey: mint a key, an agent files a suspension, a person approves with a passkey, the session ends and Activity records it, at desktop/mobile in both themes" proves both resource tasks in My account, consent, independent approval, inventory/revocation and hover/focus tooltips at 1440 and 390 in both themes. `docs/delegated-agents.md` declares the bounded POST profile, errors, live resource enforcement, key replacement and unknown remote outcomes. No acceptance gap remains for this profile.
 
-105 clauses: **37 done / 51 partial / 17 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
+105 clauses: **37 done / 52 partial / 16 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
 
 ## Retained implementation checks and historical outcomes
 

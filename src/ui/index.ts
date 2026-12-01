@@ -12,6 +12,7 @@ import { renderMethodsPage } from './pages/methods.js'
 import { renderActivityPage } from './pages/activity.js'
 import { renderAccountPage } from './pages/account.js'
 import { renderSignInPage } from './pages/signin.js'
+import { renderSshPage } from './pages/ssh.js'
 
 export { renderSignInPage }
 export type { AuthPage, AuthPageModel, SignInPageModel } from './model.js'
@@ -28,6 +29,7 @@ const pageRenderers: Record<AuthPage, (model: AuthPageModel) => string> = {
   roles: renderRolesPage,
   permissions: renderPermissionsPage,
   erasure: renderErasurePage,
+  ssh: renderSshPage,
 }
 
 export function renderAuthPage(model: AuthPageModel): string {

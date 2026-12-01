@@ -9,6 +9,7 @@ export async function privilegedApp(ctx,appId,role) {
  return (await one(ctx,"SELECT privileged FROM auth_privileged_resources WHERE kind='app' AND target_id=?",appId))?.privileged!==0;
 }
 export async function privilegedGroup(ctx,id) {
+ if(await one(ctx,'SELECT 1 FROM auth_ssh_targets WHERE group_id=? LIMIT 1',id))return true;
  if(await one(ctx,"SELECT 1 FROM auth_privileged_resources WHERE kind='group' AND target_id=? AND privileged=1",id))return true;
  for(const a of await all(ctx,"SELECT app_id,role FROM auth_app_assignments WHERE principal_type='group' AND principal_id=?",id))if(await privilegedApp(ctx,a.app_id,a.role))return true;
  return false;

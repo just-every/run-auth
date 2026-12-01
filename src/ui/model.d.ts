@@ -3,7 +3,22 @@ import type { AccessRequestsModel } from './pages/access-requests.js'
 import type { RetentionModel } from './pages/retention.js'
 import type { AccessDecisionsModel } from './pages/access-decisions.js'
 import type { AccessReviewsModel } from './pages/access-reviews.js'
-export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure'
+export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure' | 'ssh'
+
+interface SshTarget {
+  id: string
+  name: string
+  groupName: string
+}
+
+export interface SshModel {
+  canIssue: boolean
+  canManage: boolean
+  assigned: Array<SshTarget & { principal: string }>
+  managed?: Array<SshTarget & { people: Array<{ email: string; principal: string }> }>
+  groups?: Array<{ id: string; name: string }>
+  caPublicKey?: string
+}
 
 export interface AuthUser {
   id: string
@@ -295,6 +310,7 @@ export interface AuthPageModel {
   me?: AuthUser | null
   isAdmin: boolean
   localEmailConfirmed?: boolean
+  ssh?: SshModel
   people?: AuthPerson[]
   domains?: AuthDomain[]
   abuse?: {policy:{sourceLimit:number;aggregateLimit:number;cooldownSeconds:number};refusals:Array<{created_at:number;detail:string}>}
