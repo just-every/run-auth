@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ownerInstall,stage,staged,review,byEmail,count,table,post} from './move-in-helpers.mjs';
+import {ownerInstall,stage,staged,review,byEmail,admit,count,table,post} from './move-in-helpers.mjs';
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 // Every source reads into the same staged shape.
@@ -28,6 +28,47 @@ test('Auth0 CSV and NDJSON exports stage through the route',t=>expectSource(t,['
  verify:rows=>assert.deepEqual(rows.map(row=>row.sourceId),['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3'])}));
 test('Okta Users API list stages through the route',t=>expectSource(t,['okta-users.json'],{system:'okta',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
 test('JumpCloud CSV and JSON exports stage through the route',t=>expectSource(t,['jcuserlist_20261011.csv','jcuserlist_20261011.json'],{system:'jumpcloud',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
+
+test('Okta User Accounts CSV maps reviewed rows and repeated imports create one invitation per person',async t=>{
+ const {r,cookie}=await ownerInstall(t);
+ const file='okta-user-accounts.csv',exportDate='2026-11-30';
+ const first=await stage(r,cookie,file,{exportDate});assert.equal(first.status,201,await first.clone().text());
+ const {batchId,source,rows:total}=await first.json();assert.equal(source,'okta');assert.equal(total,15);
+ const rows=await review(r,cookie,batchId);
+ const person=address=>byEmail(rows,address+'@northwind.example.com');
+ const silvia=person('silvia.moreno');
+ assert.deepEqual([silvia.sourceId,silvia.displayName,silvia.disabled,silvia.groups],['00u1nw10000000000002','Silvia "Sil" Moreno, Jr.',false,[]]);
+ assert.equal(person('lin.huang').displayName,'黃琳');
+ assert.equal(person('kai.turner').displayName,'Kai Turner','email-shaped login fills an empty primary email');
+ assert.equal(person('sofia.marquez').displayName,null);
+ assert.equal(person('tobias.fischer').disabled,null,'blank status stays unknown');
+ const missing=rows.find(row=>row.displayName==='Missing Email');
+ assert.deepEqual([missing.reasons,missing.admittable],[['invalid_email'],false]);
+ for(const address of ['elodie.dubois','uma.patel','hugo.rossi']) {
+  const row=person(address);assert.deepEqual([row.disabled,row.selected,row.reasons],[true,false,['disabled_at_source']]);
+ }
+ const duplicates=rows.filter(row=>row.email?.startsWith('sam.lee'));
+ assert.equal(duplicates.length,3);
+ for(const row of duplicates)assert.deepEqual([row.selected,row.reasons],[false,['duplicate_in_file']]);
+ const batch=await r.db.prepare('SELECT format,export_date FROM auth_import_batches WHERE id=?').bind(batchId).first();
+ assert.deepEqual(batch,{format:'csv',export_date:exportDate},'Okta status timestamps are not the export date');
+
+ const selected=rows.filter(row=>row.selected).map(row=>row.idx);
+ assert.equal(selected.length,8);
+ const response=await admit(r,cookie,batchId,selected);assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{admitted:8,skipped:[]});
+ const people=await table(r,'oa_operators');
+ assert.deepEqual(people.filter(p=>p.role==='member').map(p=>p.email).sort(),rows.filter(row=>row.selected).map(row=>row.email).sort());
+ assert.ok(people.filter(p=>p.role==='member').every(p=>p.status==='invited'));
+ assert.equal(people.find(p=>p.email===silvia.email).display_name,silvia.displayName);
+
+ const again=await stage(r,cookie,file,{exportDate});assert.equal(again.status,200);
+ assert.deepEqual(await again.json(),{batchId,duplicate:true});
+ const repeatedAdmission=await admit(r,cookie,batchId,selected);assert.equal(repeatedAdmission.status,200);
+ assert.deepEqual(await repeatedAdmission.json(),{admitted:0,skipped:[]});
+ assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_rows'),15);
+ assert.deepEqual(await table(r,'oa_operators'),people);
+});
 
 // The Google CSV fixture carries an unconfirmed Status column marking Grace suspended: it is read as absent.
 test('Google Workspace CSV export stages through the route without a source id or disabled state',t=>expectSource(t,['google-users.csv'],{system:'google',ids:false,context:'Org unit /Engineering',

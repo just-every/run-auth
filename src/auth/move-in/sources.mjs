@@ -24,6 +24,15 @@ export const CSV_SOURCES=[
   columns:['user_id','email','name','given_name','family_name','blocked'],
   unescape:value=>value.startsWith("'")?value.slice(1):value,
   map:row=>({sourceId:row.user_id,email:row.email,name:text(row.name)||joined(row.given_name,row.family_name),disabled:flag(row.blocked),groups:[]})},
+ {system:'okta',format:'csv',label:'Okta User Accounts report (CSV)',
+  normalizeHeader:header=>header.toLowerCase(),
+  detect:headers=>['user.id','user.email','user.fullname','user.status'].every(column=>headers.includes(column)),
+  columns:['user.id','user.email','user.login','user.fullname','user.status'],
+  map:row=>{
+   const status=text(row['user.status']).toLowerCase();
+   const disabled=['suspended','deprovisioned','deactivated'].includes(status)?true:status==='active'?false:null;
+   return {sourceId:row['user.id'],email:text(row['user.email'])||row['user.login'],name:row['user.fullname'],disabled,groups:[]};
+  }},
  {system:'jumpcloud',format:'csv',label:'JumpCloud user list (CSV)',
   // The portal page names no columns; these are JumpCloud's systemuser field names.
   detect:headers=>headers.includes('email')&&headers.includes('username')&&!headers.includes('user_id'),
