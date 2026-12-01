@@ -4672,7 +4672,7 @@
       "executable": false
     },
     "tests/integration/helpers/refresh-journey.mjs": {
-      "sha256": "42d0e2342adb1a61470e793119ef1253822d04363cc22708b3d7ca63f89bd030",
+      "sha256": "9fc64979373deff86f17065c31675fe62d3cf0a482bfb4c32d13276d12252ef2",
       "executable": false
     },
     "tests/integration/helpers/refresh-signin.mjs": {
@@ -4720,7 +4720,7 @@
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {
-      "sha256": "f7aeca840b05b11cbc76a4b09e1835e1b0ecdf3e1536224fb00bbe8d69bf47a7",
+      "sha256": "9b7010b5dd0e684a53d30eb1c416c57742055f122868edcad3c9e488b519ea82",
       "executable": false
     },
     "tests/integration/runtime.mjs": {
