@@ -1,4 +1,4 @@
-import {all,one,run,random,fail} from '../core.mjs';
+import {all,run,fail} from '../core.mjs';
 import {permitted} from '../roles/policy.mjs';
 import {roleStateFor} from '../roles/state.mjs';
 
@@ -9,6 +9,7 @@ export const epochIs = 'EXISTS(SELECT 1 FROM auth_role_epoch WHERE id=1 AND epoc
 export const verifiedAddress = `SELECT p.id,p.email FROM oa_operators p
  JOIN auth_emails e ON e.person_id=p.id AND e.proof_kind='work' WHERE p.status='active'`;
 export const exportGroup = (state,groupId) => permitted(state,'audit.export',{groupId,write:false});
+export const exportReportRows = (state,rows) => rows.every(row=>permitted(state,'audit.export',{personId:row.person_id,write:false}));
 export function canReceive(ctx,state,personId,groupId) {
  return state.dir.people.get(personId)?.status==='active' &&
   exportGroup(roleStateFor(ctx,state,personId),groupId);

@@ -14,7 +14,7 @@ async function productionRuntime(directory,origin,port,host,outboundService) {
  const plan=await productionPlan(directory,origin,port,host);
  if(outboundService){if(plan.workers)for(const worker of plan.workers)worker.outboundService=outboundService;else plan.outboundService=outboundService;}
  const runtime=new Miniflare({...convertV4MiniflareOptions(plan),resourcePersistencePath:join(directory,'.wrangler/state/v3')});
- return {ready:runtime.ready,dispose:()=>runtime.dispose()};
+ return {ready:runtime.ready,dispose:()=>runtime.dispose(),scheduled:async cron=>(await runtime.getWorker()).scheduled({cron})};
 }
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -47,10 +47,13 @@ export async function openApp({upstreamProviders,outboundService,agentModelKey,m
   runtime=await productionRuntime(directory,origin,port,'127.0.0.1',outboundService);await runtime.ready;
  }catch(error){await cleanup();throw error;}
  const app={origin,vars,directory,async pause(){await runtime?.dispose();runtime=null;},async resume(){runtime=await productionRuntime(directory,origin,port,'127.0.0.1',outboundService);await runtime.ready;},close:cleanup,
+  scheduled:cron=>runtime.scheduled(cron),
   get:(path,headers={})=>fetch(origin+path,{headers,redirect:'manual'}),
   post:(path,data={},cookie)=>fetch(origin+path,{method:'POST',redirect:'manual',headers:{origin,'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(data)}),
   async claim(){const response=await app.post('/auth/bootstrap',{token:vars.SETUP_TOKEN,displayName:'Owner'});assert.equal(response.status,303);return cookieOf(response);},
-  async link(prefix='',purpose='email'){const listing=await(await app.get(prefix+'/__dev/outbox',{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const path=listing.match(/href="((?:\/org\/[a-f0-9]{32})?\/__dev\/outbox\?message=[^"]+)"/)?.[1];assert.ok(path,'real outbox has a message');const detail=await(await app.get((path.startsWith('/org/')?'':prefix)+path.replaceAll('&amp;','&'),{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const value=detail.match(purpose==='onboarding'?/href="([^"]*\/auth\/identity\/onboarding\?[^"]+)"/:/href="([^"]*\/auth\/identity\/email\/confirm\?token=[^"]+)"/)?.[1];assert.ok(value,'outbox has Auth confirmation link');return new URL(value.replaceAll('&amp;','&'),origin);},
+  async link(prefix='',purpose='email'){const listing=await(await app.get(prefix+'/__dev/outbox',{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const path=listing.match(/href="((?:\/org\/[a-f0-9]{32})?\/__dev\/outbox\?message=[^"]+)"/)?.[1];assert.ok(path,'real outbox has a message');const detail=await(await app.get((path.startsWith('/org/')?'':prefix)+path.replaceAll('&amp;','&'),{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const pattern=purpose==='onboarding'?/href="([^"]*\/auth\/identity\/onboarding\?[^"]+)"/:
+    purpose==='mfa-report'?/href="([^"]*\/api\/auth\/reports\/mfa-enrollment\/runs\/[A-Za-z0-9_-]+)"/:/href="([^"]*\/auth\/identity\/email\/confirm\?token=[^"]+)"/;
+   const value=detail.match(pattern)?.[1];assert.ok(value,'outbox has the requested Auth link');return new URL(value.replaceAll('&amp;','&'),origin);},
   async signIn(returnTo='/app/account',address=vars.OWNER_EMAIL){const response=await app.post('/auth/identity/email/request',{email:address,returnTo});assert.equal(response.status,202);const link=await app.link();const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(response));assert.equal(confirmed.status,200);return cookieOf(confirmed);}
  };
  return app;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {activity,ownerInstall,passkeyPerson,post,signInAgain} from './agents-helpers.mjs';
 import {emailSession} from './runtime.mjs';
 import {scimServer} from './scim-server.mjs';
+import {register} from './webauthn.mjs';
 const result = async(response, status=200) => { assert.equal(response.status,status,await response.clone().text()); return response.json(); };
 const change = async(r, owner, data) => {
  const preview=await result(await r.call('/api/auth/roles/preview',post(data,owner.cookie)));
@@ -56,6 +57,7 @@ export async function scheduledMfaReportFlow(t) {
  const secondGroup=await command('groups/create',{name:'Outside the report'},201);
  for(const personId of ['in-group','mfa-report-recipient'])await command('groups/add',{groupId:group.id,personId});
  await command('groups/add',{groupId:secondGroup.id,personId:'unlisted-recipient'});
+ await command('groups/add',{groupId:secondGroup.id,personId:'added-after-capture'});
  const role=await change(r,owner,{kind:'role',role:{name:'Scheduled report exporter',rank:4,permissions:['audit.view','audit.export']}});
  const grant=async(personId,groupId)=>change(r,owner,{kind:'grant',personId,roleId:role.plan.role.id,resources:{view:{groups:[groupId]},edit:{}}});
  const published=await grant('mfa-report-recipient',group.id);
@@ -69,6 +71,7 @@ export async function scheduledMfaReportFlow(t) {
  }
  assert.equal((await scheduleFor(['mfa-report-recipient'],recipient.cookie)).status,403);
  const {id}=await result(await scheduleFor(['mfa-report-recipient']),201);
+ const second=await result(await r.call(route,post({groupId:secondGroup.id,firstRunAt,recipients:['unlisted-recipient']},owner.cookie)),201);
  assert.equal((await r.call(route,{cookie:recipient.cookie})).status,403);
  const trigger=async()=>assert.equal((await r.call('/',{action:'maintain'})).status,200);
  const mails=async()=>(await r.mails()).filter(message=>message.subject==='Weekly MFA enrollment report');
@@ -78,11 +81,18 @@ export async function scheduledMfaReportFlow(t) {
  const directory=await result(await r.call('/api/auth/directory?group='+group.id,{cookie:owner.cookie}));
  const live=await r.call('/api/auth/reports/mfa-enrollment?format=csv&group='+group.id,{cookie:owner.cookie});
  assert.equal(live.status,200);
+ r.mailProvider='none';
+ assert.equal((await result(await r.call(route,{cookie:owner.cookie}))).mailAvailable,false);
+ await Promise.all([trigger(),trigger()]);
+ assert.equal((await mails()).length,0,'mail off leaves captures pending');
+ await command('groups/remove',{groupId:secondGroup.id,personId:'added-after-capture'});
+ await r.restart();
+ r.mailProvider='development';
  await Promise.all([trigger(),trigger()]);
  await r.restart();
  await trigger();
  const delivered=await mails();
- assert.equal(delivered.length,1);
+ assert.equal(delivered.length,1,'the pending report sends once and the capture with an out-of-scope row sends nothing');
  assert.deepEqual(delivered[0].to,[address]);
  assert.ok(!delivered[0].text.includes('in-group@example.com'));
  const link=new URL(delivered[0].text.trim().split(/\s+/).at(-1));
@@ -106,7 +116,8 @@ export async function scheduledMfaReportFlow(t) {
  assert.ok((await activity(r,'reports.export')).some(event=>event.actor_id==='mfa-report-recipient' &&
   event.detail.filters.group===group.id && event.detail.rowCount===2 && event.detail.asOf===firstRunAt));
  const model=await result(await r.call(route,{cookie:owner.cookie}));
- assert.deepEqual(model.schedules[0],{id,groupId:group.id,nextAt:firstRunAt+7*86400000,lastAt:firstRunAt,rowCount:2,sent:1,recipients:[address]});
+ assert.deepEqual(model.schedules.find(schedule=>schedule.id===id),{id,groupId:group.id,nextAt:firstRunAt+7*86400000,lastAt:firstRunAt,rowCount:2,sent:1,recipients:[address]});
+ await result(await r.call(route+'/disable',post({id:second.id},owner.cookie)));
  r.now+=10*60000;
  const stale=await r.call(link.pathname,{cookie:recipient.cookie,headers:browser});
  assert.equal(stale.status,303);
@@ -121,6 +132,28 @@ export async function scheduledMfaReportFlow(t) {
  const ownerNext=await signInAgain(r,ownerAgain,'owner@example.com');
  await result(await r.call(route+'/disable',post({id},ownerNext.cookie)));
  assert.deepEqual((await result(await r.call(route,{cookie:ownerNext.cookie}))).schedules,[]);
+
+ // The same verified address has independent membership and proof in an employer.
+ const employer=await result(await r.call('/api/auth/organizations/create',post({name:'Isolated workforce'},ownerNext.cookie)),201);
+ const prefix='/org/'+employer.id;
+ const tenant={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ const tenantOwner=await register(tenant,await emailSession(tenant,'owner@example.com'));
+ const tenantPerson=(await result(await tenant.call('/api/auth/me',{cookie:tenantOwner.cookie}))).user.id;
+ const tenantGroup=await result(await tenant.call('/api/auth/groups/create',post({name:'Employer workforce'},tenantOwner.cookie)),201);
+ await result(await tenant.call('/api/auth/groups/add',post({groupId:tenantGroup.id,personId:tenantPerson},tenantOwner.cookie)));
+ const tenantDue=r.now+60_000;
+ await result(await tenant.call(route,post({groupId:tenantGroup.id,firstRunAt:tenantDue,recipients:[tenantPerson]},tenantOwner.cookie)),201);
+ assert.equal((await tenant.call(route,{cookie:ownerNext.cookie})).status,401);
+ assert.deepEqual((await result(await r.call(route,{cookie:ownerNext.cookie}))).schedules,[]);
+ r.now=tenantDue;
+ await trigger();
+ const employerLink=new URL((await mails()).at(-1).text.trim().split(/\s+/).at(-1));
+ assert.ok(employerLink.pathname.startsWith(prefix+'/api/auth/reports/'));
+ assert.equal((await r.call(employerLink.pathname,{cookie:ownerNext.cookie})).status,401);
+ assert.equal((await r.call(employerLink.pathname.slice(prefix.length),{cookie:ownerNext.cookie})).status,404);
+ const employerCsv=await r.call(employerLink.pathname,{cookie:tenantOwner.cookie});
+ assert.equal(employerCsv.status,200);
+ assert.equal(employerCsv.headers.get('x-auth-report-count'),'1');
 }
 export async function administratorsReportFlow(t) {
  const {r,owner}=await ownerInstall(t);await passkeyPerson(r,'custom-admin','synthetic-auth-131@example.com','member');

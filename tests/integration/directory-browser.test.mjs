@@ -2,7 +2,8 @@ import {hrFileJourney} from './helpers/hr-file-journey.mjs';
 import {identityPairsJourney} from './helpers/identity-pairs-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {join} from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -39,7 +40,10 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
  await page.goto(app.origin+'/app/methods');
  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+ await saved(async()=>{
+  await page.getByRole('button',{name:'Register a passkey'}).click();
+  assert.equal((await registered).status(),200);
+ });
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
@@ -59,7 +63,9 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  const invitation=await app.link();assert.equal((await employee.request.post(app.origin+'/auth/identity/email/confirm',{data:{token:invitation.searchParams.get('token')},headers:{origin:app.origin}})).status(),200);
  await page.reload();await expect(row('Erin Park')).toContainText('Active');
  // A group and its rule, previewed before it is set.
- assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Engineering staff'},headers:{origin:app.origin}})).status(),201);
+ const createdGroup=await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Engineering staff'},headers:{origin:app.origin}});
+ assert.equal(createdGroup.status(),201);
+ const {id:groupId}=await createdGroup.json();
  await page.reload();
  const rule=page.locator('[data-group-rule]');
  await rule.getByLabel('Where').selectOption({label:'Department'});await rule.getByLabel('Value').fill('Engineering');
@@ -82,6 +88,38 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await expect(schedule).toContainText('Next run');
  await saved(()=>schedule.getByRole('button',{name:'Stop schedule'}).click());
  await expect(schedule).toHaveCount(0);
+ // Trigger the emitted Worker's cron, and follow the real outbox link with no session.
+ const schedulePath='/api/auth/reports/mfa-enrollment/schedules';
+ const me=await context.request.get(app.origin+'/api/auth/me');
+ assert.equal(me.status(),200);
+ const {user:{id:ownerId}}=await me.json();
+ const firstRunAt=Date.now()+3000;
+ const dueResponse=await context.request.post(app.origin+schedulePath,{headers:{origin:app.origin},
+  data:{groupId,firstRunAt,recipients:[ownerId]}});
+ assert.equal(dueResponse.status(),201,await dueResponse.text());
+ await delay(Math.max(0,firstRunAt-Date.now()+100));
+ assert.equal((await app.scheduled('*/5 * * * *')).outcome,'ok');
+ const reportLink=await app.link('','mfa-report');
+ await context.clearCookies();
+ await page.goto(reportLink.href);
+ await page.getByRole('button',{name:'Continue with a passkey'}).click();
+ await expect(page.getByText('Confirm your email to download the scheduled MFA enrollment report.')).toBeVisible();
+ const requested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request')&&response.status()===202);
+ await page.getByRole('button',{name:'Confirm my email'}).click();
+ await requested;
+ await page.goto((await app.link()).href);
+ const downloading=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Continue to Auth'}).click();
+ const download=await downloading;
+ assert.equal(download.suggestedFilename(),'auth-mfa-enrollment.csv');
+ const csv=await readFile(await download.path(),'utf8');
+ assert.match(csv,/erin@northwind\.example\.com/);
+ assert.match(csv,/cole@contractors\.example\.com/);
+ assert.equal(csv.trimEnd().split('\r\n').length,3);
+ await page.goto(app.origin+'/app/activity');
+ await expect(schedule).toContainText('2 rows');
+ await saved(()=>schedule.getByRole('button',{name:'Stop schedule'}).click());
+ assert.equal((await context.request.get(reportLink.href)).status(),404);
  await page.goto(app.origin+'/app/people');
  // Rename and transfer one: same person, new name and location.
  await row('Cole Reed').getByRole('button',{name:'Edit Cole Reed'}).click();

@@ -236,7 +236,7 @@ function scopedRuntime(options) {
 // Every HTTP and page door selects its organization before touching product
 // storage. Credentials and identifiers from a different namespace never match.
 export function createAuthRuntime(options) {
- const root={...options,origin:new URL(options.origin).origin,now:options.now||Date.now,local:options.local===true};
+ const root={...options,origin:new URL(options.origin).origin,now:options.now||Date.now,local:options.local===true,mail:undefined};
  // Mail off (MAIL_PROVIDER=none): no transport, so callers take their mail-not-configured path and journal nothing.
  if(options.mail&&options.mailProvider!=='none')root.mail=(message,store)=>sendDelivery({...root,db:store?.db??root.db},message,prepared=>options.mail(prepared,store));
  const select=async request=>{

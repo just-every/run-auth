@@ -41,12 +41,16 @@ continues on the original cadence.
 
 Auth captures group membership and factor rows when maintenance runs. The
 email links to that capture, and the link expires after seven days. Auth checks
-the recipient's address and export scope before dispatch, and claims each
-attempt once. If a transport outcome is uncertain, maintenance leaves that
-attempt alone on restart. Download requires the intended person's passkey,
-fresh email confirmation, verified work address, and current export rights
-for the group and every captured person. Each successful download creates a
-`reports.export` event. **Stop schedule** also expires its outstanding links.
+the recipient's address and export scope for the group and every captured
+person before dispatch, and claims each attempt once. When mail is off, a
+capture waits for mail to return until it expires. If a transport outcome is
+uncertain, maintenance leaves that attempt alone on restart. Download requires
+the intended person's passkey, fresh email confirmation, verified work address,
+and current export rights for the group and every captured person. Each
+successful download creates a `reports.export` event. **Stop schedule** also
+expires its outstanding links.
+Installation archives omit schedules, captures and delivery attempts. After a
+restore, create new schedules on Activity to resume recurring email.
 
 The native slice exposes these facts without inferring missing evidence:
 

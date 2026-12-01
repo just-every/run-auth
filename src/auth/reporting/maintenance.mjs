@@ -1,9 +1,9 @@
 import {all,one,run,random,AuthError} from '../core.mjs';
-import {roleState} from '../roles/state.mjs';
+import {roleState,roleStateFor} from '../roles/state.mjs';
 import {mfaRows} from './mfa.mjs';
 import {PASSKEY_FACTS} from './reports.mjs';
 import {reportDownloadPath} from './scheduled-routes.mjs';
-import {WEEK,activeAdministrator,epochIs,verifiedAddress,canReceive,disableSchedule} from './schedules.mjs';
+import {WEEK,activeAdministrator,epochIs,verifiedAddress,exportGroup,exportReportRows,disableSchedule} from './schedules.mjs';
 
 async function administratorState(ctx,personId) {
  if (!await one(ctx,activeAdministrator,personId)) return null;
@@ -49,7 +49,9 @@ async function deliverRun(ctx,report) {
  const state=await administratorState(ctx,report.creator_id);
  if (!state) return disableSchedule(ctx,report.schedule_id);
  const identity=await one(ctx,verifiedAddress+' AND p.id=? AND p.email=?',report.person_id,report.email);
- const allowed=identity && canReceive(ctx,state,report.person_id,report.group_id);
+ const recipient=identity && state.dir.people.get(report.person_id)?.status==='active' && roleStateFor(ctx,state,report.person_id);
+ const allowed=recipient && exportGroup(recipient,report.group_id) && exportReportRows(recipient,
+  await all(ctx,'SELECT person_id FROM auth_mfa_report_rows WHERE run_id=?',report.run_id));
  // Claim before crossing the mail boundary. An interrupted provider attempt
  // may already have sent its email, so only a still-pending notice is resumed.
  const liveRecipient=`EXISTS(${verifiedAddress} AND p.id=? AND p.email=?)`;

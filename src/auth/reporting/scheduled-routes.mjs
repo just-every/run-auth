@@ -1,11 +1,11 @@
 import {all,one,random,json,fail,requireSession,AuthError} from '../core.mjs';
 import {roleState} from '../roles/state.mjs';
-import {requireHardware,roleGuard,permitted,assertPermission} from '../roles/policy.mjs';
+import {requireHardware,roleGuard,assertPermission} from '../roles/policy.mjs';
 import {requireLocalEmail,freshLocalEmail} from '../local-email.mjs';
 import {commit} from '../roles/commit.mjs';
 import {MFA_REPORT,MFA_COLUMNS,PERSON_COLUMNS,iso} from './mfa.mjs';
 import {csvReport} from './reports.mjs';
-import {MAX_RECIPIENTS,firstRunAt,reportSchedulesModel,verifiedAddress,canReceive,exportGroup} from './schedules.mjs';
+import {MAX_RECIPIENTS,firstRunAt,reportSchedulesModel,verifiedAddress,canReceive,exportGroup,exportReportRows} from './schedules.mjs';
 
 export const MFA_SCHEDULES = '/api/auth/reports/mfa-enrollment/schedules';
 const RUNS = '/api/auth/reports/mfa-enrollment/runs/';
@@ -50,7 +50,7 @@ export async function scheduledReportsRead(ctx,request,path) {
  requireLocalEmail(ctx,s);
  const stored=await all(ctx,'SELECT person_id,snapshot FROM auth_mfa_report_rows WHERE run_id=? ORDER BY person_id',id);
  if (stored.length!==report.row_count) fail('report_run_not_found',404);
- if (stored.some(row=>!permitted(state,'audit.export',{personId:row.person_id,write:false}))) fail('role_permission_required',403);
+ if (!exportReportRows(state,stored)) fail('role_permission_required',403);
  const rows=stored.map(row=>JSON.parse(row.snapshot));
  const guard=roleGuard(ctx,s,state);
  await commit(ctx,s,{clause:`${guard.clause} AND EXISTS(SELECT 1 ${available})

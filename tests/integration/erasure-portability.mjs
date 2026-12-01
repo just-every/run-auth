@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {cp,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {openApp,cookieOf} from './runtime.mjs';
 import {register,authenticate} from '../auth/webauthn.mjs';
@@ -39,12 +40,22 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
+ const reportGroup=await command('groups/create',{name:'Scheduled workforce'},201);
+ await command('groups/add',{groupId:reportGroup.id,personId:worker.id});
+ const reportSchedule='reports/mfa-enrollment/schedules';
+ const {nextAt}=await command(reportSchedule,{groupId:reportGroup.id,firstRunAt:Date.now()+3000,recipients:[ownerId]},201);
+ await delay(Math.max(0,nextAt-Date.now()+100));
+ assert.equal((await app.scheduled('*/5 * * * *')).outcome,'ok');
+ const reportLink=await app.link('','mfa-report');
+ const report=await app.get(reportLink.pathname,{cookie:commandCookie});
+ assert.equal(report.status,200);assert.match(await report.text(),/worker@northwind\.example\.com/);
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
  }
  await app.pause();await cli(['export','--output','exports/before-erasure.rer']);await app.resume();
  const preview=await command('erasure/preview',{kind:'person',target:worker.id});await command('erasure/confirm',{previewId:preview.id,confirmation:'ERASE',confirmRemoteDeletion:true});
+ assert.equal((await app.get(reportLink.pathname,{cookie:commandCookie})).status,404,'erasure invalidates a previously downloadable capture');
  const revocations=(await (await app.get('/api/auth/activity',{cookie:commandCookie})).json()).find(row=>row.event==='erasure_credentials_revoked');
  assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
@@ -57,6 +68,11 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
+ for(const suffix of ['schedules','recipients','runs','rows','deliveries']) {
+  const table='auth_mfa_report_'+suffix;
+  assert.ok(before.excludedTables.includes(table)&&after.excludedTables.includes(table),'the archive declares its report exclusions');
+  assert.ok(!archived.some(item=>item.table===table));
+ }
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -67,6 +83,8 @@ export async function erasurePortability(t) {
  const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
+ const restoredSchedules=await app.get('/api/auth/'+reportSchedule,{cookie:cookieOf(confirmed)});
+ assert.equal(restoredSchedules.status,200);assert.deepEqual((await restoredSchedules.json()).schedules,[],'restore requires new consent to recurring report email');
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
