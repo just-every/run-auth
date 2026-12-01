@@ -1,4 +1,5 @@
 import {factorsRead,factorsAction} from './factors/routes.mjs';
+import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -193,6 +194,7 @@ function scopedRuntime(options) {
      if(isRoleAction(action))return await roleAction(ctx,request,action,data);
      if(isGrantAction(action))return await grantAction(ctx,request,action,data);
      if(isTenancyAction(action)){const response=await tenancyAction(ctx,request,action,data);if(['/organizations/invite','/organizations/cancel-invitation'].includes(action))await syncObligations(ctx);return response;}
+     if(isSignInBrandingAction(action))return await signInBrandingAction(ctx,request,action,data);
      if(['/recovery/start','/recovery/request'].includes(action))return await startRecovery(ctx,request);
      if(['/recovery/cancel','/recovery/approve','/recovery/complete'].includes(action))return await changeRecovery(ctx,request,data,action.split('/').at(-1));
      if(action==='/recovery/case-attest')return await attestCase(ctx,request,data);
@@ -242,6 +244,7 @@ export function createAuthRuntime(options) {
  };
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
+  async signInBranding(request){return publishedSignInBranding((await select(request)).ctx);},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
  };

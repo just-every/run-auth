@@ -120,7 +120,9 @@ Existing evidence and limits: `tests/auth/temporary-passes.test.mjs` — manager
 
 **AUTH-EXPERIENCE-001 — Hosted and embedded identity journeys (partial).** Configure branding and an employee journey, use both hosted and embedded account/membership screens, preview a changed MFA step and roll it back. At 1440 and 390, in light/dark with keyboard and assistive technology, complete sign-in/recovery and expose durable errors without leaking hidden fields.
 
-Existing evidence and limits: src/ui/pages/signin.ts; src/ui/pages/account.ts; tests/integration/browser.test.mjs — hosted responsive pages exist; branding controls, embedded components and journey orchestration are missing.
+<!-- contract-status:AUTH-EXPERIENCE-001 -->
+Existing evidence and limits: `src/ui/pages/signin.ts`; `src/ui/pages/account.ts`; `tests/integration/browser.test.mjs`; `tests/integration/security-settings-browser.test.mjs` (private preview, scoped publication and rollback); `tests/auth/fresh-proof.test.mjs` (fresh email and passkey required for branding preview) — Hosted sign-in supports employer-scoped preview, publication and rollback of the name and welcome message. Branded enrollment, account and recovery, embedded components, journey orchestration and the full accessibility journey remain open.
+<!-- /contract-status -->
 
 **AUTH-LOCALE-001 — End-user display languages (missing).** Set a person's language to Spanish and complete activation, sign-in, push approval with number matching, password reset, the launcher, an extension fill and the Mac login window entirely in Spanish; receive the new-device and password-changed notices in Spanish. On the sign-in page switch to Arabic and complete sign-in at 390 in right-to-left layout. Leave an employer notification template in English only and see the English fallback used and flagged in preview. A build check fails when any end-user string key is missing from a supported language.
 
