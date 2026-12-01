@@ -695,6 +695,10 @@
       "sha256": "d7af90c352d3bc1bcb86ea3f742fb295784fb79fdc5935f0f83fc1dc4e88b5ae",
       "executable": false
     },
+    "migrations/core/0083_auth_pass_recovery_requirements.sql": {
+      "sha256": "809f19c2403799c1edd9fd554d035b176918be5ed99afa9a084286d181c678f4",
+      "executable": false
+    },
     "MOVE-IN.md": {
       "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
       "executable": false
