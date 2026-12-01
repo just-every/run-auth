@@ -6,16 +6,16 @@ Auth's host owns its issuer and passkeys. Choose it before linking; changing it 
 
 Privacy: Auth shares email and name with apps each person uses. Under RER Managed, RER can sign link approvals for the account's Auth install; it receives people's data only as an ordinary linked app (README.md, RER trust).
 
-Start from nothing with `npx -y @runeditrun/rer dev just-every/run-auth` (set up only: `npx -y @runeditrun/rer setup just-every/run-auth`; without Node: `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth`). The commands below run from the checkout it creates:
+Follow [the checkout instructions](README.md#start-locally-with-your-own-owner-email) to install the pinned tools and dependencies. Run these commands from that checkout:
 
 ```sh
-rer setup --owner-email you@example.com
-rer dev
-rer dev --stop
-rer preview
-rer preview --stop
-rer check --profile first-party
-rer verify
+pnpm exec rer setup --owner-email you@example.com --non-interactive
+pnpm exec rer dev --non-interactive
+pnpm exec rer dev --stop
+pnpm exec rer preview --non-interactive
+pnpm exec rer preview --stop
+pnpm exec rer check --profile first-party
+pnpm exec rer verify
 ```
 
 Setup validates `rer-setup.json`, generates private settings, builds the Worker, migrates D1, claims the owner and publishes the initial public signing key. The key must age through the advertised JWKS cache lifetime before authorization can use it. Repeated setup preserves the saved owner and secrets. Setup does not mail a CLI-bound sign-in link.
