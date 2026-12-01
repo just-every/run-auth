@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {activity, ownerInstall, passkeyPerson, post, signInAgain} from './agents-helpers.mjs';
+import {activity, approve, file, mint, ownerInstall, passkeyPerson, post, signInAgain} from './agents-helpers.mjs';
 import {emailSession} from './runtime.mjs';
 import {register} from './webauthn.mjs';
 import {scimServer} from './scim-server.mjs';
 import {readCsv} from '../../src/auth/move-in/csv.mjs';
+import {portableTables} from '../../src/auth/stores.mjs';
 const result = async(response, status=200) => { assert.equal(response.status,status,await response.clone().text()); return response.json(); };
 const change = async(r, owner, data) => {
  const preview=await result(await r.call('/api/auth/roles/preview',post(data,owner.cookie)));
@@ -143,10 +144,15 @@ export async function leaverTimelinessFlow(t) {
  assert.ok(![...secondary.users.values()].some(user=>user.externalId==='later'));
 
  owner=await signInAgain(r,owner,'owner@example.com');
- await command('directory/edit',{personId:'fast',state:'active'});
+ const preparer=await mint(r,owner.cookie);
+ const restore=await file(r,preparer,{kind:'restore_person',target:'fast',reason:'Worker rehired'});
+ assert.equal((await result(await approve(r,owner,restore))).status,'done');
+ const rehired=await result(await r.call('/api/auth/reports/joiner-leaver-timeliness',{cookie:owner.cookie}));
+ assert.equal(rehired.rows.find(row=>row.personId==='fast').status,'active','a rehire stays in the prior termination cohort');
  r.now=from+day;
  owner=await signInAgain(r,owner,'owner@example.com');
  await terminate('after');
+ await terminate('fast');
  await r.restart();
 
  const date=timestamp(from).slice(0,10), query=`from=${date}&to=${date}`;
@@ -168,6 +174,7 @@ export async function leaverTimelinessFlow(t) {
  assert.equal(Number(summary.within24HoursPercent),100*(2/3));
 
  const audit=await activity(r,'person_terminated');
+ const timings=await activity(r,'offboarding_scim');
  const deliveries=(await r.db.prepare("SELECT * FROM auth_provisioning WHERE reason='person_terminated'").all()).results;
  const events=(await r.db.prepare("SELECT subject,occurred_at FROM auth_events WHERE type='person.terminated'").all()).results;
  for(const [id,row] of Object.entries(people)){
@@ -177,10 +184,14 @@ export async function leaverTimelinessFlow(t) {
   const apps=JSON.parse(row.apps);
   assert.deepEqual(apps.map(app=>app.appId).sort(),recorded.detail.offboardingApps.map(app=>app.appId).sort());
   for(const app of apps){
-   const work=deliveries.find(item=>item.app_id===app.appId&&item.subject_id===id);
+   const work=deliveries.find(item=>item.app_id===app.appId&&item.subject_id===id&&item.event_at<from+day);
+   const attempts=timings.filter(({detail})=>detail.terminationId===recorded.id&&detail.appId===app.appId).map(({detail})=>detail);
+   const verification=attempts.find(attempt=>attempt.verifiedAt!==null);
    assert.equal(app.eventAt,timestamp(work.event_at));
    assert.equal(app.dispatchedAt,timestamp(work.dispatched_at));
    assert.equal(app.verifiedAt,work.verified_at===null?'unknown':timestamp(work.verified_at));
+   assert.equal(app.dispatchedAt,timestamp(attempts[0].dispatchedAt));
+   assert.equal(app.verifiedAt,verification ? timestamp(verification.verifiedAt) : 'unknown');
   }
  }
  assert.equal(people.fast.fullDeprovisionAt,timestamp(from+29*60000));
@@ -192,7 +203,20 @@ export async function leaverTimelinessFlow(t) {
  const json=await result(await read());
  assert.equal(json.rowCount,3);
  assert.equal(json.summary.within24Hours,2);
- assert.equal(json.rows.find(row=>row.personId==='fast').status,'active','a rehire stays in the prior termination cohort');
+ const nextDate=timestamp(from+day).slice(0,10);
+ const next=await result(await r.call(path+`?from=${nextDate}`,{cookie:owner.cookie}));
+ assert.deepEqual(next.rows.map(row=>row.personId).sort(),['after','fast']);
+ assert.equal(next.rows.find(row=>row.personId==='fast').localDenialAt,timestamp(from+day));
+ assert.equal((await activity(r,'person_rehired')).find(row=>row.subject_id==='fast').created_at,from+2*hour);
+
+ // These are the report inputs that the Auth archive excludes and retains.
+ const portable=portableTables();
+ for(const name of ['auth_activity','auth_activity_details'])assert.ok(portable.includes(name));
+ for(const name of ['auth_provisioning','auth_agent_proposals'])assert.ok(!portable.includes(name));
+ await r.db.batch(['auth_provisioning','auth_agent_proposals'].map(name=>r.db.prepare(`DELETE FROM ${name}`)));
+ const withoutQueue=await result(await read());
+ assert.deepEqual(withoutQueue.rows,json.rows);
+ assert.deepEqual(withoutQueue.summary,json.summary);
  const exports=await activity(r,'reports.export');
  assert.deepEqual(exports.at(-1).detail.filters,{group:null,workerType:null,department:null,from:date,to:date});
  assert.equal(exports.at(-1).detail.rowCount,3);
@@ -211,6 +235,11 @@ export async function leaverTimelinessFlow(t) {
  const empty=await result(await r.call(path+'?from=2028-01-01&to=2028-01-01',{cookie:owner.cookie}));
  assert.equal(empty.summary.totalLeavers,0);
  assert.equal(empty.summary.within1HourPercent,null);
+ const emptyCsv=await r.call(path+'?from=2028-01-01&format=csv',{cookie:owner.cookie});
+ assert.equal(emptyCsv.status,200);
+ const [,emptySummary]=readCsv(await emptyCsv.text(),2);
+ assert.equal(emptySummary[columns.indexOf('within1HourPercent')],'');
+ assert.equal(emptySummary[columns.indexOf('periodTo')],'');
  const priorDate=timestamp(from-1).slice(0,10), priorPath=path+`?from=${priorDate}&to=${priorDate}`;
  const prior=await result(await r.call(priorPath,{cookie:owner.cookie}));
  assert.equal(prior.rows[0].personId,'before');

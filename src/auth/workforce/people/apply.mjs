@@ -37,7 +37,7 @@ function offboardingAudit(ctx,actorId,e,at,bulk) {
  if(e.state.kind==='rehire')return [recorded,ctx.db.prepare(
   'INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE changes()>0').bind(detail)];
  return [recorded,ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail)
-   SELECT last_insert_rowid(),json_set(?, '$.offboardingApps', json((
+   SELECT last_insert_rowid(),json_set(?, '$.offboardingVersion', 1, '$.offboardingApps', json((
      SELECT json_group_array(json_object('appId',id,'app',name)) FROM (
        SELECT a.id,a.name FROM auth_apps a WHERE
          EXISTS(SELECT 1 FROM auth_scim_accounts s WHERE s.app_id=a.id AND s.subject_type='person' AND s.subject_id=? AND s.state='active')

@@ -74,7 +74,7 @@ export async function approve(ctx,request,data) {
   results=await ctx.db.batch([
    ctx.db.prepare(`UPDATE auth_agent_proposals SET status='done',decided_by=?,decided_at=?,outcome=?,execution_id=? WHERE id=? AND status='pending' AND expires_at>? AND state_digest=? AND ${same.sql} AND ${requires.sql} AND ${guard.clause}`)
     .bind(s.person_id,now,JSON.stringify(outcome),execution,p.id,now,p.state_digest,...same.args,...requires.args,...guard.args),
-   ...kind.run(ctx,state,claimed,params,random(),s.person_id),
+   ...kind.run(ctx,state,claimed,params,random(),s.person_id,now),
    ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'agent_proposal_done',?,? WHERE ${claimed.sql}`).bind(s.person_id,p.id,now,...claimed.args),
    ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${claimed.sql}`).bind(JSON.stringify(detail),...claimed.args),
   ]);

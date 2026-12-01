@@ -23,7 +23,7 @@ const NAMES = ['mfa-enrollment', 'terminated-people', 'administrators', 'dormant
 const unknown = 'unknown';
 const iso = value => value === null || value === undefined ? unknown : new Date(value).toISOString();
 const csvCell = value => {
-  const raw = typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
+  const raw = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
   const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replaceAll('"', '""') + '"';
 };

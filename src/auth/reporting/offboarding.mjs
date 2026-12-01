@@ -8,10 +8,11 @@ const iso = value => value == null ? unknown : new Date(value).toISOString();
 export const OFFBOARDING_LOG = `
   SELECT a.event,a.subject_id AS person_id,a.created_at AS at,d.detail,a.id AS sequence
     FROM auth_activity a LEFT JOIN auth_activity_details d ON d.activity_id=a.id
-    WHERE a.event IN ('person_terminated','person_rehired')
+    WHERE a.event IN ('person_terminated','person_rehired','offboarding_scim')
   UNION ALL
-  SELECT 'person_rehired',target,decided_at,NULL,0
-    FROM auth_agent_proposals WHERE kind='restore_person' AND status='done'
+  SELECT 'person_rehired',p.target,p.decided_at,NULL,0
+    FROM auth_agent_proposals p WHERE p.kind='restore_person' AND p.status='done'
+    AND NOT EXISTS(SELECT 1 FROM auth_activity a WHERE a.event='person_rehired' AND a.subject_id=p.target AND a.created_at=p.decided_at)
   ORDER BY at,sequence
 `;
 
@@ -46,7 +47,8 @@ function episodes(person, log) {
     open = null;
     if (entry.event !== 'person_terminated') continue;
     const detail = JSON.parse(entry.detail ?? '{}');
-    open = {at: entry.at, end: Infinity, apps: detail.offboardingApps, legacyApps: detail.apps?.lost ?? []};
+    open = {id: entry.sequence, at: entry.at, end: Infinity, apps: detail.offboardingApps,
+      portableTiming: detail.offboardingVersion === 1, legacyApps: detail.apps?.lost ?? []};
     history.push(open);
   }
   // Old audit entries were written after provisioning. The retained directory
@@ -58,8 +60,15 @@ function episodes(person, log) {
   return history;
 }
 
-function appTimings(episode, work) {
+function appTimings(episode, work, saved) {
   const apps = new Map((episode.apps ?? episode.legacyApps).map(app => [app.appId, {...app}]));
+  for (const row of saved ?? []) {
+    const app = apps.get(row.appId);
+    if (!app) continue;
+    app.eventAt = Math.min(app.eventAt ?? Infinity, row.eventAt);
+    app.dispatchedAt = Math.min(app.dispatchedAt ?? Infinity, row.dispatchedAt);
+    if (row.verifiedAt !== null) app.verifiedAt = Math.min(app.verifiedAt ?? Infinity, row.verifiedAt);
+  }
   for (const row of work) {
     if (row.event_at < episode.at || row.event_at >= episode.end) continue;
     if (!episode.apps && row.reason === 'person_terminated' && !apps.has(row.app_id)) {
@@ -67,7 +76,9 @@ function appTimings(episode, work) {
     }
     const app = apps.get(row.app_id);
     if (!app || ['create','update'].includes(row.operation)) continue;
+    if (episode.portableTiming && (app.dispatchedAt !== undefined || row.reason !== 'person_terminated')) continue;
     app.eventAt = Math.min(app.eventAt ?? Infinity, row.event_at);
+    if (episode.portableTiming) continue;
     // A no-op is labelled verified by the queue even when there was no
     // managed account to read back. It is not a dispatch or remote proof.
     if (row.operation === 'none') continue;
@@ -83,14 +94,16 @@ function appTimings(episode, work) {
 }
 
 export function offboardingRows({people, log, provisioning, common, visibleApp, period, currentOnly}) {
-  const history = byPerson(log, 'person_id'), work = byPerson(provisioning, 'subject_id');
+  const history = byPerson(log.filter(row => row.event !== 'offboarding_scim'), 'person_id');
+  const work = byPerson(provisioning, 'subject_id');
+  const saved = byPerson(log.filter(row => row.event === 'offboarding_scim').map(row => JSON.parse(row.detail ?? '{}')), 'terminationId');
   return people.flatMap(person => {
     const changes = episodes(person, history.get(person.id));
     const selected = currentOnly
       ? changes.filter(episode => person.state === 'terminated' && episode.end === Infinity && episode.at === person.terminatedAt)
       : changes.filter(({at}) => at >= period.start && at < period.end);
     return selected.map(episode => {
-      const apps = appTimings(episode, work.get(person.id) ?? []);
+      const apps = appTimings(episode, work.get(person.id) ?? [], saved.get(episode.id));
       const visible = apps.filter(app => visibleApp(person.id, app.appId));
       const hidden = visible.length < apps.length;
       const unresolved = visible.filter(app => app.verifiedAt === undefined);

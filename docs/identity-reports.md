@@ -45,6 +45,11 @@ totals in `summary`. The row count and export audit count leaver rows.
 The termination audit captures local denial and the affected company apps
 when the directory change commits. Each visible app in the `apps` JSON cell
 shows its queue event, first dispatch and first verified SCIM removal.
+The Activity log retains those dispatch and verification timestamps with the
+termination record, including when the provisioning queue is excluded from
+an installation archive. Restoring an archive preserves recorded timings.
+Queue entries still awaiting dispatch and older timings stored only in the
+queue can lose their timestamps on restore.
 Completion requires local denial and verified removal for every affected
 company app in that record. Apps without verified removal remain listed in
 `unresolvedApps`. An app outside the reader's scope is omitted and its
@@ -84,6 +89,7 @@ The native slice exposes these facts without inferring missing evidence:
 
 AUTH-REPORTS-001 stays partial: the exact 15 passkey/push, 3 password-only and
 2 no-factor acceptance dataset, employer-policy compliance, timing audit
-reconciliation beyond native directory terminations and SCIM, every connector, scheduled email, scoped machine exports and
-compliance/Evidence delivery remain unproved. No outbound delivery or new
-retention schedule is enabled by reading or exporting a report.
+reconciliation beyond native directory terminations and SCIM, every connector,
+scheduled email, scoped machine exports and compliance/Evidence delivery remain
+unproved. Reading or exporting a report leaves delivery and retention settings
+as configured.

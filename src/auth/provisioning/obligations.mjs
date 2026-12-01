@@ -97,13 +97,13 @@ async function applyPerson(ctx,connector,ob,wrote) {
  if(!held||held.state==='deleted')return {verified:true,operation:'none'};
  const path=userPath(held.remote_id);
  if(connector.deprovision==='delete') {
-  wrote();const removed=await scim(ctx,connector,'DELETE',path);
+  await wrote(true);const removed=await scim(ctx,connector,'DELETE',path);
   if(!ok(removed)&&removed.status!==404)return retryable(removed)?{retry:removed}:{fail:removed};
   const read=await scim(ctx,connector,'GET',path);
   if(read.status!==404)return retryable(read)||ok(read)?{retry:read,error:'remote_account_still_present'}:{fail:read};
   await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'deleted');return {verified:true,operation:'delete'};
  }
- wrote();const patched=await scim(ctx,connector,'PATCH',path,{schemas:[PATCH],Operations:[{op:'replace',value:{active:false}}]});
+ await wrote(true);const patched=await scim(ctx,connector,'PATCH',path,{schemas:[PATCH],Operations:[{op:'replace',value:{active:false}}]});
  if(patched.status===404){await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'deleted');return {verified:true,operation:'deactivate'};}
  if(!ok(patched))return retryable(patched)?{retry:patched}:{fail:patched};
  const read=await scim(ctx,connector,'GET',path);
@@ -141,6 +141,15 @@ async function applyGroup(ctx,connector,ob,wrote) {
 }
 
 const delay=(ob,response)=>{const after=Number(response?.retryAfter);return Number.isFinite(after)&&after>0?Math.min(after*1000,3600000):BACKOFF[Math.min(ob.attempts,BACKOFF.length-1)];};
+
+// The queue is installation-local. Keep credential-free timing evidence in
+// portable Activity, and bind each attempted removal to its termination.
+const removalEpisode=(ctx,ob)=>one(ctx,`SELECT a.id FROM auth_activity a
+ JOIN auth_people p ON p.person_id=a.subject_id AND p.terminated_at=a.created_at
+ JOIN oa_operators o ON o.id=p.person_id AND o.status='inactive'
+ WHERE a.subject_id=? AND a.event='person_terminated' AND a.created_at<=?
+ ORDER BY a.id DESC LIMIT 1`,ob.subject_id,ob.event_at);
+
 export async function dispatch(ctx,appId=null) {
  const due=await all(ctx,`SELECT * FROM auth_provisioning WHERE state='pending' AND next_attempt_at<=? AND (claimed_until IS NULL OR claimed_until<=?)${appId?' AND app_id=?':''} ORDER BY CASE subject_type WHEN 'person' THEN 0 ELSE 1 END,event_at LIMIT ${BATCH}`,ctx.now(),ctx.now(),...(appId?[appId]:[]));
  for(const row of due) {
@@ -148,11 +157,27 @@ export async function dispatch(ctx,appId=null) {
   if(!ob)continue;
   const connector=await connectorOf(ctx,ob.app_id);
   if(!connector){await run(ctx,"UPDATE auth_provisioning SET state='failed',last_error='connector_removed',claimed_until=NULL WHERE id=?",ob.id);continue;}
-  let wroteAt=ob.dispatched_at;const wrote=()=>{wroteAt??=ctx.now();};
+  let wroteAt=ob.dispatched_at,episode,removalAt;
+  const wrote=async removal=>{
+   if(removal){episode=await removalEpisode(ctx,ob);removalAt=ctx.now();}
+   wroteAt??=removalAt??ctx.now();
+  };
   const outcome=await (ob.subject_type==='person'?applyPerson:applyGroup)(ctx,connector,ob,wrote).catch(error=>({retry:{status:0},error:String(error?.message||'error').slice(0,120)}));
   const now=ctx.now(),status=(outcome.retry??outcome.fail)?.status??null,error=outcome.error??outcome.block??(outcome.fail||outcome.retry?`http_${status}`:null);
-  if(outcome.verified)await run(ctx,"UPDATE auth_provisioning SET state='verified',operation=?,dispatched_at=COALESCE(?,dispatched_at,?),verified_at=?,attempts=attempts+1,last_status=NULL,last_error=NULL,claimed_until=NULL WHERE id=?",outcome.operation,wroteAt,now,now,ob.id);
-  else await run(ctx,"UPDATE auth_provisioning SET state=?,dispatched_at=?,attempts=attempts+1,next_attempt_at=?,last_status=?,last_error=?,claimed_until=NULL WHERE id=?",outcome.retry?'pending':outcome.block?'blocked':'failed',wroteAt,now+delay(ob,outcome.retry),status,error,ob.id);
+  const update=outcome.verified
+   ? ctx.db.prepare("UPDATE auth_provisioning SET state='verified',operation=?,dispatched_at=COALESCE(?,dispatched_at,?),verified_at=?,attempts=attempts+1,last_status=NULL,last_error=NULL,claimed_until=NULL WHERE id=?")
+    .bind(outcome.operation,wroteAt,now,now,ob.id)
+   : ctx.db.prepare('UPDATE auth_provisioning SET state=?,dispatched_at=?,attempts=attempts+1,next_attempt_at=?,last_status=?,last_error=?,claimed_until=NULL WHERE id=?')
+    .bind(outcome.retry?'pending':outcome.block?'blocked':'failed',wroteAt,now+delay(ob,outcome.retry),status,error,ob.id);
+  if(episode && (outcome.verified || ob.dispatched_at===null)) {
+   const timing=JSON.stringify({terminationId:episode.id,appId:ob.app_id,eventAt:ob.event_at,
+    dispatchedAt:removalAt,verifiedAt:outcome.verified?now:null});
+   await ctx.db.batch([update,ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+    SELECT NULL,'offboarding_scim',?,? WHERE changes()>0 AND EXISTS(SELECT 1 FROM auth_apps WHERE id=?)
+    AND NOT EXISTS(SELECT 1 FROM auth_activity WHERE subject_id=? AND event IN ('person_rehired','person_terminated') AND id>?)`)
+    .bind(ob.subject_id,now,ob.app_id,ob.subject_id,episode.id),ctx.db.prepare(
+    'INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE changes()>0').bind(timing)]);
+  } else await update.run();
   await run(ctx,`UPDATE auth_scim_connectors SET ${outcome.verified?'last_success_at=?,last_error=NULL':'last_error=?'} WHERE app_id=?`,outcome.verified?now:error,ob.app_id);
   // A person's new account may complete a pushed group's membership.
   if(outcome.verified&&ob.subject_type==='person'&&connector.push_groups&&outcome.operation!=='none')for(const g of await all(ctx,"SELECT a.principal_id AS id FROM auth_app_assignments a JOIN auth_group_members m ON m.group_id=a.principal_id WHERE a.app_id=? AND a.principal_type='group' AND m.person_id=?",ob.app_id,ob.subject_id))await requeueGroup(ctx,ob.app_id,g.id);

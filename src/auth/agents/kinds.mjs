@@ -67,7 +67,12 @@ export const KINDS={
   target:personTarget,state:personState,same:samePerson,
   check:async(state,ctx)=>!state?'person_not_found':state.status!=='inactive'?'person_not_suspended':await one(ctx,'SELECT 1 FROM oa_invitation_cancellations WHERE operator_id=?',state.id)?'invitation_was_removed':null,
   effect:(ctx,state)=>personEffect(ctx,state,'active'),
-  run:(ctx,state,claim)=>[ctx.db.prepare(`UPDATE oa_operators SET status='active' WHERE id=? AND status='inactive' AND ${claim.sql}`).bind(state.id,...claim.args)],
+  run:(ctx,state,claim,_params,_id,actorId,now)=>[
+   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+     SELECT ?,'person_rehired',?,? WHERE ${claim.sql} AND EXISTS(SELECT 1 FROM auth_people WHERE person_id=? AND terminated_at IS NOT NULL)`)
+    .bind(actorId,state.id,now,...claim.args,state.id),
+   ctx.db.prepare(`UPDATE oa_operators SET status='active' WHERE id=? AND status='inactive' AND ${claim.sql}`).bind(state.id,...claim.args),
+  ],
   after:async(ctx,state)=>{await emit(ctx,'person.restored',await personSubject(ctx,state.id),{});await personChanged(ctx,state.id,'person_restored');}},
  remove_invitation:{
   target:personTarget,state:personState,same:samePerson,
