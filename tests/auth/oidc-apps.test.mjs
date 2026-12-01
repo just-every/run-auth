@@ -130,6 +130,9 @@ test('wrong, mismatched and rotated-out secrets, substituted redirects and codes
  r.tick=()=>{r.now=Date.now();};
  // Unassigned: access_denied, no code.
  const denied=await code(a,`${RP}/a`,r.bob);assert.equal(denied.get('error'),'access_denied');assert.equal(denied.get('code'),null);
+ const refusals=await (await r.call('/api/auth/audit?person=bob&event=oidc_refused_unassigned',{cookie:r.owner.cookie})).json();
+ assert.equal(refusals.total,1);assert.equal(refusals.events[0].subject_id,a.id);
+ assert.equal(JSON.parse(refusals.events[0].detail).reason,'no_effective_assignment');
  // A code minted before temporary expiry cannot be redeemed after it.
  r.tick();r.tick=()=>{};
  const temporary=await temporaryLauncherGrant(r,a,'oidc-temporary');

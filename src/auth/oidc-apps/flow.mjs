@@ -17,6 +17,8 @@ import {SCOPES,LEGACY_TYPES,authenticate,subjectFor,claimsFor,namedClient} from 
 const CODE_LIFETIME=60000;
 const halfHash=async value=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',utf8.encode(value))).slice(0,16));
 const noStore={'cache-control':'no-store','referrer-policy':'no-referrer'};
+const signInDenial=(ctx,personId,client,reason,event='oidc_sign_in_denied')=>
+ auditDetail(ctx,personId,event,client.app_id,{reason});
 
 function respond(ctx,uri,mode,params) {
  const url=new URL(uri),values=new URLSearchParams();
@@ -50,7 +52,7 @@ async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToke
 export async function genericAuthorize(ctx,request,login,client) {
  const q=new URL(request.url).searchParams,uri=q.get('redirect_uri');
  // Client and callback are checked before anything is sent back to the callback.
- if(!client.redirectUris.includes(uri)){const s=await session(ctx,request);if(s)await auditDetail(ctx,s.person_id,'oidc_callback_refused',client.app_id,{callbackDigest:await hash(uri??'')});fail('invalid_redirect_uri');}
+ if(!client.redirectUris.includes(uri)){const s=await session(ctx,request);if(s)await auditDetail(ctx,s.person_id,'oidc_callback_refused',client.app_id,{reason:'redirect_uri_mismatch',callbackDigest:await hash(uri??'')});fail('invalid_redirect_uri');}
  const type=(q.get('response_type')||'').split(' ').filter(Boolean).sort().join(' ');
  const front=type!=='code',state=q.get('state')??undefined;
  const mode=q.get('response_mode')||(front?'fragment':'query');
@@ -72,23 +74,27 @@ export async function genericAuthorize(ctx,request,login,client) {
  const prompts=(q.get('prompt')||'').split(' ').filter(Boolean),age=q.get('max_age');
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
+ const deny=async(code,reason,event)=>{
+  if(s)await signInDenial(ctx,s.person_id,client,reason,event);
+  return error(code);
+ };
  const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
  const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
  if(!s||(!fresh&&(prompts.includes('login')||maxAge===0))||tooOld) {
-  if(prompts.includes('none'))return error('login_required');
+  if(prompts.includes('none'))return deny('login_required','fresh_sign_in_required');
   return beginAuthorizationLogin(ctx,request,s,Boolean(s));
  }
- if(!await appAccess(ctx,s))return error('access_denied');
- if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
- if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
+ if(!await appAccess(ctx,s))return deny('access_denied','start_time_or_work_proof_required');
+ if(!await factorAssurance(ctx,s,client.app_id))return deny('interaction_required','factor_step_up_required');
+ if(!await assignment(ctx,client.app_id,s.person_id))return deny('access_denied','no_effective_assignment','oidc_refused_unassigned');
  if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client);
  let code;
  if(type.includes('code')) {
   code=random();
-  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);gate.clause+=` AND ${factorGate.clause}`;gate.args.push(...factorGate.args);const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause}`,await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args);if(!inserted.meta.changes)return error('access_denied');
+  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);gate.clause+=` AND ${factorGate.clause}`;gate.args.push(...factorGate.args);const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause}`,await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args);if(!inserted.meta.changes)return deny('access_denied','sign_in_authority_changed');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
- if(!issued)return error('access_denied');
+ if(!issued)return deny('access_denied','sign_in_authority_changed');
  await audit(ctx,s.person_id,'oidc_authorized',client.app_id);
  return respond(ctx,uri,mode,{code,...issued,state});
 }
@@ -116,9 +122,13 @@ export async function genericToken(ctx,request) {
  const verifier=form.get('code_verifier');
  if(code.challenge?!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier||'')||code.challenge!==await hash(verifier):verifier!==null)return oauthError('invalid_grant');
  const s=await one(ctx,"SELECT s.*,p.email,p.display_name FROM auth_sessions s JOIN oa_operators p ON p.id=s.person_id WHERE s.id=? AND s.revoked_at IS NULL AND s.expires_at>? AND p.status='active' AND p.version=s.person_version",code.session_id,ctx.now());
- if(!s||JSON.parse(s.amr).includes('dev')&&!ctx.local)return oauthError('invalid_grant');
+ const deny=async()=>{
+  await signInDenial(ctx,code.person_id,client,'sign_in_authority_changed');
+  return oauthError('invalid_grant');
+ };
+ if(!s||JSON.parse(s.amr).includes('dev')&&!ctx.local)return deny();
  const scopes=JSON.parse(code.scopes),issued=await tokens(ctx,client,s,{scopes,nonce:code.nonce,grantSid:code.refresh_consent_id,withIdToken:true,withAccessToken:!code.refresh_consent_id});
- if(!issued)return oauthError('invalid_grant');
+ if(!issued)return deny();
  await audit(ctx,code.person_id,'id_token_issued',client.app_id);
  // The offline code response replaces UserInfo access with a resource token.
  // Its code-flow ID token omits the optional at_hash instead of binding a
