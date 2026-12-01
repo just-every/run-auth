@@ -74,6 +74,7 @@
     invalid_password_policy: 'Check the length, character and lockout settings for each policy.',
     invalid_password_group: 'Choose a different existing group for each group policy.',
     password_policy_changed: 'Published policies or groups changed. Reload Sign-in methods and review the current policies.',
+    password_preview_required: 'Preview the current draft and employee assignments before publishing.',
     local_email_step_up_required: 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.',
     enrollment_session_changed: 'This passkey request belongs to another sign-in. Start the registration again.',
     passkey_session_expired: 'Your passkey session has ended. Sign in with your passkey, then request a new email confirmation.',
@@ -142,7 +143,7 @@
         minLength: fieldset.querySelector('[name=minLength]').valueAsNumber,
         required: [...fieldset.querySelectorAll('[name=required]:checked')].map(input => input.value),
         lockoutAttempts: fieldset.querySelector('[name=lockoutAttempts]').valueAsNumber,
-        lockoutMinutes: fieldset.querySelector('[name=lockoutMinutes]').valueAsNumber,
+        lockoutMinutes: fieldset.querySelector('[name=lockoutMinutes]').valueAsNumber || null,
       })
       return {
         revision: form.elements.revision.value,
@@ -217,7 +218,7 @@
         people.replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('p'), {textContent: 'No eligible employees.'})]))
         summary.textContent = 'Draft policy assignments'
         details.open = true
-        reviewed = snapshot
+        reviewed = {snapshot, proof: result.previewProof}
         publish.disabled = false
         status.textContent = 'Draft preview ready. Publishing requires a recent email confirmation.'
       } catch (error) {
@@ -229,14 +230,15 @@
     form.addEventListener('submit', async event => {
       event.preventDefault()
       const draft = payload()
-      if (publish.disabled || JSON.stringify(draft) !== reviewed) return
+      if (publish.disabled || JSON.stringify(draft) !== reviewed?.snapshot) return
       publish.disabled = true
       try {
-        await requestJSON(form.action, draft)
+        await requestJSON(form.action, {...draft, previewProof: reviewed.proof})
         window.location.reload()
       } catch (error) {
+        if (error.code === 'password_preview_required') resetPreview()
         status.textContent = error.message
-        publish.disabled = JSON.stringify(payload()) !== reviewed
+        publish.disabled = JSON.stringify(payload()) !== reviewed?.snapshot
       }
     })
   }

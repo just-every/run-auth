@@ -22,6 +22,22 @@ export async function erasurePortability(t) {
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
  const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
+ const group=await command('groups/create',{name:'Archive password policy'},201);
+ await command('groups/add',{groupId:group.id,personId:worker.id});
+ const policyConfig=async cookie=>(await (await app.get('/api/auth/factors',{cookie})).json()).passwordPolicies.config;
+ const policy=await policyConfig(commandCookie);
+ const rule={groupId:group.id,minLength:16,required:['symbol'],lockoutAttempts:3,lockoutMinutes:null};
+ const publish=async draft=>{
+  const {previewProof}=await command('factors/password/preview',draft);
+  return command('factors/password/publish',{...draft,previewProof});
+ };
+ const first=await publish({...policy,enabled:true,groupPolicies:[rule]});
+ const second=await publish({...policy,revision:first.revision,enabled:true,groupPolicies:[rule],
+  defaultPolicy:{...policy.defaultPolicy,minLength:14,required:['digit']}});
+ const publishedPolicy=await policyConfig(commandCookie);
+ assert.equal(publishedPolicy.revision,second.revision);
+ const password='SyntheticArchive!123';
+ assert.equal((await app.post('/api/auth/factors/password/set',{password},factor.cookie)).status,200);
  const cli=async(args,expected=0)=>{
   let result;
   try {result={...(await execute(process.execPath,[join(root,'node_modules/@runeditrun/rer/global/rer.mjs'),...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -53,6 +69,10 @@ export async function erasurePortability(t) {
  for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer')))if(record.kind==='manifest')before=record;
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
+ assert.ok(before.excludedTables.includes('auth_password_credentials'),'archive reports password verifiers and lockouts as excluded');
+ assert.ok(before.tables.some(table=>table.name==='auth_password_policy_versions'));
+ const policyVersions=items=>items.filter(item=>item.kind==='row'&&item.table==='auth_password_policy_versions').map(item=>item.row).sort((a,b)=>a.sequence-b.sequence);
+ assert.deepEqual(policyVersions(archived).map(row=>row.revision),[first.revision,second.revision]);
  for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
@@ -73,6 +93,11 @@ export async function erasurePortability(t) {
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
  commandCookie=cookieOf(confirmed);
+ assert.deepEqual(await policyConfig(commandCookie),publishedPolicy);
+ await app.pause();await cli(['export','--output','exports/restored.rer']);await app.resume();
+ const restored=[];
+ for await(const record of fileRecords(join(app.directory,'exports/restored.rer')))if(record.kind==='part')restored.push(...record.items);
+ assert.deepEqual(policyVersions(restored),policyVersions(archived),'every field of each policy version survives import');
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

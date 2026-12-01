@@ -7,7 +7,7 @@ interface PasswordRule {
  minLength: number
  required: Character[]
  lockoutAttempts: number
- lockoutMinutes: number
+ lockoutMinutes: number | null
 }
 type GroupRule = PasswordRule & {groupId: string}
 interface Group {id: string; name: string}
@@ -21,13 +21,14 @@ export interface PasswordPoliciesModel {
 export interface PasswordModel {
  policy: PasswordRule
  configured: boolean
+ locked: boolean
  lockedUntil: number | null
 }
 
 const limits = (rule: PasswordRule) => `<div class="field"><label>Minimum length<input name="minLength" type="number" min="8" max="64" value="${rule.minLength}" required></label></div>
  <div class="button-row">${Object.entries(characters).map(([value,label])=>`<label><input type="checkbox" name="required" value="${value}"${rule.required.includes(value as Character)?' checked':''}> ${label} required</label>`).join('')}</div>
  <div class="field"><label>Failed attempts before lockout<input name="lockoutAttempts" type="number" min="1" max="100" value="${rule.lockoutAttempts}" required></label></div>
- <div class="field"><label>Lockout duration in minutes<input name="lockoutMinutes" type="number" min="1" max="10080" value="${rule.lockoutMinutes}" required></label></div>`
+ <div class="field"><label>Lockout duration in minutes<input name="lockoutMinutes" type="number" min="1" max="10080" value="${rule.lockoutMinutes??''}"></label><span class="data-meta">Leave blank to require a password change to unlock.</span></div>`
 
 const groupRule = (rule: GroupRule,groups: Group[],index: number) => `<fieldset class="stacked" data-password-group>
  <legend data-password-priority>Priority ${index+1}</legend>
@@ -61,12 +62,13 @@ export function passwordPoliciesPanel(model: AuthPageModel): string {
 export function passwordPanel(model: AuthPageModel): string {
  const state=model.factors?.password
  if(!state)return ''
- const {configured,lockedUntil,policy}=state
+ const {configured,locked,lockedUntil,policy}=state
  const strong=(model.user?.amr??[]).includes('hwk')
  const required=policy.required.map(value=>characters[value].toLowerCase()).join(', ')
+ const duration=policy.lockoutMinutes===null?'until you change your password':`for ${policy.lockoutMinutes} minutes`
  return `<section class="panel stacked" aria-labelledby="password-heading"><div class="panel-header"><div><h2 id="password-heading">Password</h2>
- <p>Use at least ${policy.minLength} characters${required?` and include each of the following: ${escape(required)}`:''}. After ${policy.lockoutAttempts} failed attempts, password sign-in is locked for ${policy.lockoutMinutes} minutes.</p></div></div>
- ${lockedUntil?`<p>Password sign-in is locked until ${escape(dateText(lockedUntil))}. You can still sign in with a passkey.</p>`:''}
+ <p>Use at least ${policy.minLength} characters${required?` and include each of the following: ${escape(required)}`:''}. After ${policy.lockoutAttempts} failed attempts, password sign-in is locked ${duration}.</p></div></div>
+ ${locked?`<p>Password sign-in is locked until ${lockedUntil===null?'you change your password':escape(dateText(lockedUntil))}. You can still sign in with a passkey.</p>`:''}
  ${strong?`<form method="post" class="stacked" action="/api/auth/factors/password/set" data-auth-action data-reload="true"><div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" maxlength="1024" required></div><button class="secondary-button" type="submit">${configured?'Change password':'Set password'}</button></form>`:'<p>Sign in with a passkey and confirm your email to set or change your password.</p>'}
  </section>`
 }

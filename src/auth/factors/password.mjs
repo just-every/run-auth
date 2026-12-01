@@ -1,5 +1,5 @@
 import {pbkdf2,timingSafeEqual} from 'node:crypto';
-import {AuthError,audit,b64,email,fail,json,one,random,requireSession,returnPath,unb64} from '../core.mjs';
+import {AuthError,b64,email,fail,json,one,random,requireSession,returnPath,unb64} from '../core.mjs';
 import {authority,requireLocalEmail} from '../local-email.mjs';
 import {notifyNewDevice,notificationApp} from '../notifications/index.mjs';
 import {prepareSession} from '../session-write.mjs';
@@ -14,13 +14,16 @@ const derive=(value,salt)=>new Promise((resolve,reject)=>{
  pbkdf2(value,salt,iterations,32,'sha256',(error,key)=>error?reject(error):resolve(key));
 });
 const credentials=(ctx,id)=>one(ctx,'SELECT * FROM auth_password_credentials WHERE person_id=?',id);
-const usable='(locked_until IS NULL OR locked_until<=?)';
+const indefiniteLock=-1;
+const usable=`(locked_until IS NULL OR locked_until BETWEEN 0 AND ?)`;
+const locked=(deadline,now)=>deadline===indefiniteLock||deadline>now;
 
 export async function passwordModel(ctx,s) {
  const rule=await passwordRule(ctx,s.person_id);
  if(!rule?.enabled)return null;
  const stored=await credentials(ctx,s.person_id);
- return {policy:rule.policy,configured:Boolean(stored),lockedUntil:stored?.locked_until>ctx.now()?stored.locked_until:null};
+ const deadline=stored?.locked_until;
+ return {policy:rule.policy,configured:Boolean(stored),locked:locked(deadline,ctx.now()),lockedUntil:deadline>ctx.now()?deadline:null};
 }
 
 export async function setPassword(ctx,request,data) {
@@ -61,26 +64,29 @@ export async function passwordSignIn(ctx,request,data) {
  const verified=timingSafeEqual(key,stored?unb64(stored.verifier):dummyVerifier);
  if(!stored)return refused();
  const now=ctx.now();
- if(stored.locked_until>now)return refused();
+ if(locked(stored.locked_until,now))return refused();
  const effective=passwordRuleGuard(ctx,person.id,rule);
- const providerAllowed=`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND email=?)
- AND NOT EXISTS(SELECT 1 FROM oa_domain_rules WHERE domain=?)`;
- const providerArgs=[person.id,person.version,address,address.split('@')[1]];
+ const sameIdentity='EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND email=?)';
+ const identityArgs=[person.id,person.version,address];
  if(!verified) {
   // Each failure updates the live counter, so concurrent attempts cannot overwrite one another.
   const nextCount='CASE WHEN locked_until IS NULL THEN failed_attempts+1 ELSE 1 END';
-  const row=await one(ctx,`UPDATE auth_password_credentials SET failed_attempts=${nextCount},
-   locked_until=CASE WHEN (${nextCount})>=? THEN ? ELSE NULL END
-   WHERE person_id=? AND revision=? AND ${usable} AND ${effective.clause} AND ${providerAllowed}
-   RETURNING locked_until`,rule.policy.lockoutAttempts,now+rule.policy.lockoutMinutes*60000,
-   person.id,stored.revision,now,...effective.args,...providerArgs);
-  if(row?.locked_until)await audit(ctx,person.id,'password_locked',person.id);
+  const deadline=rule.policy.lockoutMinutes===null?indefiniteLock:now+rule.policy.lockoutMinutes*60000;
+  await ctx.db.batch([
+   ctx.db.prepare(`UPDATE auth_password_credentials SET failed_attempts=${nextCount},
+    locked_until=CASE WHEN (${nextCount})>=? THEN ? ELSE NULL END
+    WHERE person_id=? AND revision=? AND ${usable} AND ${effective.clause} AND ${sameIdentity}`)
+    .bind(rule.policy.lockoutAttempts,deadline,person.id,stored.revision,now,...effective.args,...identityArgs),
+   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+    SELECT person_id,'password_locked',person_id,? FROM auth_password_credentials
+    WHERE changes()=1 AND person_id=? AND locked_until=?`).bind(now,person.id,deadline),
+  ]);
   return refused();
  }
 
- const guard={clause:`${effective.clause} AND ${providerAllowed}
+ const guard={clause:`${effective.clause} AND ${sameIdentity}
  AND EXISTS(SELECT 1 FROM auth_password_credentials WHERE person_id=? AND revision=? AND ${usable})`,
- args:[...effective.args,...providerArgs,person.id,stored.revision,now]};
+ args:[...effective.args,...identityArgs,person.id,stored.revision,now]};
  let prepared;
  try {
   prepared=await prepareSession(ctx,person.id,['pwd'],null,{personVersion:person.version,guard});
