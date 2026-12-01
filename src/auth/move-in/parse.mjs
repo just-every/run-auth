@@ -7,6 +7,7 @@ export const MAX_FILE_BYTES=1024*1024;
 export const MAX_ROWS=2000;
 // Provider exports carry tens of columns; a wider file is refused while reading.
 export const MAX_COLUMNS=200;
+export const OKTA_BUNDLE_FORMAT='okta-migration-v1';
 export class MoveInError extends Error { constructor(code,message) { super(message); this.code=code; } }
 const refuse=(code,message)=>{throw new MoveInError(code,message);};
 
@@ -51,6 +52,42 @@ function csvRecords(text) {
  return {source,users:records.slice(1).map(record=>Object.fromEntries(read.map(([name,i])=>[name,unescape(record[i]??'')])))};
 }
 
+const object=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
+const oktaId=value=>typeof value==='string'&&value.length>0&&value.length<=256&&!/[^A-Za-z0-9_-]/.test(value);
+
+function oktaBundle(value) {
+ if(value.version!==1)refuse('invalid_okta_bundle','Choose an Okta migration bundle with version 1.');
+ function list(parent,key,path,valid) {
+  const records=parent[key];
+  if(!Array.isArray(records)||!records.every(record=>object(record)&&valid(record))) {
+   refuse('invalid_okta_bundle',`Check ${path} in the Okta bundle. It must be an array of Okta records with source IDs.`);
+  }
+  return records;
+ }
+ const source=JSON_SOURCES.find(item=>item.system==='okta');
+ const users=list(value,'users','users',user=>oktaId(user.id)&&source.detect(user));
+ const groups=list(value,'groups','groups',group=>oktaId(group.id)).map(group=>({
+  id:group.id,label:clip(group.profile?.name,160),type:clip(group.type,64),
+ }));
+ const apps=list(value,'apps','apps',app=>oktaId(app.id)).map(app=>({
+  id:app.id,label:clip(app.label,160),mode:clip(app.signOnMode,64),
+ }));
+ let assignments=0;
+ function related(key,parentId,childKey,includeScope=false) {
+  return list(value,key,key,page=>oktaId(page[parentId])).map((page,index)=>{
+   const records=list(page,childKey,`${key}[${index}].${childKey}`,record=>oktaId(record.id));
+   assignments+=records.length;
+   if(assignments>MAX_ROWS)refuse('too_many_rows',`An Okta bundle can contain up to ${MAX_ROWS} assignment records. Split the bundle and include the referenced users, groups and apps in each part.`);
+   return {id:page[parentId],records:records.map(record=>({id:record.id,...(includeScope?{scope:clip(record.scope,64)}:{})}))};
+  });
+ }
+ if(groups.length+apps.length>MAX_ROWS)refuse('too_many_rows',`An Okta bundle can contain up to ${MAX_ROWS} groups and apps combined.`);
+ const groupMembers=related('groupMembers','groupId','users');
+ const appUsers=related('appUsers','appId','users',true);
+ const appGroups=related('appGroups','appId','groups');
+ return {source,users,okta:{groups,apps,groupMembers,appUsers,appGroups}};
+}
+
 function jsonRecords(text) {
  let value;
  try {value=JSON.parse(text);}
@@ -59,6 +96,7 @@ function jsonRecords(text) {
   try {value=text.split(/\r?\n/).filter(line=>line.trim()).map(line=>JSON.parse(line));}
   catch {refuse('file_not_recognised','This file is not readable JSON or newline-delimited JSON.');}
  }
+ if(object(value)&&value.format==='okta-migration')return oktaBundle(value);
  for(const source of JSON_SOURCES) {
   const users=source.list(value);
   if(users?.length&&users.every(user=>user&&typeof user==='object'&&!Array.isArray(user))&&users.every(source.detect))return {source,users};
@@ -73,7 +111,7 @@ export function parseExport({fileName,text,exportDate}) {
  const name=clip(String(fileName||'').split(/[\\/]/).at(-1),200)||'export';
  const date=exportDateOf(name,exportDate);
  const body=text.replace(/^﻿/,'');
- const {source,users}=/^\s*[[{]/.test(body)?jsonRecords(body):csvRecords(body);
+ const {source,users,okta}=/^\s*[[{]/.test(body)?jsonRecords(body):csvRecords(body);
  if(!users.length)refuse('file_has_no_rows','This file lists no people.');
  if(users.length>MAX_ROWS)refuse('too_many_rows',`This file has more than ${MAX_ROWS} people. Split it and stage each part.`);
  const rows=users.map(user=>{
@@ -82,5 +120,5 @@ export function parseExport({fileName,text,exportDate}) {
   if(source.system==='custom'&&(!Array.isArray(mapped.history)||mapped.history.length>100||mapped.history.some(entry=>!entry||typeof entry.at!=='string'||!Number.isFinite(Date.parse(entry.at))||!entry.values||typeof entry.values!=='object'||Array.isArray(entry.values)||Object.entries(entry.values).some(([key,value])=>!['name','title','department','location','workerType'].includes(key)||typeof value!=='string'||value.length>320))))refuse('invalid_profile_history','Custom history must contain dated, bounded profile field snapshots.');
   return {...(source.system==='custom'?{profileHistory:mapped.history,passwordResetRequired:true,factorReenrollmentRequired:true}:{}),sourceSystem:source.system,sourceId:clip(mapped.sourceId,256)||null,email,emailProblem:problem,displayName:name||null,formulaName:FORMULA.test(name),disabled:typeof mapped.disabled==='boolean'?mapped.disabled:null,groups:mapped.groups.map(g=>clip(g,200)).filter(Boolean),exportDate:date};
  });
- return {sourceSystem:source.system,format:source.format,label:source.label,fileName:name,exportDate:date,rows};
+ return {sourceSystem:source.system,format:okta?OKTA_BUNDLE_FORMAT:source.format,label:source.label,fileName:name,exportDate:date,rows,okta};
 }

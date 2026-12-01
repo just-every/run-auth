@@ -1,0 +1,38 @@
+{
+  "format": "okta-migration",
+  "version": 1,
+  "users": [
+    {"id":"00uAda","status":"ACTIVE","profile":{"email":"ada@northwind.example.com","displayName":"Ada Lovelace"}},
+    {"id":"00uGrace","status":"SUSPENDED","profile":{"email":"grace@northwind.example.com","displayName":"Grace Hopper"}},
+    {"id":"00uConflict","status":"ACTIVE","profile":{"email":"existing@northwind.example.com","displayName":"Existing person"}},
+    {"id":"00uDuplicate","status":"ACTIVE","profile":{"email":"one@northwind.example.com","displayName":"First duplicate ID"}},
+    {"id":"00uDuplicate","status":"ACTIVE","profile":{"email":"two@northwind.example.com","displayName":"Second duplicate ID"}}
+  ],
+  "groups": [
+    {"id":"00gEngineering","type":"OKTA_GROUP","profile":{"name":"Engineering <review>"}},
+    {"id":"00gEveryone","type":"BUILT_IN","profile":{"name":"Everyone"}},
+    {"id":"00gDuplicate","type":"OKTA_GROUP","profile":{"name":"Finance"}},
+    {"id":"00gDuplicate","type":"OKTA_GROUP","profile":{"name":"Sales"}}
+  ],
+  "apps": [
+    {"id":"0oaSaml","label":"Work portal","signOnMode":"SAML_2_0","settings":{"app":{"ignored":"unneeded-source-field"}}},
+    {"id":"0oaSwa","label":"Work portal","signOnMode":"BROWSER_PLUGIN"},
+    {"id":"0oaOidc","label":"OIDC app","signOnMode":"OPENID_CONNECT"},
+    {"id":"0oaUnused","label":"Unassigned app","signOnMode":"BOOKMARK"}
+  ],
+  "groupMembers": [
+    {"groupId":"00gEngineering","users":[{"id":"00uAda"},{"id":"00uada","profile":{"email":"ada@northwind.example.com"}},{"id":"00uGrace"},{"id":"00uConflict"},{"id":"00uDuplicate"}]},
+    {"groupId":"00gMissing","users":[{"id":"00uAda"}]},
+    {"groupId":"00gDuplicate","users":[{"id":"00uAda"}]}
+  ],
+  "appUsers": [
+    {"appId":"0oaSaml","users":[{"id":"00uAda","scope":"USER"},{"id":"00uGrace","scope":"GROUP"}]},
+    {"appId":"0oaSwa","users":[{"id":"00uAda","scope":"USER"}]},
+    {"appId":"0oaOidc","users":[{"id":"00uAda"}]},
+    {"appId":"0oaOidc","users":[{"id":"00uAda","scope":"USER"}]}
+  ],
+  "appGroups": [
+    {"appId":"0oaSaml","groups":[{"id":"00gEngineering"},{"id":"00gMissing"}]},
+    {"appId":"0oaMissing","groups":[{"id":"00gEveryone"}]}
+  ]
+}

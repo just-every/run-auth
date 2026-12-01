@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ownerInstall,stage,staged,review,byEmail,count,table,post} from './move-in-helpers.mjs';
+import {ownerInstall,stage,staged,review,byEmail,count,table,post,fixture,admit} from './move-in-helpers.mjs';
+import {emailSession} from './runtime.mjs';
+import {register} from './webauthn.mjs';
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 // Every source reads into the same staged shape.
@@ -27,6 +29,91 @@ test('Auth0 CSV and NDJSON exports stage through the route',t=>expectSource(t,['
  disabled:{'auth0-users.csv':[false,true,false],'auth0-users.ndjson':[false,true,null]},
  verify:rows=>assert.deepEqual(rows.map(row=>row.sourceId),['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3'])}));
 test('Okta Users API list stages through the route',t=>expectSource(t,['okta-users.json'],{system:'okta',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
+
+test('Okta bundle previews every source assignment without changing live access',async t=>{
+ const {r,cookie}=await ownerInstall(t);
+ await r.person('existing','existing@northwind.example.com');
+ await r.db.prepare("INSERT INTO auth_groups(id,name,created_by,created_at) VALUES('live','Engineering <review>','owner',?)").bind(r.now).run();
+ await r.db.prepare("INSERT INTO auth_group_members(group_id,person_id,added_by,added_at) VALUES('live','existing','owner',?)").bind(r.now).run();
+ const app=await r.call('/api/auth/company-apps/create',post({name:'Work portal',entityId:'https://portal.example.com',acsUrl:'https://portal.example.com/acs'},cookie));
+ assert.equal(app.status,201);
+ const {id:appId}=await app.json();
+ assert.equal((await r.call('/api/auth/company-apps/assign',post({appId,principalType:'group',principalId:'live'},cookie))).status,200);
+ await r.db.prepare("INSERT INTO auth_clients(id,name,origin,sector_id,redirect_uris,jwks,source,created_at) VALUES('live-client','Live link','https://portal.example.com','live-sector','[]','{}','static',?)").bind(r.now).run();
+ await r.db.prepare("INSERT INTO auth_grants(client_id,person_id,created_at) VALUES('live-client','existing',?)").bind(r.now).run();
+ const liveTables=['oa_operators','auth_groups','auth_group_members','auth_apps','auth_app_assignments','auth_oidc_clients','auth_grants','auth_role_grants'];
+ const live=()=>Promise.all(liveTables.map(name=>table(r,name)));
+ const before=await live();
+ const name='okta-migration.json',text=await fixture(name),bundle=JSON.parse(text);
+ const blocked=await stage(r,null,name,{text});
+ assert.equal(blocked.status,401);
+ const invalid=await stage(r,cookie,name,{text:JSON.stringify({...bundle,appGroups:[{appId:'0oaSaml',groups:[{id:'00gEngineering\n'}]}]})});
+ assert.equal(invalid.status,400);
+ assert.equal((await invalid.json()).error,'invalid_okta_bundle');
+ assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_batches'),0);
+ const batchId=await staged(r,cookie,name),url='/api/auth/move-in?batch='+batchId;
+ assert.equal((await r.call(url)).status,401);
+ const response=await r.call(url,{cookie});
+ assert.equal(response.status,200);
+ const {rows,oktaPreview:preview}=await response.json();
+ assert.deepEqual(preview.groups.map(group=>group.id),bundle.groups.map(group=>group.id));
+ assert.deepEqual(preview.apps.map(app=>[app.id,app.reasons]),[
+  ['0oaSaml',[]],['0oaSwa',['unsupported_app']],['0oaOidc',[]],['0oaUnused',['unsupported_app']],
+ ]);
+ assert.deepEqual(preview.assignments.map(({kind,from,to,reasons})=>[kind,from.id,to.id,reasons]),[
+  ['group_member','00uAda','00gEngineering',[]],
+  ['group_member','00uada','00gEngineering',['missing_user']],
+  ['group_member','00uGrace','00gEngineering',['disabled_at_source']],
+  ['group_member','00uConflict','00gEngineering',['existing_person']],
+  ['group_member','00uDuplicate','00gEngineering',['ambiguous_user']],
+  ['group_member','00uAda','00gMissing',['missing_group']],
+  ['group_member','00uAda','00gDuplicate',['ambiguous_group']],
+  ['app_user','00uAda','0oaSaml',[]],
+  ['app_user','00uGrace','0oaSaml',['disabled_at_source','inherited_assignment']],
+  ['app_user','00uAda','0oaSwa',['unsupported_app']],
+  ['app_user','00uAda','0oaOidc',['duplicate_assignment','unknown_assignment_scope']],
+  ['app_user','00uAda','0oaOidc',['duplicate_assignment']],
+  ['app_group','00gEngineering','0oaSaml',[]],
+  ['app_group','00gMissing','0oaSaml',['missing_group']],
+  ['app_group','00gEveryone','0oaMissing',['source_managed_group','missing_app']],
+ ]);
+ assert.deepEqual(preview.assignments[0].from,{id:'00uAda',label:'Ada Lovelace',rowIndex:0,reasons:[]});
+ assert.equal(preview.assignments[0].to.label,'Engineering <review>');
+ assert.equal(preview.assignments[8].scope,'GROUP');
+ assert.ok(rows.filter(row=>row.sourceId==='00uDuplicate').every(row=>!row.admittable&&row.reasons.includes('duplicate_source_id')));
+ const snapshot=await r.db.prepare('SELECT snapshot FROM auth_import_okta WHERE batch_id=?').bind(batchId).first('snapshot');
+ assert.ok(!snapshot.includes('unneeded-source-field'));
+ assert.ok(!snapshot.includes('ada@northwind.example.com'));
+ const duplicate=await stage(r,cookie,name);
+ assert.deepEqual(await duplicate.json(),{batchId,duplicate:true});
+ assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_okta'),1);
+ assert.equal((await admit(r,cookie,batchId,[3,4])).status,200);
+ assert.deepEqual(await live(),before);
+});
+
+test('Okta preview batches are private to each company',async t=>{
+ const {r,cookie}=await ownerInstall(t);
+ const created=await r.call('/api/auth/organizations/create',post({name:'Isolated employer'},cookie));
+ assert.equal(created.status,201);
+ const {id}=await created.json(),company={
+  origin:r.origin,
+  get now(){return r.now;},
+  mails:()=>r.mails(),
+  call:(path,options)=>r.call('/org/'+id+path,options),
+ };
+ const {cookie:companyCookie}=await register(company,await emailSession(company,'owner@example.com'));
+ const filename='okta-migration.json';
+ const mainBatch=await staged(r,cookie,filename),companyBatch=await staged(company,companyCookie,filename);
+ assert.notEqual(mainBatch,companyBatch);
+ for(const [viewer,session,own,foreign] of [[r,cookie,mainBatch,companyBatch],[company,companyCookie,companyBatch,mainBatch]]) {
+  const get=async id=>(await viewer.call('/api/auth/move-in?batch='+id,{cookie:session})).json();
+  const visible=await get(own),hidden=await get(foreign);
+  assert.equal(visible.oktaPreview.assignments.length,15);
+  assert.deepEqual(hidden.batches.map(batch=>batch.id),[own]);
+  assert.equal(hidden.batch,null);
+  assert.equal(hidden.oktaPreview,undefined);
+ }
+});
 test('JumpCloud CSV and JSON exports stage through the route',t=>expectSource(t,['jcuserlist_20261011.csv','jcuserlist_20261011.json'],{system:'jumpcloud',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
 
 // The Google CSV fixture carries an unconfirmed Status column marking Grace suspended: it is read as absent.

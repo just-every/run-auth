@@ -9,8 +9,9 @@ import {requireLocalEmail,authority,requireAuthority} from '../local-email.mjs';
 import {random,hash,one,all,run,requireSession,json,fail,auditDetail} from '../core.mjs';
 import {sendInvitation} from '../admin.mjs';
 import {requireAccountRank} from '../ranks.mjs';
-import {parseExport,MoveInError,MAX_FILE_BYTES} from './parse.mjs';
+import {parseExport,MoveInError,MAX_FILE_BYTES,OKTA_BUNDLE_FORMAT} from './parse.mjs';
 import {classify,stagedShape} from './review.mjs';
+import {oktaReview} from './okta-review.mjs';
 import {campaignModel} from '../migration/campaign-routes.mjs';
 
 const ADMIN=['owner','admin'];
@@ -20,6 +21,7 @@ async function administrator(ctx,request) {
 }
 const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL',String(id||''))||fail('batch_unavailable',404);
 const people=ctx=>all(ctx,'SELECT id,email,role FROM oa_operators');
+const reviewOptions=format=>({uniqueSourceIds:format===OKTA_BUNDLE_FORMAT});
 
 // The upload carries the file text, so it has its own larger body limit.
 export async function stage(ctx,request) {
@@ -40,7 +42,7 @@ export async function stage(ctx,request) {
  const open=(id='')=>one(ctx,'SELECT id FROM auth_import_batches WHERE substr(file_hash,1,43)=? AND undone_at IS NULL AND id!=?',fileHash,id);
  const earlier=await open();
  if(earlier)return json({batchId:earlier.id,duplicate:true});
- const id=random(),now=ctx.now(),rows=classify(ctx,parsed.rows,await people(ctx));
+ const id=random(),now=ctx.now(),rows=classify(ctx,parsed.rows,await people(ctx),reviewOptions(parsed.format));
  const stored=await one(ctx,'SELECT 1 FROM auth_import_batches WHERE file_hash=?',fileHash)?`${fileHash}#${id}`:fileHash;
  const statements=[ctx.db.prepare(`INSERT INTO auth_import_batches(id,source_system,format,file_name,file_hash,export_date,row_count,created_by,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${guard.clause} ON CONFLICT DO NOTHING`).bind(id,parsed.sourceSystem,parsed.format,parsed.fileName,stored,parsed.exportDate,rows.length,s.person_id,now,...guard.args)];
  for(let start=0;start<rows.length;start+=250) {
@@ -48,6 +50,7 @@ export async function stage(ctx,request) {
   statements.push(ctx.db.prepare("INSERT INTO auth_import_rows(batch_id,idx,source_id,email,display_name,disabled,groups,status,reasons) SELECT ?,json_extract(value,'$.i'),json_extract(value,'$.s'),json_extract(value,'$.e'),json_extract(value,'$.n'),json_extract(value,'$.d'),json_extract(value,'$.g'),'staged',json_extract(value,'$.r') FROM json_each(?) WHERE EXISTS(SELECT 1 FROM auth_import_batches WHERE id=?)").bind(id,JSON.stringify(chunk),id));
  }
  for(const [index,row] of rows.entries())if(row.profileHistory?.length)statements.push(ctx.db.prepare('INSERT INTO auth_import_history(batch_id,idx,email,history) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM auth_import_batches WHERE id=?)').bind(id,index,row.email,JSON.stringify(row.profileHistory),id));
+ if(parsed.okta)statements.push(ctx.db.prepare('INSERT INTO auth_import_okta(batch_id,snapshot) SELECT ?,? WHERE EXISTS(SELECT 1 FROM auth_import_batches WHERE id=?)').bind(id,JSON.stringify(parsed.okta),id));
  statements.push(ctx.db.prepare("INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'move_in_staged',?,? WHERE EXISTS(SELECT 1 FROM auth_import_batches WHERE id=?)").bind(s.person_id,id,now,id));
  await ctx.db.batch(statements);
  if(!await one(ctx,'SELECT id FROM auth_import_batches WHERE id=?',id)) {
@@ -63,7 +66,7 @@ export async function stage(ctx,request) {
 async function admit(ctx,request,data) {
  const {s,guard}=await administrator(ctx,request),batch=await openBatch(ctx,data.batchId);
  const wanted=new Set([data.rows??[]].flat().map(Number));
- const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx));
+ const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx),reviewOptions(batch.format));
  const admitted=[],skipped=[],taken=new Set();
  for(const row of rows) {
   if(!wanted.has(row.idx)||row.status!=='staged')continue;
@@ -173,9 +176,11 @@ export async function moveInModel(ctx,request) {
  const id=new URL(request.url).searchParams.get('batch');
  const batch=id?await one(ctx,'SELECT * FROM auth_import_batches WHERE id=?',id):null;
  if(!batch)return {moveIn:{batches,batch:null,rows:[],...campaigns}};
- const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx));
+ const rows=classify(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),await people(ctx),reviewOptions(batch.format));
  const histories=await all(ctx,'SELECT idx,history FROM auth_import_history WHERE batch_id=?',batch.id);
  for(const row of rows){const history=histories.find(item=>item.idx===row.idx);if(history)row.profileHistory=JSON.parse(history.history);}
  const subjects=await one(ctx,'SELECT count(*) AS n FROM auth_former_subjects WHERE batch_id=?',batch.id);
- return {moveIn:{batches,batch:{id:batch.id,source_system:batch.source_system,format:batch.format,file_name:batch.file_name,export_date:batch.export_date,created_at:batch.created_at,undone_at:batch.undone_at,undo_report:batch.undo_report?JSON.parse(batch.undo_report):null,former_subjects:subjects.n},rows,...campaigns}};
+ const okta=batch.format===OKTA_BUNDLE_FORMAT?await one(ctx,'SELECT snapshot FROM auth_import_okta WHERE batch_id=?',batch.id):null;
+ const preview=okta?{oktaPreview:oktaReview(JSON.parse(okta.snapshot),rows)}:{};
+ return {moveIn:{batches,batch:{id:batch.id,source_system:batch.source_system,format:batch.format,file_name:batch.file_name,export_date:batch.export_date,created_at:batch.created_at,undone_at:batch.undone_at,undo_report:batch.undo_report?JSON.parse(batch.undo_report):null,former_subjects:subjects.n},rows,...preview,...campaigns}};
 }
