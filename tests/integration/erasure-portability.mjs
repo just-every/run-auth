@@ -18,6 +18,10 @@ export async function erasurePortability(t) {
  const runtime={origin:app.origin,call:(path,{method='GET',data,cookie}={})=>method==='POST'?app.post(path,data,cookie):app.get(path,cookie?{cookie}:{})};
  const owner=await register(runtime,await app.signIn());
  let commandCookie=owner.cookie;
+ const finishedSetup=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',
+  headers:{origin:app.origin,cookie:commandCookie},body:new URLSearchParams({confirm:'yes'})});
+ assert.equal(finishedSetup.status,303);
+ assert.equal(finishedSetup.headers.get('location'),'/app');
  const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);

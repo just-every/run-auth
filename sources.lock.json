@@ -4332,7 +4332,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "bc0bc530c1a19576039c0109128a68dcce58d22f2dfc392662d5ec92509ece4a",
+      "sha256": "a3c86bb1f0f2d2a3740310d2790c6554f8522ea74be6a0d9cfaa663c2aee675e",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
