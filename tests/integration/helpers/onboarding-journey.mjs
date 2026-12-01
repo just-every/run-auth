@@ -40,7 +40,7 @@ export async function onboardingJourney({app,browser,page,directory}) {
   await hire.setViewportSize({width:1440,height:1000});
   const activated=hire.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes('/auth/identity/onboarding?'));
   await hire.getByRole('button',{name:'Activate enrollment',exact:true}).click();assert.equal((await activated).status(),303);
-  await expect(hire).toHaveURL(app.origin+'/app/methods');
+  await hire.waitForURL(app.origin+'/app/methods');
   const registered=hire.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
   await hire.getByRole('button',{name:'Register a passkey',exact:true}).click();assert.equal((await registered).status(),200);
   assert.equal((await context.request.get(app.origin+'/api/auth/organizations')).status(),403,'personal activation remains enrollment only after registering a passkey');

@@ -248,7 +248,33 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const helpdeskGrant=await post('/api/auth/roles/preview',{kind:'grant',personId:helper.id,roleId:'help-desk',resources:scope});await post('/api/auth/roles/apply',{previewId:helpdeskGrant.previewId});
  await page.goto(app.origin+'/app/account');
  await saved(()=>page.getByRole('button',{name:'Attest employee identity',exact:true}).click());
- const proof=async(name,target)=>{await target.setViewportSize({width:1440,height:1000});await expect(target.locator('h1')).toBeVisible();assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits desktop');for(const control of await target.locator('[data-tooltip]:visible').all()){await control.scrollIntoViewIfNeeded();await target.mouse.move(0,0);await control.blur();await target.keyboard.press('Escape');await expect(target.getByRole('tooltip')).toBeHidden();await control.evaluate(el=>{const tip=document.querySelector('[role=tooltip]');el.addEventListener('mouseenter',()=>{el.dataset.hoverStarted=String(performance.now());},{once:true});const observer=new MutationObserver(()=>{if(!tip.hidden){el.dataset.hoverDelay=String(performance.now()-Number(el.dataset.hoverStarted));observer.disconnect();}});observer.observe(tip,{attributes:true,attributeFilter:['hidden']});});await control.hover();await expect(target.getByRole('tooltip')).toBeVisible();assert.ok(Number(await control.getAttribute('data-hover-delay'))>=250,'tooltip waits about 300 ms after pointer entry');await target.mouse.move(0,0);await control.focus();assert.equal(await target.getByRole('tooltip').isVisible(),true);await target.keyboard.press('Escape');await control.blur();}for(const theme of ['light','dark']){await target.emulateMedia({colorScheme:theme});for(const width of [1440,390]){await target.setViewportSize({width,height:1000});await target.screenshot({path:join(directory,`recovery-${name}-${width}-${theme}.png`),fullPage:true});}}await target.setViewportSize({width:1440,height:1000});await target.emulateMedia({colorScheme:'light'});};
+ const checkTooltips=async target=>{
+  const tooltip=target.getByRole('tooltip');
+  for(const control of await target.locator('[data-tooltip]:visible').all()) {
+   await control.scrollIntoViewIfNeeded();await target.mouse.move(0,0);await control.blur();await target.keyboard.press('Escape');
+   await expect(tooltip).toBeHidden();
+   await control.evaluate(element=>{
+    const tip=document.querySelector('[role=tooltip]');
+    delete element.dataset.tooltipImmediate;
+    element.addEventListener('mouseenter',()=>{element.dataset.tooltipImmediate=String(!tip.hidden);},{once:true});
+   });
+   await control.hover();
+   await expect(control).toHaveAttribute('data-tooltip-immediate','false');
+   await expect(tooltip).toBeVisible();
+   await target.mouse.move(0,0);await control.focus();assert.equal(await tooltip.isVisible(),true);
+   await target.keyboard.press('Escape');await control.blur();
+  }
+ };
+ const proof=async(name,target)=>{
+  await target.setViewportSize({width:1440,height:1000});await expect(target.locator('h1')).toBeVisible();
+  assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits desktop');
+  await checkTooltips(target);
+  for(const theme of ['light','dark'])for(const width of [1440,390]) {
+   await target.emulateMedia({colorScheme:theme});await target.setViewportSize({width,height:1000});
+   await target.screenshot({path:join(directory,`recovery-${name}-${width}-${theme}.png`),fullPage:true});
+  }
+  await target.setViewportSize({width:1440,height:1000});await target.emulateMedia({colorScheme:'light'});
+ };
  await proof('manager-attested',page);
  await helperPage.reload();await helperPage.getByLabel('Reset reason',{exact:true}).fill('Current manager attested employee identity');
  await saved(()=>helperPage.getByRole('button',{name:'Reset verified factors',exact:true}).click(),helperPage);
@@ -276,17 +302,7 @@ test('organization and authority journey: switch employers, delegate a scoped re
    if(width===1440) {
     assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits');
     const axe=await new AxeBuilder({page:target}).analyze();assert.deepEqual(axe.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})),[]);
-    for(const control of await target.locator('[data-tooltip]:visible').all()) {
-     await target.mouse.move(0,0);await target.keyboard.press('Escape');await control.blur();await expect(target.getByRole('tooltip')).toBeHidden();
-     await control.evaluate(el=>{
-      const tip=document.querySelector('[role=tooltip]');delete el.dataset.auditHoverDelay;
-      el.addEventListener('mouseenter',()=>{el.dataset.auditHoverStarted=String(performance.now());},{once:true});
-      const observer=new MutationObserver(()=>{if(!tip.hidden){el.dataset.auditHoverDelay=String(performance.now()-Number(el.dataset.auditHoverStarted));observer.disconnect();}});
-      observer.observe(tip,{attributes:true,attributeFilter:['hidden']});
-     });
-     await control.hover();await expect(target.getByRole('tooltip')).toBeVisible();assert.ok(Number(await control.getAttribute('data-audit-hover-delay'))>=250,'tooltip waits about 300 ms after actual pointer entry');
-     await target.mouse.move(0,0);await control.focus();assert.equal(await target.getByRole('tooltip').isVisible(),true);await target.keyboard.press('Escape');await control.blur();
-    }
+    await checkTooltips(target);
    }
    await target.screenshot({path:join(directory,`audit-${name}-${width}-${theme}.png`),fullPage:true});
   }

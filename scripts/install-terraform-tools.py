@@ -6,7 +6,17 @@ import platform
 from pathlib import Path
 import sys
 import urllib.request
+from uuid import uuid4
 import zipfile
+
+
+def download(url):
+    # GitHub's release redirect contains an expiring signed URL. Ask for a fresh redirect.
+    if url.startswith('https://github.com/'):
+        url += '?runner-download=' + uuid4().hex
+    with urllib.request.urlopen(url, timeout=90) as response:
+        return response.read()
+
 
 output = Path(sys.argv[1]).resolve()
 output.mkdir(parents=True, exist_ok=True)
@@ -17,8 +27,8 @@ for name, version, base in [
     ('tofu', '1.10.6', 'https://github.com/opentofu/opentofu/releases/download/v1.10.6/'),
 ]:
     filename = f'{name}_{version}_{system}_{arch}.zip'
-    data = urllib.request.urlopen(base + filename, timeout=90).read()
-    sums = urllib.request.urlopen(base + f'{name}_{version}_SHA256SUMS', timeout=90).read().decode()
+    data = download(base + filename)
+    sums = download(base + f'{name}_{version}_SHA256SUMS').decode()
     expected = next(line.split()[0] for line in sums.splitlines() if line.split()[-1].lstrip('*') == filename)
     if hashlib.sha256(data).hexdigest() != expected:
         raise SystemExit(f'{name}: checksum mismatch')
