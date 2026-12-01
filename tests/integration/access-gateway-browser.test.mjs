@@ -55,7 +55,12 @@ test('launcher opens a private app through the gateway with live assignment and 
   auth.local = true;
 
   // Expose the seed's real Auth runtime and its D1 state over loopback HTTP.
+  let userInfoAvailable = true;
   const authPort = await httpEdge(t, async (request, response) => {
+    if (!userInfoAvailable && request.url === '/oidc/userinfo') {
+      response.writeHead(503).end();
+      return;
+    }
     let body = '';
     for await (const chunk of request) body += chunk;
     const options = {method: request.method, headers: request.headers};
@@ -145,6 +150,11 @@ test('launcher opens a private app through the gateway with live assignment and 
   assert.equal(requests[1].path, '/save?draft=1');
   assert.equal(requests[1].body, 'draft=hello');
   assert.equal(requests[1].headers['x-auth-email'], 'ada@example.com');
+
+  userInfoAvailable = false;
+  assert.equal((await page.goto(destination)).status(), 503, 'a UserInfo outage fails closed');
+  assert.equal(requests.length, 2);
+  userInfoAvailable = true;
 
   assert.equal((await admin('company-apps/unassign', assignment)).status, 200);
   assert.equal((await auth.call('/api/auth/me', {cookie: ada})).status, 200, 'employee remains signed in to Auth');

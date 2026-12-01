@@ -115,11 +115,14 @@ function proxy(request, response, url, upstream, identity, reservedCookies) {
     pipeline(incoming, response, () => {});
   });
   outgoing.on('error', () => {
+    if (response.destroyed) return;
     if (!response.headersSent) reply(response, 502, 'The private app is unavailable.');
     else response.destroy();
   });
   request.on('error', () => outgoing.destroy());
-  response.on('close', () => outgoing.destroy());
+  response.on('close', () => {
+    if (!response.writableFinished) outgoing.destroy();
+  });
   request.pipe(outgoing);
 }
 
@@ -257,6 +260,7 @@ export async function createAccessGateway({issuer, origin, target, clientId, cli
         'set-cookie': cookie(sessionCookie, '', 0),
       });
     }
+    if (response.destroyed) return;
     proxy(request, response, url, upstream, identity, reservedCookies);
   }
 

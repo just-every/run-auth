@@ -10,7 +10,7 @@ Run this gateway beside a private HTTP app that accepts identity headers. Each p
 
 ## Start the gateway
 
-Install the seed's locked dependencies from the repository root using `pnpm install --frozen-lockfile`. For a local Auth issuer on `http://localhost:8787` and a private app on `http://127.0.0.1:4175`:
+Install the seed's locked dependencies from the repository root using `pnpm install --frozen-lockfile`. These settings use a local Auth issuer at `http://localhost:8787` and a private app at `http://127.0.0.1:4175`.
 
 ```sh
 export AUTH_GATEWAY_ISSUER=http://localhost:8787
@@ -22,6 +22,8 @@ node connectors/access-gateway/serve.mjs
 ```
 
 Supply `AUTH_GATEWAY_CLIENT_SECRET` through a service manager or a private environment file before starting the process. Open `http://127.0.0.1:4174` or use the launcher. Use distinct hostnames for Auth and the gateway so their browser cookies stay separate. HTTP is accepted for loopback Auth and gateway addresses. For remote access, terminate HTTPS at a trusted proxy on the gateway host and forward the configured gateway origin to this loopback listener.
+
+For a fresh Auth installation, allow five minutes for its published signing keys to become active before trying sign-in.
 
 Configure the app to trust the following gateway headers and restrict direct network access to the app to the gateway. Treat `X-Auth-Subject` as the app's stable account key.
 
