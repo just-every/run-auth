@@ -106,6 +106,9 @@ test('company apps journey: the owner adds a SAML app from its metadata, an Open
  // The app's own metadata, pasted on the Apps page.
  const sp=await serviceProvider(t,app.origin);
  await page.goto(app.origin+'/app/apps');
+ const slackRecipe=page.locator('[data-catalog-recipe="slack"]');
+ await expect(slackRecipe.getByText('Unverified',{exact:true})).toBeVisible();
+ await expect(slackRecipe.locator('time')).toHaveCount(0);
  const create=page.locator('form[action="/api/auth/company-apps/create"]');
  await create.getByLabel('Name',{exact:true}).fill('Expenses');await create.getByLabel('Service provider metadata').fill(sp.metadata);await create.getByLabel('Sign',{exact:true}).selectOption('both');await create.getByLabel(/^Attributes/).fill('email=email\nrole=role');
  await create.getByLabel('Let people open it from Auth').check();

@@ -9,7 +9,7 @@ test('the catalog configures the seven named apps as working SAML apps with thei
  const r=await samlInstall(t),idpCerts=await idpCertificates(r);
  const model=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
  assert.deepEqual(model.catalog.map(c=>c.id).sort(),['aws-iam-identity-center','github-enterprise','google-workspace','microsoft-365','salesforce','slack','zoom']);
- for(const c of model.catalog){assert.ok(c.edition&&c.permissions&&c.testUser&&c.rotation&&c.limits,c.id);assert.equal(c.verifiedAt,null);}
+ for(const c of model.catalog){assert.ok(c.edition&&c.permissions&&c.testUser&&c.rotation&&c.limits,c.id);assert.equal(c.verifiedAt,null);assert.equal(c.verificationStatus,'Unverified');}
  // Inputs are checked before anything is stored.
  assert.equal((await r.admin('catalog/add',{recipe:'slack',workspace:'not a subdomain'})).status,400);
  assert.equal((await r.admin('catalog/add',{recipe:'salesforce',myDomain:'company',orgId:'nope'})).status,400);

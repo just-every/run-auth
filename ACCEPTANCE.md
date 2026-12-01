@@ -187,9 +187,11 @@ Existing evidence: `tests/auth/saml.test.mjs` ("app setup previews typed mapping
 
 Existing evidence and limits: src/auth/catalog/recipes.mjs; tests/auth/catalog.test.mjs — Google Workspace, Microsoft 365, Slack, GitHub Enterprise Cloud, AWS IAM Identity Center, Salesforce and Zoom recipes fill a working SAML app and, for the SCIM vendors, a provisioning connector, and state edition, permissions, roles, attributes, test-user procedure, certificate rotation and session limits. Missing: every authorized vendor-tenant journey (needs accounts), the Google Directory API and Microsoft Graph provisioning adapters, and Zoom's client-credentials token refresh.
 
-**AUTH-CATALOG-002 — Catalog breadth and verification cadence (missing).** The catalog door lists at least 100 recipes, every one named above among them, each with protocol tags and a last-verified date within 90 days. A random sample of 10 recipes, drawn by the test run, each passes AUTH-CATALOG-001's connect/assign/launch/role-change/offboard journey with remote state read back. Age one recipe past its date and see it marked stale at the catalog and at activation.
+**AUTH-CATALOG-002 — Catalog breadth and verification cadence (partial).** The catalog door lists at least 100 recipes, every one named above among them, each with protocol tags and a last-verified date within 90 days. A random sample of 10 recipes, drawn by the test run, each passes AUTH-CATALOG-001's connect/assign/launch/role-change/offboard journey with remote state read back. Age one recipe past its date and see it marked stale at the catalog and at activation.
 
-Existing evidence and limits: No implementing product path or acceptance test yet.
+<!-- contract-status:AUTH-CATALOG-002 -->
+Existing evidence and limits: `src/site/pages.tsx`; `src/site/catalog/Catalog.tsx`; `src/auth/catalog/recipes.mjs`; `src/ui/pages/company-apps.ts`; `tests/site/run-site.test.mjs`; `tests/integration/company-apps-browser.test.mjs` — The public app catalog lists the seven existing recipes, their protocols, required vendor plans and verification dates. The public catalog and Company Apps setup show Unverified for an absent date and Stale after 90 days. All seven recipes await authorized vendor verification. Remaining work includes the 100-recipe catalog, live tenant journeys and recurring and breaking-change re-verification.
+<!-- /contract-status -->
 
 **AUTH-M365-001 — Microsoft 365 domain federation and licensing (missing).** In an authorized Microsoft 365 test tenant, federate a verified domain in a staged-rollout group, then fully; sign in with each client in the matrix and inspect the ImmutableID and IDPEmail claims. Roll back to managed and sign in again. Add a person to a licensing group and see the SKU assigned, remove them and offboard another, and see each license reclaimed in Microsoft's admin data; a client that fails is shown as a failed matrix row, never omitted.
 
@@ -444,7 +446,7 @@ Existing evidence and limits: src/auth/links/logout.mjs; src/auth/agents/keys.mj
 
 Existing evidence: `tests/auth/agents-proposals.test.mjs` — "registered MCP and external API resources execute one person-consented task; operation, person, scope, audience, replay, expiry and live revocation are enforced at each resource" proves both registered resources, exact tasks and all acceptance refusals through independent HTTP handlers using `packages/delegated-resource/index.mjs`, plus concurrent one-use consumption, current authority and person erasure. `tests/integration/agents-browser.test.mjs` — "agents journey: mint a key, an agent files a suspension, a person approves with a passkey, the session ends and Activity records it, at desktop/mobile in both themes" proves both resource tasks in My account, consent, independent approval, inventory/revocation and hover/focus tooltips at 1440 and 390 in both themes. `docs/delegated-agents.md` declares the bounded POST profile, errors, live resource enforcement, key replacement and unknown remote outcomes. No acceptance gap remains for this profile.
 
-105 clauses: **37 done / 51 partial / 17 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
+105 clauses: **37 done / 52 partial / 16 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
 
 ## Retained implementation checks and historical outcomes
 

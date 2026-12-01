@@ -242,7 +242,7 @@ export async function workforceModel(ctx) {
    obligations:obligations.filter(o=>o.app_id===a.id).map(o=>({...o,overdue:o.state!=='verified'&&now-o.event_at>ESCALATE_AFTER}))};}),
   groups:groups.map(gr=>({...gr,members:members.filter(m=>m.group_id===gr.id).map(m=>({id:m.id,email:m.email}))})),
   bookmarks:await all(ctx,'SELECT b.*,g.name AS group_name FROM auth_launcher_bookmarks b JOIN auth_groups g ON g.id=b.group_id ORDER BY b.name'),
-  catalog:catalog(),
+  catalog:catalog(now),
   oidcMethods:METHODS,
   nameIdFormats:Object.keys(FORMATS),
  };

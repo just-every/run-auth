@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 51; missing: 17; total: 105.
+Done: 37; partial: 52; missing: 16; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Done: 37; partial: 51; missing: 17; total: 105.
 | AUTH-OIDC-001 | General SaaS OIDC and OAuth profiles | done |
 | AUTH-MAPPING-001 | Attribute and NameID transform language | done |
 | AUTH-CATALOG-001 | Production SaaS application catalog | partial |
-| AUTH-CATALOG-002 | Catalog breadth and verification cadence | missing |
+| AUTH-CATALOG-002 | Catalog breadth and verification cadence | partial |
 | AUTH-M365-001 | Microsoft 365 domain federation and licensing | missing |
 | AUTH-SCIM-001 | Outbound provisioning and deprovisioning | done |
 | AUTH-SCIM-002 | Inbound directory synchronization | partial |

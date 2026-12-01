@@ -10,6 +10,7 @@ export function Feature({ feature }: { feature: FeatureCopy }) {
         <p className="eyebrow">{feature.eyebrow}</p>
         <h2 id={`${feature.id}-title`}>{feature.title}</h2>
         <p className="feature-body">{feature.body}</p>
+        {feature.id === 'apps' && <p><a href="/catalog">Browse the app catalog</a></p>}
       </div>
       <div className="feature-drawing">{Drawing ? <Drawing /> : null}</div>
     </section>
