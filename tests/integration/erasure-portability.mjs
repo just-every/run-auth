@@ -13,16 +13,10 @@ const commandEnv={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',RER_SER
 delete commandEnv.RER_LOCAL_OPERATION;
 const varsText=vars=>Object.entries(vars).map(([key,value])=>`${key}=${value}`).join('\n')+'\n';
 
-export async function erasurePortability(t) {
+async function archiveInstallation(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  for(const name of ['package.json','edition.json','rer-project.json','rer-setup.json','wrangler.jsonc','scripts','src','public','migrations','deploy.json','composition.lock.json','.node-version','OPERATIONS.json','OPERATIONS.md','ACCEPTANCE.md','RUN-LOCALLY.md','SEED-COMMAND-CONTRACT.md','AUTH-COMMANDS.md','pnpm-lock.yaml'])await cp(join(root,name),join(app.directory,name),{recursive:true,errorOnExist:true,force:false});
  const runtime={origin:app.origin,call:(path,{method='GET',data,cookie}={})=>method==='POST'?app.post(path,data,cookie):app.get(path,cookie?{cookie}:{})};
- const owner=await register(runtime,await app.signIn());
- let commandCookie=owner.cookie;
- const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
- await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
- const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
- const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
  const cli=async(args,expected=0)=>{
   let result;
   try {result={...(await execute(process.execPath,[join(root,'node_modules/@runeditrun/rer/global/rer.mjs'),...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -32,6 +26,17 @@ export async function erasurePortability(t) {
   assert.equal(result.code,expected,'rer '+args[0]+' exit '+result.code+' expected '+expected+'; '+String(result.stdout+'\n'+result.stderr).replace(/[A-Za-z0-9_+\/-]{35,}/g,'[value]').slice(-1400));
   return result.stdout+'\n'+result.stderr;
  };
+ return {app,runtime,cli};
+}
+
+export async function erasurePortability(t) {
+ const {app,runtime,cli}=await archiveInstallation(t);
+ const owner=await register(runtime,await app.signIn());
+ let commandCookie=owner.cookie;
+ const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
+ await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
+ const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
+ const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
  // Rotation and archive custody use real public doors; only the remote SCIM
  // service is a test edge. Neither the old nor replacement secret is portable.
  const {scimServer}=await import('../auth/scim-server.mjs'),edge=await scimServer(t,'synthetic-auth-20');
@@ -48,19 +53,8 @@ export async function erasurePortability(t) {
  const preview=await command('erasure/preview',{kind:'person',target:worker.id});await command('erasure/confirm',{previewId:preview.id,confirmation:'ERASE',confirmRemoteDeletion:true});
  const revocations=(await (await app.get('/api/auth/activity',{cookie:commandCookie})).json()).find(row=>row.event==='erasure_credentials_revoked');
  assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
- const manager=await command('directory/onboard',{email:'manager@northwind.example.com',name:'Sam Ellis',kind:'employee'},201);
- const applicant=await command('directory/onboard',{email:'applicant@northwind.example.com',name:'Casey Jordan',kind:'employee',set:{manager:manager.id}},201);
- const managerFactor=await register(runtime,await app.signIn('/app/account','manager@northwind.example.com'));
- const applicantFactor=await register(runtime,await app.signIn('/app/account','applicant@northwind.example.com'));
- await command('requests/policy',{appId:company.id,deciderId:ownerId,maxDurationMs:60000,requireManager:true});
- const filed=await submitRequest(runtime,applicantFactor,{appId:company.id,purpose:'Review archive records',role:'reader',durationMs:60000});
- assert.equal(filed.status,201);
- const {id:requestId}=await filed.json(),approve={kind:'request',targetId:requestId,operation:'approve',reason:'Read access is required'};
- assert.equal((await decide(runtime,managerFactor,approve)).status,200);
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
- const approvalTables=['auth_request_manager_policies','auth_request_manager_steps'];
- const approvalRows=items=>items.filter(item=>item.kind==='row'&&approvalTables.includes(item.table)).sort((a,b)=>a.table.localeCompare(b.table));
  let before,after;
  for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer')))if(record.kind==='manifest')before=record;
  const archived=[];
@@ -69,19 +63,13 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
- assert.deepEqual(approvalRows(archived).map(item=>item.table),approvalTables,'both manager approval stores travel');
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
  await cli(['reset','--yes']);assert.equal(await lstat(join(app.directory,'.dev.vars')).catch(()=>null),null,'local reset removes private configuration');
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
  const refused=await cli(['import','--input','exports/before-erasure.rer','--journal','exports/after-erasure.rer','--yes'],4);assert.match(refused,/erasure_epoch/);
- await cli(['import','--input','exports/after-erasure.rer','--yes']);
- await cli(['export','--output','exports/round-trip.rer']);
- const roundTrip=[];
- for await(const record of fileRecords(join(app.directory,'exports/round-trip.rer')))if(record.kind==='part')roundTrip.push(...approvalRows(record.items));
- assert.deepEqual(approvalRows(roundTrip),approvalRows(archived),'every exported manager policy and approval field survives import');
- await app.resume();
+ await cli(['import','--input','exports/after-erasure.rer','--yes']);await app.resume();
  const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
@@ -91,9 +79,6 @@ export async function erasurePortability(t) {
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
  commandCookie=cookieOf(confirmed);
- const pending=(await (await app.get('/api/auth/requests',{cookie:commandCookie})).json()).requests.find(row=>row.id===requestId);
- assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',ownerId,'app']);
- assert.equal((await decide(runtime,{key:owner.key,cookie:commandCookie},approve)).status,200);
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();
@@ -117,4 +102,53 @@ export async function erasurePortability(t) {
   assert.ok(table.columns.every(column=>!secretColumns.has(column.name)),'private credential and sealed-work columns excluded from '+table.name);
  }
  return {beforeEpoch:before.epoch,afterEpoch:after.epoch};
+}
+
+export async function requestPortability(t) {
+ const {app,runtime,cli}=await archiveInstallation(t);
+ const owner=await register(runtime,await app.signIn());
+ const command=async(path,data,status=200)=>{
+  const response=await app.post('/api/auth/'+path,data,owner.cookie);
+  assert.equal(response.status,status,path);
+  return response.json();
+ };
+ const ownerId=(await (await app.get('/api/auth/me',{cookie:owner.cookie})).json()).user.id;
+ const manager=await command('directory/onboard',{email:'manager@northwind.example.com',name:'Sam Ellis',kind:'employee'},201);
+ const applicant=await command('directory/onboard',{email:'applicant@northwind.example.com',name:'Casey Jordan',kind:'employee',set:{manager:manager.id}},201);
+ const managerFactor=await register(runtime,await app.signIn('/app/account','manager@northwind.example.com'));
+ const applicantFactor=await register(runtime,await app.signIn('/app/account','applicant@northwind.example.com'));
+ const company=await command('company-apps/create',{name:'Archived approval workspace',entityId:'https://archive.example.com',acsUrl:'https://archive.example.com/acs'},201);
+ await command('requests/policy',{appId:company.id,deciderId:ownerId,maxDurationMs:60000,requireManager:true});
+ const filed=await submitRequest(runtime,applicantFactor,{appId:company.id,purpose:'Review archive records',role:'reader',durationMs:60000});
+ assert.equal(filed.status,201);
+ const {id:requestId}=await filed.json(),approve={kind:'request',targetId:requestId,operation:'approve',reason:'Read access is required'};
+ assert.equal((await decide(runtime,managerFactor,approve)).status,200);
+
+ const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
+ const tables=['auth_request_manager_policies','auth_request_manager_steps'];
+ const approvalRows=async archive=>{
+  const rows=[];
+  for await(const record of fileRecords(join(app.directory,archive)))if(record.kind==='part') {
+   rows.push(...record.items.filter(item=>item.kind==='row'&&tables.includes(item.table)));
+  }
+  return rows.sort((a,b)=>a.table.localeCompare(b.table));
+ };
+ await app.pause();
+ await cli(['export','--output','exports/approvals.rer']);
+ const exported=await approvalRows('exports/approvals.rer');
+ assert.deepEqual(exported.map(item=>item.table),tables,'both manager approval stores travel');
+ await cli(['reset','--yes']);
+ await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
+ await cli(['import','--input','exports/approvals.rer','--yes']);
+ await cli(['export','--output','exports/restored-approvals.rer']);
+ assert.deepEqual(await approvalRows('exports/restored-approvals.rer'),exported,'every exported manager policy and approval field survives import');
+
+ await app.resume();
+ const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
+ const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
+ const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
+ const cookie=cookieOf(confirmed);
+ const pending=(await (await app.get('/api/auth/requests',{cookie})).json()).requests.find(row=>row.id===requestId);
+ assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',ownerId,'app']);
+ assert.equal((await decide(runtime,{key:owner.key,cookie},approve)).status,200);
 }

@@ -40,5 +40,9 @@ test('owner erasure fences a pre-erasure rer archive with its later journal, res
  const {erasurePortability}=await import('./erasure-portability.mjs');await erasurePortability(t);
 });
 
+test('two-step access request policies and approvals survive rer export and import',async t=>{
+ const {requestPortability}=await import('./erasure-portability.mjs');await requestPortability(t);
+});
+
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);
