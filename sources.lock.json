@@ -4076,7 +4076,7 @@
       "executable": false
     },
     "tests/auth/refresh-flow.mjs": {
-      "sha256": "12e69a96d7f14fc4b401dac19bcf038ac8c4ac8029cd4db84642632309855acb",
+      "sha256": "cd7acfe3e6c3f1b6d8e23dcb0dd8b4d8bdbf5f813151021f7488c56d2d225c3d",
       "executable": false
     },
     "tests/auth/registration.test.mjs": {
@@ -4120,7 +4120,7 @@
       "executable": false
     },
     "tests/auth/saml.test.mjs": {
-      "sha256": "509864f0fa996a8669e2e5b0da501993cccb487ad26b99a97a75446b2770edce",
+      "sha256": "098639db95ceeb3bc990ed2991fb742106b39bc70ecfbf9c04619cab5cada2ce",
       "executable": false
     },
     "tests/auth/scim-server.mjs": {

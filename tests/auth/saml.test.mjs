@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createVerify} from 'node:crypto';
 import {signXml} from '@node-saml/node-saml/lib/xml.js';
 import {emailSession} from './runtime.mjs';
+import {hookServer} from './hooks-server.mjs';
 import {samlInstall,spCredentials,idpCertificates,serviceProvider,metadataOf,addApp,signIn,posted,browse,field,inflate,xmlOf} from './saml-helpers.mjs';
 
 const FORMAT={persistent:'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent',emailAddress:'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',unspecified:'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified',transient:'urn:oasis:names:tc:SAML:2.0:nameid-format:transient'};
@@ -330,4 +331,25 @@ test('a company app network zone gates launcher, IdP launch and both SP bindings
  assert.ok(decisions.some(d=>d.result==='Allowed'&&d.matched_rule==='2001:db8:2::/48'&&d.address_evidence==='Verified at ingress'));
  assert.ok(decisions.some(d=>d.result==='Denied'&&d.matched_rule==='Default deny'&&d.reason==='Client address unverified'));
  assert.ok(decisions.some(d=>d.result==='Denied'&&d.reason==='Outside the allowed networks'&&d.door==='SAML sign-in'));
+
+ const edge=await hookServer(t);r.edges=edge.edges;
+ assert.equal((await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'bob'})).status,200);
+ assert.equal((await r.admin('hooks/register',{point:'saml',appId:app.id,url:'https://hooks.example.com/zone-change-saml',timeoutMs:10000})).status,201);
+ const next={appId:app.id,ranges:['192.0.2.0/28']};
+ const nextPreview=await (await r.admin(zone+'/preview',next)).json();
+ let entered,release;
+ const started=new Promise(done=>{entered=done;}),held=new Promise(done=>{release=done;});
+ edge.responses.set('/zone-change-saml',async()=>{entered();await held;return {body:{attributes:{}}};});
+ const pending=r.call(launch,{...allowed,cookie:r.bob});
+ try {
+  await Promise.race([started,pending.then(result=>assert.fail(`SAML launch finished before the hook with status ${result.status}`))]);
+  assert.equal((await r.admin(zone+'/publish',{...next,digest:nextPreview.digest})).status,200);
+ } finally {
+  release();
+ }
+ const blocked=await pending;
+ assert.equal(blocked.status,403);
+ assert.equal(field(await blocked.text(),'SAMLResponse'),null);
+ const issued=await r.db.prepare("SELECT 1 FROM auth_saml_sessions a JOIN auth_sessions s ON s.id=a.session_id WHERE a.app_id=? AND s.person_id='bob'").bind(app.id).first();
+ assert.equal(issued,null,'a refused assertion leaves no app session for logout');
 });
