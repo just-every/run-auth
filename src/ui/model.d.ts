@@ -263,6 +263,8 @@ export interface FollowupModel {
 
 export interface AuthPageModel {
   factors?: FactorsModel
+  password?: { configured: boolean; lockedUntil: number | null; canSet: boolean; minLength: number; maxLength: number } | null
+  passwordGroups?: Array<{ id: string; name: string; enabled: 0 | 1 }>
   onboarding?: Array<{person_id:string; start_local:string; time_zone:string; lead_days:number; personal_verified_at:number|null; rescinded_at:number|null; contact_authority:string|null; recovery_notices_enabled:number; temporaryPassRequired:boolean}>
   automations?: import('./pages/automations.js').AutomationsModel
   retention?: RetentionModel
@@ -362,6 +364,7 @@ export interface SignInPageModel {
   notice?: string | null
   csrf?: string
   providers?: AuthProvider[]
+  passwordEnabled?: boolean
 }
 
 export interface AdminService { id:string;clientId:string;name:string;purpose:string;ownerId:string;ownerEmail:string|null;ownerName:string|null;jwks:{keys:Array<{kid?:string;alg?:string;kty:string}>};scopes:string[];resources:Record<'people'|'groups'|'apps',string[]>;allowedIps:string[];revision:number;createdAt:number;expiresAt:number;revokedAt:number|null;suspendedAt:number|null;lastUsedAt:number|null;suspensionReason:string|null;status:'active'|'suspended'|'expired'|'revoked' }

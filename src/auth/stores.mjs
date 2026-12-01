@@ -30,7 +30,7 @@ const groups = {
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
-  'auth_factor_policies',
+  'auth_factor_policies', 'auth_password_groups',
   'auth_automation_runs', 'auth_automation_steps',
   'auth_mail_suppressions',
   'auth_notification_policy',
@@ -47,7 +47,7 @@ const groups = {
  // Entire stores are excluded, including hashes and sealed remote work. Public
  // passkey verification keys above are the deliberately portable exception.
  secret: [
-  'auth_totp_factors','auth_person_recovery_codes',
+  'auth_totp_factors','auth_person_recovery_codes','auth_password_credentials',
   'auth_onboarding_links','auth_temporary_pass_requests','auth_temporary_passes',
   'auth_automation_connections', 'auth_automations', 'auth_automation_versions',
   'auth_recovery_enrollments',

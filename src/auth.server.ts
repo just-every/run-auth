@@ -128,7 +128,8 @@ export async function authResponse(request: Request, original: Bindings, executi
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  const passwordEnabled = !url.searchParams.has('reproof') && !url.searchParams.has('stepup') && await auth.passwordSignInEnabled()
+  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, passwordEnabled, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
  }
  // My account has one address.
  if (path === '/app/account' || path === '/app/') return redirect('/app' + url.search)

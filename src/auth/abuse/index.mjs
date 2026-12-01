@@ -36,6 +36,7 @@ function door(path) {
  if(path.startsWith('/api/auth/factors/totp/')||path==='/api/auth/factors/recovery/redeem')return 'recovery';
  if(path==='/api/auth/migration/bridge/login')return 'migration-enrollment';
  if(path==='/auth/identity/email/request')return 'email-request';
+ if(path==='/auth/identity/password')return 'password';
  if(path==='/auth/identity/temporary-pass')return 'recovery';
  if(path==='/auth/identity/email/confirm')return 'email-confirm';
  if(/^\/auth\/(?:identity\/)?passkeys\/(?:register|authenticate)\/(?:options|verify)$/.test(path))return 'webauthn';

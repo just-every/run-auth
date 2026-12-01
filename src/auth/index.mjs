@@ -1,4 +1,5 @@
 import {factorsRead,factorsAction} from './factors/routes.mjs';
+import {passwordSignInEnabled,signInWithPassword} from './factors/password.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -169,6 +170,7 @@ function scopedRuntime(options) {
     if(path==='/api/auth/identity-release-notices/hold')return releaseAction(ctx,request,data);
     if(path==='/auth/identity/onboarding')return await activate(ctx,request,{...data,person:url.searchParams.get('person'),token:url.searchParams.get('token')});
     if(path==='/auth/identity/temporary-pass')return await redeemPass(ctx,request,data);
+    if(path==='/auth/identity/password')return await signInWithPassword(ctx,request,data);
     if(path==='/api/auth/temporary-passes/request')return await requestPass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/issue')return await issuePass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/revoke')return await revokePass(ctx,request,data);
@@ -241,6 +243,7 @@ export function createAuthRuntime(options) {
   return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request)}};
  };
  return {context:root,
+  async passwordSignInEnabled(){return passwordSignInEnabled(await organizationContext(root,options.organizationId??'root'));},
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},

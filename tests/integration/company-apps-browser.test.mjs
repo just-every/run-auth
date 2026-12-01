@@ -248,3 +248,122 @@ test('company apps journey: the owner adds a SAML app from its metadata, an Open
  await employee.close();
  assert.deepEqual(errors,[],'no browser runtime errors');
 });
+
+test('workforce web password: a group member opens an assigned app, keeps passkey access during lockout, and password proof cannot administer',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const post=(context,path,data={})=>context.request.post(app.origin+path,{data,headers:{origin:app.origin}});
+ async function read(response,status=200) {
+  assert.equal(response.status(),status,await response.text());
+  return response.json();
+ }
+ async function newBrowser() {
+  const context=await browser.newContext(),page=await context.newPage(),cdp=await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  return {context,page};
+ }
+ async function confirmEmail(context,email) {
+  await read(await post(context,'/auth/identity/email/request',{email}),202);
+  const link=await app.link();
+  await read(await post(context,'/auth/identity/email/confirm',{token:link.searchParams.get('token')}));
+ }
+ async function submit(page,button,path,status=200) {
+  const response=page.waitForResponse(result=>new URL(result.url()).pathname===path&&result.request().method()==='POST');
+  await button.click();
+  const result=await response;
+  assert.equal(result.status(),status,path);
+ }
+ async function enrollPasskey(page) {
+  await page.goto(app.origin+'/app/methods');
+  return submit(page,page.getByRole('button',{name:'Register a passkey'}),'/auth/identity/passkeys/register/verify');
+ }
+
+ const owner=await newBrowser(),employee=await newBrowser(),signedOut=await browser.newContext();
+ const publicPage=await signedOut.newPage();
+ await publicPage.goto(app.origin+'/signin');
+ await expect(publicPage.getByText('Use a password',{exact:true})).toHaveCount(0);
+ await confirmEmail(owner.context,app.vars.OWNER_EMAIL);
+ await owner.page.goto(app.origin+'/setup');
+ await owner.page.getByRole('checkbox').check();
+ await owner.page.getByRole('button',{name:'Finish setup'}).click();
+ await expect(owner.page).toHaveURL(app.origin+'/app');
+ await enrollPasskey(owner.page);
+
+ const command=(path,data,status)=>post(owner.context,'/api/auth/'+path,data).then(response=>read(response,status));
+ await command('people/invite',{email:EMPLOYEE,name:'Erin Example'},201);
+ const pilot=await command('groups/create',{name:'Finance pilot'},201);
+ await command('groups/create',{name:'Other workers'},201);
+ for(const email of [EMPLOYEE,app.vars.OWNER_EMAIL])await command('groups/add',{groupId:pilot.id,email});
+
+ const sp=await serviceProvider(t,app.origin);
+ const expenses=await command('company-apps/create',{name:'Expenses',metadata:sp.metadata,sign:'both',attributes:'email=email\nrole=role',idpInitiated:true},201);
+ await command('company-apps/assign',{appId:expenses.id,principalType:'group',principalId:pilot.id,role:'approver'});
+
+ await owner.page.goto(app.origin+'/app/methods');
+ const settings=owner.page.getByRole('region',{name:'Web password sign-in'});
+ const pilotRow=settings.locator('.data-row').filter({hasText:'Finance pilot'});
+ await submit(owner.page,pilotRow.getByRole('button',{name:'Enable password sign-in'}),'/api/auth/factors/password/group');
+ await expect(pilotRow.getByRole('button',{name:'Disable password sign-in'})).toBeVisible();
+ await expect(settings.locator('.data-row').filter({hasText:'Other workers'})).toContainText('Off');
+
+ const password='synthetic-auth-browser-password';
+ async function setPassword(page) {
+  await page.goto(app.origin+'/app');
+  const panel=page.getByRole('region',{name:'Web password',exact:true});
+  await panel.getByLabel('New password',{exact:true}).fill(password);
+  await panel.getByLabel('Confirm new password').fill(password);
+  await submit(page,panel.getByRole('button',{name:'Set password'}),'/api/auth/factors/password/set');
+  await expect(panel).toContainText('Your web sign-in password is set.');
+ }
+ async function passwordLogin(page,email,value,status=200) {
+  await page.getByText('Use a password',{exact:true}).click();
+  await page.getByLabel('Work email address').fill(email);
+  await page.getByLabel('Password',{exact:true}).fill(value);
+  await submit(page,page.getByRole('button',{name:'Sign in with password'}),'/auth/identity/password',status);
+ }
+ async function openExpenses(page) {
+  const tile=page.locator('[data-launcher-tile]').filter({hasText:'Expenses'});
+  await tile.getByRole('link',{name:'Open'}).click();
+  await expect(page.getByRole('heading',{name:`Signed in as ${EMPLOYEE} (approver)`})).toBeVisible();
+  await expect(page).toHaveURL(sp.origin+'/acs');
+ }
+
+ await confirmEmail(employee.context,EMPLOYEE);
+ await enrollPasskey(employee.page);
+ await setPassword(employee.page);
+ await read(await post(employee.context,'/api/auth/signout'));
+ await employee.page.goto(app.origin+'/signin?returnTo=%2Fapp');
+ await passwordLogin(employee.page,EMPLOYEE,password);
+ await expect(employee.page).toHaveURL(app.origin+'/app');
+ await expect(employee.page.getByText('Password',{exact:true})).toBeVisible();
+ await openExpenses(employee.page);
+
+ await command('factors/policy',{appId:expenses.id,method:'passkey',maxAgeSeconds:300});
+ const insufficient=await employee.context.request.get(app.origin+'/saml/launch/'+expenses.id);
+ assert.equal(insufficient.status(),400);
+ assert.match(await insufficient.text(),/factor_step_up_required/);
+ await read(await post(employee.context,'/api/auth/signout'));
+ await employee.page.goto(app.origin+'/signin?returnTo=%2Fapp');
+ await passwordLogin(employee.page,EMPLOYEE,'synthetic-incorrect-password',403);
+ const button=employee.page.getByRole('button',{name:'Sign in with password'});
+ for(let i=1;i<10;i++)await submit(employee.page,button,'/auth/identity/password',403);
+ await employee.page.getByLabel('Password',{exact:true}).fill(password);
+ await submit(employee.page,button,'/auth/identity/password',403);
+ await expect(employee.page.getByRole('alert')).toContainText('Password sign-in was refused');
+ await submit(employee.page,employee.page.getByRole('button',{name:'Continue with a passkey'}),'/auth/identity/passkeys/authenticate/verify');
+ await expect(employee.page.getByRole('region',{name:'Web password',exact:true})).toContainText('Password sign-in is locked');
+ await openExpenses(employee.page);
+
+ // The owner has genuine administrative authority with a passkey. A password
+ // session for the same owner cannot open People or write the password policy.
+ await setPassword(owner.page);
+ await publicPage.goto(app.origin+'/signin?returnTo=%2Fapp');
+ await passwordLogin(publicPage,app.vars.OWNER_EMAIL,password);
+ await expect(publicPage.getByText('Administrator access is paused.')).toBeVisible();
+ assert.equal((await publicPage.goto(app.origin+'/app/people')).status(),403);
+ const blocked=await post(signedOut,'/api/auth/factors/password/group',{groupId:pilot.id,enabled:false});
+ assert.equal((await read(blocked,403)).error,'passkey_admin_required');
+ assert.equal((await owner.context.request.get(app.origin+'/api/auth/people')).status(),200);
+});

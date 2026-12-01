@@ -17,6 +17,10 @@
   }
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
+    password_signin_refused: 'Password sign-in was refused. Check your details or use a passkey or email link. After repeated attempts, wait 15 minutes.',
+    password_not_enabled: 'Web password sign-in is unavailable for this account.',
+    invalid_password_length: 'Enter a password of at least 12 characters and no more than 256.',
+    password_confirmation_mismatch: 'The two passwords do not match.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -574,6 +578,7 @@
         payload.deadlineBusinessDays = Number(payload.deadlineBusinessDays)
       }
       const result = await requestJSON(form.action, payload)
+      if (form.hasAttribute('data-password-signin')) { window.location.assign(organizationPath(localPath(result.returnTo))); return }
       if (form.hasAttribute('data-diagnostic-form')) { window.location.assign(organizationPath(localPath(result.redirect))); return }
       if (form.hasAttribute('data-refresh-consent')) { window.location.assign(result.redirect); return }
       if (form.hasAttribute('data-organization-switch')) { window.location.assign(result.redirect); return }
