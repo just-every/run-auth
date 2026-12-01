@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fixture} from './protocol-helpers.mjs';
 import {register} from './webauthn.mjs';
 import {passkeyPerson} from './agents-helpers.mjs';
-import {emailSession} from './runtime.mjs';
+import {cookieOf, emailSession} from './runtime.mjs';
 import {hookServer} from './hooks-server.mjs';
 import {field} from './saml-helpers.mjs';
 
@@ -22,8 +22,7 @@ function month(month, authorization, saml, token, userinfo) {
 
 test('Operations measures monthly protocol p95 and counts across restart, privately for each company', async t => {
  const r = await fixture(t, {now: Date.parse('2027-01-31T23:45:00Z')});
- const emailOnly = r.cookie;
- r.cookie = (await register(r, emailOnly)).cookie;
+ r.cookie = (await register(r, r.cookie)).cookie;
  const admin = await passkeyPerson(r, 'admin', 'admin@example.com', 'admin');
  const member = await passkeyPerson(r, 'staff', 'staff@example.com', 'member');
  assert.equal((await r.call(endpoint)).status, 401);
@@ -63,6 +62,20 @@ test('Operations measures monthly protocol p95 and counts across restart, privat
  assert.equal(assertion.status, 200);
  assert.ok(field(await assertion.text(), 'SAMLResponse'));
 
+ // An SP posts a request, then the browser resumes on Auth after a pause.
+ const xml = `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
+   xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_operations" Version="2.0"
+   IssueInstant="${new Date(r.now).toISOString()}"><saml:Issuer>https://sp.example.com</saml:Issuer></samlp:AuthnRequest>`;
+ const pending = await r.call('/saml/sso', {method:'POST', form:{SAMLRequest:Buffer.from(xml).toString('base64')},
+  headers:{origin:'https://sp.example.com'}, performanceTicks:[0, 16]});
+ assert.equal(pending.status, 303);
+ const resume = pending.headers.get('location');
+ assert.ok(resume.startsWith('/saml/resume?'));
+ r.now += 60_000;
+ const resumed = await r.call(resume, {cookie:r.cookie + '; ' + cookieOf(pending), performanceTicks:[0, 91]});
+ assert.equal(resumed.status, 200);
+ assert.ok(field(await resumed.text(), 'SAMLResponse'));
+
  // Twenty UserInfo requests: rank 19 is 81 ms. The maximum and the
  // unweighted percentile of the three distinct durations are both 999 ms.
  const statuses = await Promise.all(Array.from({length:20}, async (_, i) => {
@@ -73,7 +86,7 @@ test('Operations measures monthly protocol p95 and counts across restart, privat
   return response.status;
  }));
  assert.ok(statuses.every(status => status === 200));
- const january = month('2027-01', [1,42], [1,72], [1,27], [20,81]);
+ const january = month('2027-01', [1,42], [3,91], [1,27], [20,81]);
  assert.deepEqual(await report(r, r.cookie), [january]);
 
  // The unauthenticated request at a second issuer must not change January.

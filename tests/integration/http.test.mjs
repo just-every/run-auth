@@ -44,7 +44,7 @@ import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);
 
 test('Operations page shows measured requests to a passkey owner and refuses other visitors', async t => {
- const {register} = await import('../auth/webauthn.mjs');
+ const {register, authenticate} = await import('../auth/webauthn.mjs');
  const app = await openApp();
  t.after(() => app.close());
  await app.claim();
@@ -69,7 +69,17 @@ test('Operations page shows measured requests to a passkey owner and refuses oth
 
  assert.equal((await app.post('/api/auth/people/invite', {email:'worker@example.com'}, cookie)).status, 201);
  const worker = await register(runtime, await app.signIn('/app', 'worker@example.com'));
- const refused = await app.get(path, {cookie:worker.cookie});
- assert.equal(refused.status, 403);
- assert.doesNotMatch(await refused.text(), /Monthly sign-in latency|href="\/app\/operations"/);
+ const assertRefused = async cookie => {
+  const refused = await app.get(path, {cookie});
+  assert.equal(refused.status, 403);
+  assert.doesNotMatch(await refused.text(), /Monthly sign-in latency|href="\/app\/operations"/);
+ };
+ await assertRefused(worker.cookie);
+ const {user} = await (await app.get('/api/auth/me', {cookie:worker.cookie})).json();
+ assert.equal((await app.post('/api/auth/people/role', {id:user.id, role:'admin'}, cookie)).status, 200);
+ const signedIn = await authenticate(runtime, worker.key);
+ assert.equal(signedIn.response.status, 200);
+ const adminCookie = cookieOf(signedIn.response);
+ assert.equal((await app.get('/app/people', {cookie:adminCookie})).status, 200);
+ await assertRefused(adminCookie);
 });
