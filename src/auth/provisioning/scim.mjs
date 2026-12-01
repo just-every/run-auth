@@ -27,7 +27,8 @@ const quote=v=>`"${String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"')}"`;
 export async function findOne(ctx,connector,resource,attribute,value) {
  const r=await scim(ctx,connector,'GET',`/${resource}?filter=${encodeURIComponent(`${attribute} eq ${quote(value)}`)}&startIndex=1&count=2`);
  if(!ok(r))return {response:r,found:null};
- const match=(r.body?.Resources??[]).filter(x=>x?.[attribute]===value||String(x?.[attribute]).toLowerCase()===String(value).toLowerCase());
+ const resources=r.body?.Resources;
+ const match=Array.isArray(resources)?resources.filter(x=>x?.[attribute]===value||String(x?.[attribute]).toLowerCase()===String(value).toLowerCase()):[];
  return {response:r,found:match[0]??null};
 }
 

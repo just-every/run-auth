@@ -30,6 +30,7 @@ const groups = {
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
+  'auth_offboarding_plans', 'auth_offboarding_apps',
   'auth_factor_policies',
   'auth_automation_runs', 'auth_automation_steps',
   'auth_mail_suppressions',

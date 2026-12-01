@@ -8,24 +8,30 @@ import {setStatement,clearStatement} from './fields.mjs';
 import {addRuleMember,dropRuleMember} from './groups.mjs';
 import {planEdit} from './plan.mjs';
 import {fencePerson} from '../../links/logout.mjs';
-import {personChanged,groupChanged} from '../../provisioning/obligations.mjs';
+import {personChanged,groupChanged,dispatchOffboarding} from '../../provisioning/obligations.mjs';
+import {stageOffboarding} from '../../provisioning/offboarding.mjs';
 import {emit,personSubject} from '../../events/store.mjs';
 
 const EVENTS={suspend:'person.suspended',terminate:'person.terminated',restore:'person.restored',rehire:'person.restored'};
-const REASONS={suspend:'person_suspended',terminate:'person_terminated',restore:'person_restored',rehire:'person_restored'};
+const REASONS={suspend:'person_suspended',restore:'person_restored',rehire:'person_restored'};
 
-function stateStatements(ctx,g,id,change) {
+function stateStatements(ctx,g,id,change,termination) {
  const claim=`id=? AND role!='owner'`;
  if(change.kind==='suspend')return [ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE ${claim} AND status='active' AND ${g.clause}`).bind(id,...g.args)];
- if(change.kind==='terminate')return [
-  ctx.db.prepare(`INSERT INTO auth_people(person_id,terminated_at) SELECT ?,? WHERE ${g.clause} AND EXISTS(SELECT 1 FROM oa_operators WHERE ${claim} AND status IN ('active','inactive')) ON CONFLICT(person_id) DO UPDATE SET terminated_at=excluded.terminated_at`).bind(id,ctx.now(),...g.args,id),
-  ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE ${claim} AND status IN ('active','inactive') AND ${g.clause}`).bind(id,...g.args),
+ if(termination)return [
+  ctx.db.prepare(`INSERT INTO auth_offboarding_plans(id,person_id,started_at)
+   SELECT ?,o.id,? FROM oa_operators o LEFT JOIN auth_people d ON d.person_id=o.id
+   WHERE o.id=? AND o.role!='owner' AND o.status=? AND d.terminated_at IS NULL AND ${g.clause}`)
+   .bind(termination.id,termination.at,id,change.from==='active'?'active':'inactive',...g.args),
+  ctx.db.prepare(`INSERT INTO auth_people(person_id,terminated_at) SELECT person_id,started_at FROM auth_offboarding_plans WHERE id=?
+   ON CONFLICT(person_id) DO UPDATE SET terminated_at=excluded.terminated_at`).bind(termination.id),
+  ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE id=(SELECT person_id FROM auth_offboarding_plans WHERE id=?)`).bind(termination.id),
  ];
  return [ctx.db.prepare(`UPDATE oa_operators SET status='active' WHERE id=? AND status='inactive' AND ${g.clause}`).bind(id,...g.args)];
 }
 
 // The statements of one planned entry; `stateAt` is the index of the status change, whose row count proves it applied.
-function entryStatements(ctx,g,actorId,dir,e) {
+function entryStatements(ctx,g,actorId,dir,e,termination) {
  const statements=[];let stateAt=-1;
  for(const w of e.writes)statements.push(w.value===null?clearStatement(ctx,g,e.personId,w.field,w.source):setStatement(ctx,g,e.personId,w.field,w.source,w.value,actorId));
  if(e.nameChange)statements.push(ctx.db.prepare(`UPDATE oa_operators SET display_name=? WHERE id=? AND ${g.clause}`).bind(e.nameChange.to,e.personId,...g.args));
@@ -33,7 +39,8 @@ function entryStatements(ctx,g,actorId,dir,e) {
   ctx.db.prepare(`DELETE FROM auth_emails WHERE person_id=? AND ${g.clause}`).bind(e.personId,...g.args),
   ctx.db.prepare(`UPDATE oa_operators SET email=?,version=version+1 WHERE id=? AND ${g.clause}`).bind(e.emailChange.to,e.personId,...g.args));
  if(e.bind&&!dir.sourceIds.has(`${e.bind.source}:${e.personId}`))statements.push(ctx.db.prepare(`INSERT INTO auth_person_sources(source,source_id,person_id,bound_by,bound_at) SELECT ?,?,?,?,? WHERE ${g.clause}`).bind(e.bind.source,e.bind.sourceId,e.personId,actorId,ctx.now(),...g.args));
- if(e.state){const s=stateStatements(ctx,g,e.personId,e.state);stateAt=statements.length+s.length-1;statements.push(...s);}
+ if(e.state){const s=stateStatements(ctx,g,e.personId,e.state,termination);stateAt=statements.length+s.length-1;statements.push(...s);}
+ if(termination)statements.push(...stageOffboarding(ctx,termination.id));
  for(const gr of e.groups.added)statements.push(addRuleMember(ctx,g,gr.id,e.personId,actorId));
  for(const gr of e.groups.removed)statements.push(dropRuleMember(ctx,g,gr.id,e.personId));
  return {statements,stateAt};
@@ -45,9 +52,11 @@ async function afterwards(ctx,actorId,e,bulk) {
  const id=e.personId,subject=await personSubject(ctx,id);
  if(e.state){
   if(e.state.kind==='suspend'||e.state.kind==='terminate')await fencePerson(ctx,id);
-  await emit(ctx,EVENTS[e.state.kind],subject,{});await personChanged(ctx,id,REASONS[e.state.kind]);
+  await emit(ctx,EVENTS[e.state.kind],subject,{});
+  if(e.state.kind==='terminate')await dispatchOffboarding(ctx,id);
+  else await personChanged(ctx,id,REASONS[e.state.kind]);
  }
- if(e.emailChange){await fencePerson(ctx,id);await personChanged(ctx,id,'person_email_changed');}
+ if(e.emailChange&&e.state?.kind!=='terminate'){await fencePerson(ctx,id);await personChanged(ctx,id,'person_email_changed');}
  else if(e.nameChange&&!e.state)await personChanged(ctx,id,'person_name_changed');
  if(e.writes.length||e.nameChange||e.emailChange)await emit(ctx,'person.updated',subject,{fields:[...new Set([...e.writes.map(w=>w.field),...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source});
  for(const [list,type,reason] of [[e.groups.added,'group.member_added','group_member_added'],[e.groups.removed,'group.member_removed','group_member_removed']])
@@ -62,8 +71,9 @@ export async function applyAuthorizedPlan(ctx,actor,guard,dir,planned,{bulk=fals
  const results=[];
  for(const e of planned.entries) {
   if(!touched(e)){results.push({personId:e.personId,changed:false});continue;}
-  const build=g=>[...entryStatements(ctx,g,actor.actorId,dir,e).statements,...(actor.receiptStatements?.(g,e.personId)??[])];
-  const {stateAt}=entryStatements(ctx,guard,actor.actorId,dir,e),statements=build(guard);
+  const termination=e.state?.kind==='terminate'?{id:random(),at:ctx.now()}:null;
+  const build=g=>[...entryStatements(ctx,g,actor.actorId,dir,e,termination).statements,...(actor.receiptStatements?.(g,e.personId)??[])];
+  const {stateAt}=entryStatements(ctx,guard,actor.actorId,dir,e,termination),statements=build(guard);
   let done;
   try {
    const accountEdit=(e.writes.length||e.state||e.emailChange||e.nameChange)&&!(e.source==='self'&&e.personId===actor.actorId);

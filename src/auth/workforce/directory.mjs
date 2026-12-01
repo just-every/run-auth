@@ -23,7 +23,9 @@ export const groupNames=async(ctx,personId)=>(await all(ctx,'SELECT g.name FROM 
 export async function appSubjects(ctx,appId) {
  return (await all(ctx,`SELECT principal_id AS id FROM auth_app_assignments WHERE app_id=? AND principal_type='person'
   UNION SELECT m.person_id FROM auth_app_assignments a JOIN auth_group_members m ON m.group_id=a.principal_id WHERE a.app_id=? AND a.principal_type='group'
-  UNION SELECT subject_id FROM auth_scim_accounts WHERE app_id=? AND subject_type='person'`,appId,appId,appId)).map(r=>r.id);
+  UNION SELECT subject_id FROM auth_scim_accounts WHERE app_id=? AND subject_type='person'
+  UNION SELECT l.person_id FROM auth_offboarding_apps a JOIN auth_offboarding_plans l ON l.id=a.plan_id
+  JOIN auth_people d ON d.person_id=l.person_id AND d.terminated_at=l.started_at WHERE a.app_id=? AND a.verified_at IS NULL`,appId,appId,appId,appId)).map(r=>r.id);
 }
 
 export {launcher} from '../launcher/index.mjs';

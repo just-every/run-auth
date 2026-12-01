@@ -8,6 +8,7 @@ import {computedValues,scimValues} from '../mapping/program.mjs';
 import {one,all,run,random,audit} from '../core.mjs';
 import {assignment,appSubjects} from '../workforce/directory.mjs';
 import {scim,ok,retryable,findOne,connectorOf,USER,GROUP,PATCH} from './scim.mjs';
+import {pendingOffboarding} from './offboarding.mjs';
 import {emit} from '../events/store.mjs';
 
 const BACKOFF=[30000,60000,300000,900000,3600000],CLAIM=120000,BATCH=50;
@@ -16,6 +17,12 @@ const USERS='/Users',GROUPS='/Groups',userPath=id=>`${USERS}/${encodeURIComponen
 export const ESCALATE_AFTER=900000;
 
 const kick=(ctx,appId)=>{const work=dispatch(ctx,appId);if(ctx.waitUntil)ctx.waitUntil(work);else return work;};
+export async function dispatchOffboarding(ctx,personId) {
+ await maintainFamilies(ctx);
+ await syncObligations(ctx);
+ const work=dispatch(ctx,null,personId);
+ if(ctx.waitUntil)ctx.waitUntil(work);else await work;
+}
 export async function queue(ctx,appId,subjects,reason) {
  if(!subjects.length||!await connectorOf(ctx,appId))return;
  const now=ctx.now();
@@ -65,7 +72,7 @@ const account=(ctx,appId,type,id)=>one(ctx,'SELECT * FROM auth_scim_accounts WHE
 const saveAccount=(ctx,appId,type,id,remote,state)=>run(ctx,'INSERT INTO auth_scim_accounts(app_id,subject_type,subject_id,remote_id,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(app_id,subject_type,subject_id) DO UPDATE SET remote_id=excluded.remote_id,state=excluded.state,updated_at=excluded.updated_at',appId,type,id,remote,state,ctx.now());
 
 // Outcome: {verified, operation} or {retry|fail|block, response|error}. `wrote` marks dispatch.
-async function applyPerson(ctx,connector,ob,wrote) {
+async function applyPerson(ctx,connector,ob,wrote,offboarding) {
  const appId=connector.app_id,desired=await desiredPerson(ctx,appId,ob.subject_id);let held=await account(ctx,appId,'person',ob.subject_id);
  if(desired.active) {
   let operation='update';if(held?.state==='deleted')held=null;
@@ -94,6 +101,7 @@ async function applyPerson(ctx,connector,ob,wrote) {
   if(!ok(read))return retryable(read)?{retry:read}:{fail:read};
   return sameUser(read.body,desired.user,desired.mapped)?{verified:true,operation}:{retry:read,error:'remote_state_differs'};
  }
+ if(offboarding)return removeLeaver(ctx,connector,ob,held,wrote);
  if(!held||held.state==='deleted')return {verified:true,operation:'none'};
  const path=userPath(held.remote_id);
  if(connector.deprovision==='delete') {
@@ -111,6 +119,38 @@ async function applyPerson(ctx,connector,ob,wrote) {
  if(!ok(read))return retryable(read)?{retry:read}:{fail:read};
  if(read.body?.active!==false)return {retry:read,error:'remote_account_still_active'};
  await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'inactive');return {verified:true,operation:'deactivate'};
+}
+
+async function removeLeaver(ctx,connector,ob,held,wrote) {
+ const id=ob.subject_id,appId=connector.app_id,operation=connector.deprovision;
+ const unavailable=response=>retryable(response)?{retry:response}:{fail:response};
+ let remoteId=held?.state==='deleted'?null:held?.remote_id;
+ if(!remoteId) {
+  // A create may have reached the app just before Auth lost its response.
+  const {response}=await findOne(ctx,connector,'Users','externalId',id);
+  if(!ok(response))return unavailable(response);
+  const {Resources:users,totalResults}=response.body??{};
+  if(Number.isInteger(totalResults)&&totalResults>1)return {block:'ambiguous_remote_identity'};
+  if(!Array.isArray(users)||totalResults!==users.length)return {retry:response,error:'invalid_remote_user_list'};
+  if(!users.length)return {verified:true,operation:'none'};
+  if(users[0]?.externalId!==id||typeof users[0].id!=='string'||!users[0].id)return {block:'ambiguous_remote_identity'};
+  remoteId=users[0].id;
+  await saveAccount(ctx,appId,'person',id,remoteId,'active');
+ }
+ const path=userPath(remoteId),removed=read=>read.status===404||(operation==='deactivate'&&ok(read)&&read.body?.id===remoteId&&read.body.active===false);
+ const before=await scim(ctx,connector,'GET',path);
+ let read=before;
+ if(!removed(before)) {
+  if(!ok(before))return unavailable(before);
+  if(before.body?.id!==remoteId)return {retry:before,error:'invalid_remote_user'};
+  wrote();
+  const changed=operation==='delete'?await scim(ctx,connector,'DELETE',path):await scim(ctx,connector,'PATCH',path,{schemas:[PATCH],Operations:[{op:'replace',value:{active:false}}]});
+  if(!ok(changed)&&changed.status!==404)return unavailable(changed);
+  read=await scim(ctx,connector,'GET',path);
+  if(!removed(read))return ok(read)?{retry:read,error:operation==='delete'?'remote_account_still_present':'remote_account_still_active'}:unavailable(read);
+ }
+ await saveAccount(ctx,appId,'person',id,remoteId,read.status===404?'deleted':'inactive');
+ return {verified:true,operation};
 }
 
 async function applyGroup(ctx,connector,ob,wrote) {
@@ -141,18 +181,34 @@ async function applyGroup(ctx,connector,ob,wrote) {
 }
 
 const delay=(ob,response)=>{const after=Number(response?.retryAfter);return Number.isFinite(after)&&after>0?Math.min(after*1000,3600000):BACKOFF[Math.min(ob.attempts,BACKOFF.length-1)];};
-export async function dispatch(ctx,appId=null) {
- const due=await all(ctx,`SELECT * FROM auth_provisioning WHERE state='pending' AND next_attempt_at<=? AND (claimed_until IS NULL OR claimed_until<=?)${appId?' AND app_id=?':''} ORDER BY CASE subject_type WHEN 'person' THEN 0 ELSE 1 END,event_at LIMIT ${BATCH}`,ctx.now(),ctx.now(),...(appId?[appId]:[]));
+// Superseding a job must not race its replacement against an outstanding
+// remote write for the same subject. Its lease is released even if superseded.
+const serial=`NOT EXISTS(SELECT 1 FROM auth_provisioning other WHERE other.id<>q.id AND other.app_id=q.app_id
+ AND other.subject_type=q.subject_type AND other.subject_id=q.subject_id AND other.claimed_until>?)`;
+export async function dispatch(ctx,appId=null,personId=null) {
+ const now=ctx.now();
+ const due=await all(ctx,`SELECT * FROM auth_provisioning q WHERE state='pending' AND next_attempt_at<=?
+  AND (claimed_until IS NULL OR claimed_until<=?) AND ${serial}${appId?' AND app_id=?':''}${personId?" AND subject_type='person' AND subject_id=?":''}
+  ORDER BY CASE subject_type WHEN 'person' THEN 0 ELSE 1 END,event_at LIMIT ${BATCH}`,now,now,now,...(appId?[appId]:[]),...(personId?[personId]:[]));
  for(const row of due) {
-  const ob=await one(ctx,"UPDATE auth_provisioning SET claimed_until=? WHERE id=? AND state='pending' AND (claimed_until IS NULL OR claimed_until<=?) RETURNING *",ctx.now()+CLAIM,row.id,ctx.now());
+  const claimedAt=ctx.now(),lease=claimedAt+CLAIM;
+  const ob=await one(ctx,`UPDATE auth_provisioning AS q SET claimed_until=? WHERE id=? AND state='pending' AND (claimed_until IS NULL OR claimed_until<=?) AND ${serial} RETURNING *`,lease,row.id,claimedAt,claimedAt);
   if(!ob)continue;
   const connector=await connectorOf(ctx,ob.app_id);
-  if(!connector){await run(ctx,"UPDATE auth_provisioning SET state='failed',last_error='connector_removed',claimed_until=NULL WHERE id=?",ob.id);continue;}
+  if(!connector){await run(ctx,"UPDATE auth_provisioning SET state=CASE WHEN state='pending' THEN 'failed' ELSE state END,last_error='connector_removed',claimed_until=NULL WHERE id=? AND claimed_until=?",ob.id,lease);continue;}
+  const offboarding=ob.subject_type==='person'&&await pendingOffboarding(ctx,ob.subject_id,ob.app_id);
   let wroteAt=ob.dispatched_at;const wrote=()=>{wroteAt??=ctx.now();};
-  const outcome=await (ob.subject_type==='person'?applyPerson:applyGroup)(ctx,connector,ob,wrote).catch(error=>({retry:{status:0},error:String(error?.message||'error').slice(0,120)}));
+  const outcome=await (ob.subject_type==='person'?applyPerson:applyGroup)(ctx,connector,ob,wrote,offboarding).catch(error=>({retry:{status:0},error:String(error?.message||'error').slice(0,120)}));
   const now=ctx.now(),status=(outcome.retry??outcome.fail)?.status??null,error=outcome.error??outcome.block??(outcome.fail||outcome.retry?`http_${status}`:null);
-  if(outcome.verified)await run(ctx,"UPDATE auth_provisioning SET state='verified',operation=?,dispatched_at=COALESCE(?,dispatched_at,?),verified_at=?,attempts=attempts+1,last_status=NULL,last_error=NULL,claimed_until=NULL WHERE id=?",outcome.operation,wroteAt,now,now,ob.id);
-  else await run(ctx,"UPDATE auth_provisioning SET state=?,dispatched_at=?,attempts=attempts+1,next_attempt_at=?,last_status=?,last_error=?,claimed_until=NULL WHERE id=?",outcome.retry?'pending':outcome.block?'blocked':'failed',wroteAt,now+delay(ob,outcome.retry),status,error,ob.id);
+  const owns="id=? AND state='pending' AND claimed_until=?";
+  const finish=outcome.verified?ctx.db.prepare(`UPDATE auth_provisioning SET state='verified',operation=?,dispatched_at=COALESCE(?,dispatched_at,?),verified_at=?,attempts=attempts+1,last_status=NULL,last_error=NULL,claimed_until=NULL WHERE ${owns}`).bind(outcome.operation,wroteAt,now,now,ob.id,lease)
+   :ctx.db.prepare(`UPDATE auth_provisioning SET state=?,dispatched_at=?,attempts=attempts+1,next_attempt_at=?,last_status=?,last_error=?,claimed_until=NULL WHERE ${owns}`).bind(outcome.retry?'pending':outcome.block?'blocked':'failed',wroteAt,now+delay(ob,outcome.retry),status,error,ob.id,lease);
+  const verifiedRemoval=outcome.verified&&['deactivate','delete','none'].includes(outcome.operation);
+  const [saved]=await ctx.db.batch([finish,...(offboarding?[ctx.db.prepare(`UPDATE auth_offboarding_apps SET dispatched_at=COALESCE(dispatched_at,?),verified_at=?,operation=?
+   WHERE plan_id=? AND app_id=? AND verified_at IS NULL AND changes()>0 AND EXISTS(
+    SELECT 1 FROM auth_offboarding_plans l JOIN auth_people d ON d.person_id=l.person_id AND d.terminated_at=l.started_at WHERE l.id=?)`)
+   .bind(wroteAt,verifiedRemoval?now:null,verifiedRemoval?outcome.operation:null,offboarding.id,ob.app_id,offboarding.id)]:[])]);
+  if(!saved.meta.changes){await run(ctx,'UPDATE auth_provisioning SET claimed_until=NULL WHERE id=? AND claimed_until=?',ob.id,lease);continue;}
   await run(ctx,`UPDATE auth_scim_connectors SET ${outcome.verified?'last_success_at=?,last_error=NULL':'last_error=?'} WHERE app_id=?`,outcome.verified?now:error,ob.app_id);
   // A person's new account may complete a pushed group's membership.
   if(outcome.verified&&ob.subject_type==='person'&&connector.push_groups&&outcome.operation!=='none')for(const g of await all(ctx,"SELECT a.principal_id AS id FROM auth_app_assignments a JOIN auth_group_members m ON m.group_id=a.principal_id WHERE a.app_id=? AND a.principal_type='group' AND m.person_id=?",ob.app_id,ob.subject_id))await requeueGroup(ctx,ob.app_id,g.id);

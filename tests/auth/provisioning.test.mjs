@@ -100,6 +100,52 @@ test('a provider answering 429 and 503, or losing a response, is retried until i
  assert.equal(model.provisioning.lastError,'http_503');assert.equal(model.obligations.find(o=>o.subject_id==='carol').overdue,true);
 });
 
+test('directory termination keeps a per-worker SCIM plan pending across restart until remote removal is read back',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ const healthy=await scimServer(t);
+ r.edges={'https://healthy-scim.example.com':healthy.url};
+ await connect();
+ const other=await addApp(r,{name:'Healthy app',entityId:'https://healthy.example.com',acsUrl:'https://healthy.example.com/acs',assign:[]});
+ const cmd=async(path,data,status=200)=>{
+  const res=await r.admin(path,data);assert.equal(res.status,status,await res.clone().text());return res.json();
+ };
+ await cmd('provisioning/connect',{appId:other.id,baseUrl:'https://healthy-scim.example.com/scim/v2',token:healthy.token,deprovision:'delete'},201);
+ for(const appId of [app.id,other.id])await cmd('company-apps/assign',{appId,principalType:'person',principalId:'ada'});
+ await cmd('company-apps/assign',{appId:app.id,principalType:'person',principalId:'bob'});
+ const user=remote(scim,'ada'),deleted=remote(healthy,'ada');assert.equal(user.active,true);assert.equal(deleted.active,true);
+ const directory='/api/auth/directory?state=terminated';
+ const plan=async()=>{
+  const res=await r.call(directory,{cookie:r.owner.cookie});assert.equal(res.status,200);
+  const {people}=await res.json();assert.deepEqual(people.map(p=>p.id),['ada']);return people[0].offboarding;
+ };
+ const state=async appId=>(await plan()).apps.find(a=>a.appId===appId);
+ const local=async()=> (await r.call('/api/auth/launcher',{cookie:r.ada})).status;
+ const maintain=async()=>assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(await local(),200);
+ scim.fail(1,503);
+ await cmd('directory/edit',{personId:'ada',state:'terminated'});
+ assert.equal(await local(),401);
+ assert.equal((await r.call(directory,{cookie:r.bob})).status,403);
+ const started=await plan();assert.equal(started.localDeniedAt,r.now);
+ assert.equal((await state(app.id)).status,'pending');assert.equal((await state(app.id)).verifiedAt,null);assert.equal(user.active,true);
+ const verifiedDelete=await state(other.id);assert.equal(verifiedDelete.status,'verified');assert.equal(verifiedDelete.operation,'delete');
+ assert.equal(remote(healthy,'ada'),undefined);assert.equal(healthy.log.at(-1).path,`/scim/v2/Users/${deleted.id}`);assert.equal(healthy.log.at(-1).method,'GET');
+
+ await r.restart();
+ assert.equal(await local(),401);assert.deepEqual(await plan(),started);
+ // Recovery accepts the deactivation but Auth loses the write response.
+ r.now+=30001;scim.lose(503,'PATCH');await maintain();
+ const unconfirmed=await state(app.id);assert.equal(user.active,false);assert.equal(unconfirmed.status,'pending');
+ assert.equal(unconfirmed.verifiedAt,null);assert.equal(unconfirmed.dispatchedAt,r.now);
+ const writes=scim.writes().length;
+ r.now+=60001;await maintain();
+ const verified=await state(app.id);assert.equal(verified.status,'verified');assert.equal(verified.operation,'deactivate');
+ assert.equal(verified.dispatchedAt,unconfirmed.dispatchedAt);assert.equal(verified.verifiedAt,r.now);
+ assert.equal(scim.log.at(-1).method,'GET');assert.equal(scim.log.at(-1).path,`/scim/v2/Users/${user.id}`);
+ assert.equal(scim.writes().length,writes,'readback completes the plan without repeating the deactivation');
+ assert.equal(remote(scim,'bob').active,true);assert.equal(await local(),401);
+});
+
 test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});await connect('synthetic-auth-1');scim.token='synthetic-auth-1';
  const {register,authenticate}=await import('./webauthn.mjs'),{signInAgain,preparer}=await import('./agents-helpers.mjs');const first=await register(r,r.ada);let second=await register(r,first.cookie);

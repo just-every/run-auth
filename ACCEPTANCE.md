@@ -219,7 +219,9 @@ Existing evidence: `tests/auth/directory.test.mjs` — "saved HR file mappings h
 
 **AUTH-LIFECYCLE-001 — Complete joiner, mover and leaver execution (partial).** From HR/admin doors, onboard a sales hire across Workspace, Slack and Salesforce, move them to engineering/GitHub, then terminate while one provider is unavailable. Restart the worker, inspect deadlines and approvals, restore the provider and confirm each remote outcome with its timestamps; local access must remain denied throughout.
 
-Existing evidence and limits: src/auth/admin.mjs; src/auth/links/logout.mjs; tests/auth/linking.test.mjs — manual invitations, suspension and RER fences exist; multi-app HR-driven execution is missing.
+<!-- contract-status:AUTH-LIFECYCLE-001 -->
+Existing evidence and limits: `tests/auth/provisioning.test.mjs` — directory termination denies Auth access and keeps a per-worker SCIM plan pending across restart until remote readback verifies removal; `tests/integration/directory-browser.test.mjs` — People displays the worker's plan; `tests/auth/linking.test.mjs` — RER fences. — The local SCIM journey covers administrative termination, deactivation and deletion. Full multi-provider HR-driven joiner, mover and leaver execution, non-SCIM obligations, employer-built steps in the same plan and the complete timing journey remain open.
+<!-- /contract-status -->
 
 **AUTH-TIMING-001 — Measured lifecycle time bounds (partial).** With healthy connectors to three SaaS test tenants, terminate a person and measure: local refusal on every door and logout delivery within 60 seconds, dispatch within 60 seconds and remote verification within 5 minutes per app. Hold one connector down past 15 minutes and see the escalation; add a future hire and see verified accounts before 06:00 local on the start date. Export the timeliness report for the period and reconcile each row's four timestamps with the audit trail.
 

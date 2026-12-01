@@ -31,7 +31,7 @@ export async function directoryRead(ctx,request,path) {
  const dir=await loadDirectory(ctx),url=new URL(request.url),p=url.searchParams;
  if(path==='/api/auth/directory/groups')return json({groups:groupsView(dir)});
  const fields=Object.fromEntries([...p].filter(([k])=>k.startsWith('f.')).map(([k,v])=>[k.slice(2),v]));
- return json({...searchView(dir,{q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
+ return json({...await searchView(ctx,dir,{q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
 }
 
 export async function directoryAction(ctx,request,path,data,{notify,additionalGuard}) {

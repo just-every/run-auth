@@ -97,6 +97,9 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await row('Erin Park').getByRole('button',{name:'Edit Erin Park'}).click();await edit.getByLabel('State').selectOption('terminated');
  await saved(()=>edit.getByRole('button',{name:'Save changes'}).click());
  await expect(row('Erin Park')).toContainText('Terminated');assert.equal(await status(),401);
+ await row('Erin Park').getByText('SCIM offboarding',{exact:true}).click();
+ await expect(row('Erin Park').getByText('Auth access blocked')).toBeVisible();
+ await expect(row('Erin Park').getByText('No SCIM apps in this plan.')).toBeVisible();
  await row('Erin Park').getByRole('button',{name:'Edit Erin Park'}).click();await edit.getByLabel('State').selectOption('active');
  await saved(()=>edit.getByRole('button',{name:'Save changes'}).click());
  await expect(row('Erin Park')).not.toContainText('Terminated');await expect(row('Erin Park')).toContainText('Active');

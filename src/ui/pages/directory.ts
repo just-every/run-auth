@@ -37,14 +37,28 @@ export const editDialog = (model: AuthPageModel): string => {
   return `<dialog class="toolbar-dialog directory-dialog" id="edit-dialog" aria-labelledby="edit-dialog-title"><h2 id="edit-dialog-title">Edit person</h2><p data-edit-sources>Values you change here override what a source sends; the source's value stays visible until you accept it.</p><form method="post" action="/api/auth/directory/edit" data-directory-edit>${csrfField(model.csrf)}<input type="hidden" name="personId"><div class="directory-fields">${fields}</div><div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Save changes</button></div></form></dialog>`
 }
 
-// The line under a person's name: type, department, location, and a flag when sources disagree.
+function offboardingDetail(person: DirectoryPerson): string {
+  if (person.state !== 'terminated') return ''
+  const plan = person.offboarding
+  if (!plan) return '<p class="data-meta">No SCIM offboarding plan was recorded.</p>'
+  const labels = { pending: 'Pending verification', needs_attention: 'Needs attention', verified: 'Removal verified' }
+  const format = (value: number) => {
+    const iso = new Date(value).toISOString()
+    return `<time datetime="${iso}">${iso.slice(0, 16).replace('T', ' ')} UTC</time>`
+  }
+  const open = plan.apps.filter(app => app.status !== 'verified').length
+  const items = plan.apps.map(app => `<li><strong>${escape(app.name)}</strong> <span class="data-meta">${labels[app.status]}${app.verifiedAt === null ? '' : ` ${format(app.verifiedAt)}`}</span></li>`).join('')
+  return `<details class="person-offboarding"><summary>SCIM offboarding${open ? ` (${open} unresolved)` : ''}</summary><p class="data-meta">Auth access blocked ${format(plan.localDeniedAt)}</p>${items ? `<ul class="member-reasons">${items}</ul>` : '<p class="data-meta">No SCIM apps in this plan.</p>'}</details>`
+}
+
+// Directory details and the worker's offboarding status under their name.
 export const personDetail = (person?: DirectoryPerson): string => {
   if (!person) return ''
   const value = (key: string) => person.fields[key]?.value
   const parts = [KINDS.find(([k]) => k === value('kind'))?.[1], value('department'), value('location')].filter(Boolean).map(escape).join(' · ')
   const conflict = person.conflicts.length ? `<span class="finding finding-conflict">Source conflict: ${escape(person.conflicts.map(c => c.field).join(', '))}</span>` : ''
   const state = person.state === 'terminated' ? ' <span class="muted">Terminated</span>' : ''
-  return `<span class="person-detail">${parts}${state}</span>${conflict}`
+  return `<span class="person-detail">${parts}${state}</span>${conflict}${offboardingDetail(person)}`
 }
 
 const ruleText = (group: DirectoryGroup): string => group.rule
