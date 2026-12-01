@@ -1,3 +1,5 @@
+import {sapCsv} from './sap.mjs';
+
 // Each export is read only through column and field names its provider documents
 // (see tests/fixtures/move-in/README.md for the pages and read dates). A column
 // that could not be confirmed is not read: its value is treated as absent.
@@ -8,6 +10,7 @@ const context=(label,value)=>text(value)?[`${label} ${text(value)}`]:[];
 
 // CSV sources: recognised by the documented header names.
 export const CSV_SOURCES=[
+ sapCsv,
  {system:'google',format:'csv',label:'Google Workspace user list (CSV)',
   // Documented in the Admin Help CSV page; "Status [READ ONLY]" is not, so a
   // Google CSV carries no disabled state and no source id here.
@@ -61,4 +64,4 @@ export const JSON_SOURCES=[
   map:user=>jumpcloud(user)},
 ];
 
-export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud'};
+export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud',sap:'SAP Cloud Identity Services'};

@@ -1,0 +1,15 @@
+active,userName,userType,emails[0].display,emails[0].primary,emails[0].type,emails[0].value,id,displayName,name.formatted,name.givenName,name.familyName,emails[1].primary,emails[1].value,urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department,urn:ietf:params:scim:schemas:extension:sap:2.0:User:validFrom,urn:ietf:params:scim:schemas:extension:sap:2.0:User:validTo
+TRUE,EID00831,employee,,TRUE,work,ines@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00831,"Inés ""Ness"" Martín, Jr.",,Inés,Martín,,,"Research, Development & Quality",20240901000000Z,
+FALSE,EID00832,employee,,TRUE,work,celine@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00832,,,Céline,Nguyễn,,,Finance,20200601000000Z,20261030235959Z
+TRUE,EID00833,employee,,FALSE,other,mei.alt@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00833,,王 美,美,王,TRUE,mei@meridian.example.com,Engineering,20250101000000Z,
+TRUE,EID00834,employee,,,,,34d86a18-9187-41bd-9e0b-cc7f34f00834,No Email,,No,Email,,,Operations,20230601000000Z,
+TRUE,EID00835,partner,,TRUE,work,elias.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00835,Elias Bauer,,Elias,Bauer,,,Service,20250815000000Z,
+TRUE,EID00836,employee,,TRUE,work,morgan@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00836,Morgan Green,,Morgan,Green,,,Operations,20220701000000Z,
+TRUE,EID00836,employee,,TRUE,work,MORGAN@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00836,Morgan Green,,Morgan,Green,,,Operations,20220701000000Z,
+TRUE,EID00838,partner,,TRUE,work,morgan+contract@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00838,Morgan Green (contract),,Morgan,Green,,,Service,20260401000000Z,
+TRUE,EID00839,employee,,,work,pat@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00839,,,,,,,,,
+TRUE,EID00840,employee,,TRUE,work,fatima@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00840,Fatima Al-Sayed,,Fatima,Al-Sayed,,,People,20210201143000Z,
+TRUE,EID00841,employee,,TRUE,work,soren@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00841,Søren Lille,,Søren,Lille,,,,20260315000000Z,
+FALSE,EID00842,partner,,TRUE,work,nadia@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00842,Nadia Petrova,,Nadia,Petrova,,,Service,20220201000000Z,20261031235959Z
+TRUE,EID00843,employee,,TRUE,work,julian@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00843,Julian O'Neil,,Julian,O'Neil,,,Legal,20240915120000Z,
+TRUE,EID00844,employee,,TRUE,work,marisol@meridian.example.com,34d86a18-9187-41bd-9e0b-cc7f34f00844,Marisol Vega,,Marisol,Vega,,,People,20250401000000Z,

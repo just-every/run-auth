@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
+      "sha256": "e347c8dc2bd232dacc9cba9ae4036ec3ebf47cf84ca775870346f3de4889e784",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1907,8 +1907,12 @@
       "sha256": "4d2c17476013c37a4e283a932451c0a06cad13f591e963622c9ff8bc9272814c",
       "executable": false
     },
+    "src/auth/move-in/sap.mjs": {
+      "sha256": "5dac98a2fb430b939d0ef2a23b78122a207949cea5c68b692a60ec2750b6343b",
+      "executable": false
+    },
     "src/auth/move-in/sources.mjs": {
-      "sha256": "e7106c8a9479448b1ca126f1365b847529937357b874f08ad5068f48d64b52b0",
+      "sha256": "1eea497a2fc9e97e3faaf2c047d2d245656c7437565966918a119cd3c6c68c5f",
       "executable": false
     },
     "src/auth/notifications/app.mjs": {
@@ -3752,7 +3756,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "9e467dabf5306a742028b54c9c9584d4058c16e7f29cef2244c0a6ef725352d2",
+      "sha256": "bc74aea82e260e09cd9be305f3df8996dc3b0946165ef5f155533fcb715f86a7",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4012,7 +4016,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "887c3ed9ebb6502e0776cc387eb96f5a7ab32e6fb42e45637c5e522a1a113913",
+      "sha256": "a00de9fd7af4ea5af2826c2025a7122e00212a0feaa3fa29d7ca81faffab0e70",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4109,6 +4113,10 @@
     },
     "tests/auth/saml.test.mjs": {
       "sha256": "105107f10ec181ebf5455d850ebba5957a5b3c1eef9ff289230d783a4539d3f3",
+      "executable": false
+    },
+    "tests/auth/sap-import.test.mjs": {
+      "sha256": "999159b80ac14c00eb174d9eb83ac4683d921d2e3a0802f85010921019489cae",
       "executable": false
     },
     "tests/auth/scim-server.mjs": {
@@ -4280,7 +4288,11 @@
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "f403d181c1bdae24cd4dab201bd23dfd127fdf758cb79ac3ed358ed580b12655",
+      "sha256": "27d3d886fffbd7fc3dad9ae8bf78c04818949764b364122075e39462dfb2b5aa",
+      "executable": false
+    },
+    "tests/fixtures/move-in/sap-export-users.csv": {
+      "sha256": "fe103c40853d478f96d8ad0f5fc9b3ab6676d0173cd047e1a9f7a799ff2fc3ed",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
