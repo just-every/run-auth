@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "c120bcd55689044ac0e0f82be1fc3e2cb0278ae5a4a593d1439e245889fe60f7",
       "executable": false
     },
     "agent-surface.json": {
@@ -175,6 +175,18 @@
       "sha256": "4e03fca5afd6e4f3d9e56c5423e22fcfaf884531abd17c58964872e19eab160d",
       "executable": false
     },
+    "connectors/access-gateway/README.md": {
+      "sha256": "981a8f364e2a6f1d3d0cb6e987e9ce8c2a757478cd00622d93b2a6096dd1a870",
+      "executable": false
+    },
+    "connectors/access-gateway/serve.mjs": {
+      "sha256": "05d282247269770c8bae7e125a9f43421f0811f503dd01ffc47bd9fe69d99265",
+      "executable": false
+    },
+    "connectors/access-gateway/server.mjs": {
+      "sha256": "ed7aecb7fbe36999e14ffbb67dc45eed5446aa5e157ce57ec2b9e0f38f53a5a8",
+      "executable": false
+    },
     "connectors/sftp/package.json": {
       "sha256": "48063e6a58b157d8bc2dec8bb89dfd3f00d336fa4505a1c79e6ae08c202900c5",
       "executable": false
@@ -192,7 +204,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "03d2cd1f06e3e89a7bc731303daf05932001e9fd800beec9f539d402c760e484",
       "executable": false
     },
     "deploy-demo.json": {
@@ -232,7 +244,7 @@
       "executable": false
     },
     "docs/apps.md": {
-      "sha256": "b313b10d95b0c1803ed0e79fcb0f5e174f9c912fb6129dd5fc5d9d253dbc8a91",
+      "sha256": "aeb3aadc3fdeea30be664077c66b6d6afb132c5926b30dff912d839ff26433dc",
       "executable": false
     },
     "docs/attribute-mapping.md": {
@@ -252,7 +264,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "f9a069147fffb865bd45aaa4b10f16e02afc157a5688fd294f2849325592d34a",
+      "sha256": "cc512e3fae9c16d5fe3984b2b0888d908c40d7d1ae64b0c6d7ff89a0d3ee1065",
       "executable": false
     },
     "docs/continuity-drills.md": {
@@ -708,7 +720,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1b9fc72af3bf36837c608b328336de82934cfb620ae3776127259438493496fb",
+      "sha256": "89cd4323947cde7be154618afd1759a081912f5fc7f70b68821c7a11fd71ca42",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -808,7 +820,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "7f7f41587786cabd758e9fb28d4a8e31429407edebc7f85a97f2e8ed7c7acb71",
+      "sha256": "b66adeb055270a705b40b1c694252cdc82aa73bd608db797ed007cc951ba34dd",
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
@@ -4281,6 +4293,10 @@
     },
     "tests/fixtures/move-in/README.md": {
       "sha256": "f403d181c1bdae24cd4dab201bd23dfd127fdf758cb79ac3ed358ed580b12655",
+      "executable": false
+    },
+    "tests/integration/access-gateway-browser.test.mjs": {
+      "sha256": "ce4b28b5a8a98b6a1b81fe8b037d5ae2bab62300fb63e15ceff56e015ea71c68",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {

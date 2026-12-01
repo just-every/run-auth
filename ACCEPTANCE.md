@@ -256,9 +256,11 @@ Existing evidence and limits: No implementing product path or acceptance test ye
 
 Existing evidence and limits: No implementing product path or acceptance test yet.
 
-**AUTH-GATEWAY-001 — On-premises web apps through an access gateway (missing).** Deploy the gateway on a private network with no inbound port and publish a header-based test app and an IIS app using Kerberos constrained delegation. Launch both as an assigned employee and read the identity headers and Kerberos identity at each app. Send a forged identity header and see it stripped; deny an unassigned employee and a path-level rule; offboard the employee and see the next request refused within 60 seconds.
+**AUTH-GATEWAY-001 — On-premises web apps through an access gateway (partial).** Deploy the gateway on a private network with no inbound port and publish a header-based test app and an IIS app using Kerberos constrained delegation. Launch both as an assigned employee and read the identity headers and Kerberos identity at each app. Send a forged identity header and see it stripped; deny an unassigned employee and a path-level rule; offboard the employee and see the next request refused within 60 seconds.
 
-Existing evidence and limits: No implementing product path or acceptance test yet.
+<!-- contract-status:AUTH-GATEWAY-001 -->
+Existing evidence and limits: `connectors/access-gateway` fronts one header-based private app with Auth OIDC and live UserInfo. `tests/integration/access-gateway-browser.test.mjs` opens it from the launcher, verifies replacement of browser identity headers and refuses unassigned access and the next request after unassignment. — Kerberos and IIS, path-level policy, outbound-only publishing, general claim mapping, container or VM packaging and the full private-network acceptance journey remain.
+<!-- /contract-status -->
 
 **AUTH-PRIVILEGED-001 — Server and SSH access without standing keys (missing).** Enroll two Linux servers (one with the agent, one with only the CA key) and one Windows server. As an engineer in a server group, sign in with a passkey, obtain a certificate and SSH in; RDP to the Windows server through the gateway. Be refused sudo until a time-bound request is approved, then gain it and see it expire. Refuse a server outside the person's groups, an expired certificate and an unassigned engineer. Offboard the engineer and see the next connection refused and the local account removed; the audit shows each session.
 
@@ -444,7 +446,7 @@ Existing evidence and limits: src/auth/links/logout.mjs; src/auth/agents/keys.mj
 
 Existing evidence: `tests/auth/agents-proposals.test.mjs` — "registered MCP and external API resources execute one person-consented task; operation, person, scope, audience, replay, expiry and live revocation are enforced at each resource" proves both registered resources, exact tasks and all acceptance refusals through independent HTTP handlers using `packages/delegated-resource/index.mjs`, plus concurrent one-use consumption, current authority and person erasure. `tests/integration/agents-browser.test.mjs` — "agents journey: mint a key, an agent files a suspension, a person approves with a passkey, the session ends and Activity records it, at desktop/mobile in both themes" proves both resource tasks in My account, consent, independent approval, inventory/revocation and hover/focus tooltips at 1440 and 390 in both themes. `docs/delegated-agents.md` declares the bounded POST profile, errors, live resource enforcement, key replacement and unknown remote outcomes. No acceptance gap remains for this profile.
 
-105 clauses: **37 done / 51 partial / 17 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
+105 clauses: **37 done / 52 partial / 16 missing**. A completed request, review, lifecycle plan or agent job must satisfy every affected app’s end state; provider acknowledgment or local queue success alone is insufficient.
 
 ## Retained implementation checks and historical outcomes
 
