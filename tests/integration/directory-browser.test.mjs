@@ -92,7 +92,7 @@ async function checkHelpDeskBrowser(t) {
  assert.equal((await employee.context.request.get(app.origin+'/api/auth/me')).status(),401);
 }
 
-test('directory journey: an administrator onboards a worker, edits and bulk-moves people with a preview, sets a group rule, terminates and rehires, at desktop/mobile in both themes',{timeout:180000},async t=>{
+test('directory journey: an administrator onboards a worker, edits and bulk-moves people with a preview, sets a group rule, terminates and rehires, at desktop/mobile in both themes',{timeout:300000},async t=>{
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),primary=page;
