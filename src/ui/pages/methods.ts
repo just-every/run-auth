@@ -25,8 +25,10 @@ const abusePanel = (model: AuthPageModel): string => {
 export function renderMethodsPage(model: AuthPageModel): string {
   const passkeys = asArray<AuthPasskey>(model.passkeys ?? model.methods)
   const amr = model.user?.amr ?? model.me?.amr ?? []
-  const canEnroll = amr.includes('hwk') || (passkeys.length === 0 && amr.includes('email'))
-  const temporaryNotice = amr.includes('tap') ? '<p>You are using a temporary access pass. Confirm your work email, then register your first passkey. This session cannot open apps and ends when enrollment completes.</p>' : ''
+  const canEnroll = !model.recoveryPassRequired && (amr.includes('hwk') || (passkeys.length === 0 && amr.includes('email')))
+  const temporaryNotice = amr.includes('tap')
+    ? '<p>You are using a temporary access pass. Confirm your work email, then register a passkey. This session cannot open apps and ends when enrollment completes.</p>'
+    : model.recoveryPassRequired ? '<p>Recovery is in progress. Use the temporary pass from help desk at <a href="/signin">Sign in</a> to register a replacement passkey.</p>' : ''
   const enrollment = canEnroll
     ? '<button class="primary-button" type="button" data-passkey-enroll>Register a passkey</button>'
     : passkeys.length ? '<p>Sign in with your existing passkey to register another.</p><a class="primary-button" href="/signin?stepup=1&returnTo=%2Fapp%2Fmethods">Sign in with your passkey</a>' : ''

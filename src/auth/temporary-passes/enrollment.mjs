@@ -24,10 +24,14 @@ export function rebindSession(ctx,s,newSessionId) {
 }
 export function completeEnrollment(ctx,s,newSessionId) {
  if(!isTap(s))return [];
- const q=(sql,...args)=>ctx.db.prepare(sql).bind(...args);
+ const q=(sql,...args)=>ctx.db.prepare(sql).bind(...args),now=ctx.now();
+ const completed=`FROM auth_temporary_passes t WHERE t.enrollment_session_id=? AND t.completed_at=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`;
+ const completedRecovery=`FROM auth_recovery_case_passes b WHERE b.request_id IN (SELECT t.request_id ${completed})`;
  return [
-  q(`UPDATE auth_temporary_passes SET completed_at=? WHERE enrollment_session_id=? AND completed_at IS NULL AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`,ctx.now(),s.id,newSessionId),
-  q(`UPDATE auth_sessions SET revoked_at=? WHERE person_id=? AND amr LIKE '%"tap"%' AND EXISTS(SELECT 1 FROM auth_temporary_passes WHERE enrollment_session_id=? AND completed_at=?) AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`,ctx.now(),s.person_id,s.id,ctx.now(),newSessionId),
-  q(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT person_id,'temporary_pass.completed',id,? FROM auth_temporary_passes WHERE enrollment_session_id=? AND completed_at=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`,ctx.now(),s.id,ctx.now(),newSessionId),
+  q(`UPDATE auth_temporary_passes SET completed_at=? WHERE enrollment_session_id=? AND completed_at IS NULL AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`,now,s.id,newSessionId),
+  q(`UPDATE auth_sessions SET revoked_at=? WHERE person_id=? AND amr LIKE '%"tap"%' AND EXISTS(SELECT 1 ${completed})`,now,s.person_id,s.id,now,newSessionId),
+  q(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT t.person_id,'temporary_pass.completed',t.id,? ${completed}`,now,s.id,now,newSessionId),
+  q(`UPDATE auth_role_cases SET state='closed',updated_at=? WHERE id IN (SELECT b.case_id ${completedRecovery})`,now,s.id,now,newSessionId),
+  q(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'recovery.case.completed',b.case_id,? ${completedRecovery}`,s.person_id,now,s.id,now,newSessionId),
  ];
 }

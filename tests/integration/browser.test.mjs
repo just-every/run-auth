@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {onboardingJourney} from './helpers/onboarding-journey.mjs';
 import {docsJourney} from './helpers/docs-journey.mjs';
 import {test} from 'node:test';
@@ -213,3 +214,137 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
 });
 
 test('docs pages support keyboard code scrolling and remain readable at desktop and mobile',docsJourney);
+
+test('lost-device recovery: a manager-verified case issues a scoped pass for browser passkey replacement',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const actor=async()=>{
+  const context=await browser.newContext(),page=await context.newPage(),cdp=await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  return {context,page};
+ };
+ const owner=await actor(),helpDesk=await actor(),employee=await actor(),replacement=await actor(),mailOnly=await actor();
+ const headers={origin:app.origin};
+ const post=(actor,path,data)=>actor.context.request.post(app.origin+path,{data,headers});
+ const write=async(path,data,status=200)=>{
+  const response=await post(owner,'/api/auth'+path,data);
+  assert.equal(response.status(),status,path);
+  return response.json();
+ };
+ const confirmLink=async({page})=>{
+  await page.goto((await app.link()).href);
+  await page.getByRole('button',{name:'Continue to Auth'}).click();
+ };
+ const enroll=async({page})=>{
+  await page.goto(app.origin+'/app/methods');
+  const response=page.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));
+  await page.getByRole('button',{name:'Register a passkey',exact:true}).click();
+  assert.equal((await response).status(),200);
+  await expect(page.getByText('1 registered',{exact:true})).toBeVisible();
+ };
+ const signIn=async(user,email,setup=false)=>{
+  const {page}=user;
+  await page.goto(app.origin+(setup?'/signin?returnTo=%2Fsetup':'/signin'));
+  await page.getByLabel('Email address',{exact:true}).fill(email);
+  await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+  await expect(page.locator('[data-auth-status]')).toContainText('link has been sent');
+  await confirmLink(user);
+  if(setup){
+   await expect(page).toHaveURL(app.origin+'/setup');
+   await page.getByRole('checkbox').check();
+   await page.getByRole('button',{name:'Finish setup'}).click();
+   await expect(page).toHaveURL(app.origin+'/app');
+  }
+ };
+ await signIn(owner,app.vars.OWNER_EMAIL,true);await enroll(owner);
+ const ownerId=(await (await owner.context.request.get(app.origin+'/api/auth/me')).json()).user.id;
+ const address='lost-device@example.com',helperAddress='desk-recovery@example.com';
+ const worker=await write('/directory/onboard',{name:'Employee with a lost device',email:address,kind:'employee',set:{manager:ownerId}},201);
+ const helper=await write('/directory/onboard',{name:'Scoped recovery help desk',email:helperAddress,kind:'employee'},201);
+ const otherEmployer=await write('/organizations/create',{name:'Other employer'},201);
+ await signIn(employee,address);await enroll(employee);
+ await signIn(helpDesk,helperAddress);await enroll(helpDesk);
+
+ const group=await write('/groups/create',{name:'Employee recovery scope'},201);
+ await write('/groups/add',{groupId:group.id,personId:worker.id});
+ const redirectUri='https://recovery-app.example.com/cb';
+ const oidc=await write('/oidc-apps/create',{name:'Recovery test app',authMethod:'none',redirectUris:redirectUri},201);
+ await write('/decisions/privilege',{kind:'app',targetId:oidc.id,privileged:false});
+ await write('/company-apps/assign',{appId:oidc.id,principalType:'person',principalId:worker.id});
+ const query=new URLSearchParams({client_id:oidc.clientId,redirect_uri:redirectUri,response_type:'code',scope:'openid',prompt:'none',
+  code_challenge:createHash('sha256').update('recovery-journey-pkce-verifier-for-native-oidc').digest('base64url'),code_challenge_method:'S256'});
+ const authorize=async actor=>{
+  const response=await actor.context.request.get(app.origin+'/oidc/authorize?'+query,{maxRedirects:0});
+  assert.equal(response.status(),302);
+  return new URL(response.headers().location).searchParams;
+ };
+ assert.ok((await authorize(employee)).has('code'),'the employee could access the assigned app before losing the device');
+
+ const {caseId}=await write('/roles/recovery-case',{caseAction:'open',personId:worker.id,reason:'Employee lost their only passkey device'},201);
+ const issuePath='/api/auth/temporary-passes/issue',issuance={caseId,reason:'Verified loss and replacement with the current manager'};
+ assert.equal((await post(owner,issuePath,issuance)).status(),403,'a case must be verified before issuance');
+ await owner.page.goto(app.origin+'/app/roles');
+ const attested=owner.page.waitForResponse(r=>r.url().endsWith('/recovery/case-attest'));
+ await owner.page.getByRole('button',{name:'Attest employee identity',exact:true}).click();
+ assert.equal((await attested).status(),200);
+
+ const grant=async groups=>{
+  const scope={groups,cases:[caseId]};
+  const preview=await write('/roles/preview',{kind:'grant',personId:helper.id,roleId:'help-desk',resources:{view:scope,edit:scope}});
+  await write('/roles/apply',{previewId:preview.previewId});
+ };
+ await grant([]);
+ await helpDesk.page.goto(app.origin+'/app/roles');
+ await expect(helpDesk.page.getByText('Case '+caseId,{exact:false})).toBeVisible();
+ await expect(helpDesk.page.getByRole('button',{name:'Reset and issue temporary pass'})).toHaveCount(0);
+ assert.equal((await post(helpDesk,issuePath,issuance)).status(),403,'case access alone cannot reset someone outside the help desk’s people scope');
+ await grant([group.id]);
+
+ await helpDesk.page.reload();
+ const recovery=helpDesk.page.getByRole('region',{name:'Help-desk recovery cases'});
+ await recovery.getByLabel('Temporary pass reason').fill(issuance.reason);
+ const issued=helpDesk.page.waitForResponse(r=>r.url().endsWith(issuePath));
+ await recovery.getByRole('button',{name:'Reset and issue temporary pass'}).click();
+ assert.equal((await issued).status(),201);
+ const field=recovery.getByLabel('Temporary access pass',{exact:true});
+ await expect(field).toBeVisible();
+ const pass=await field.inputValue();assert.ok(pass.length>=12);
+ assert.equal((await post(replacement,'/org/'+otherEmployer.id+'/auth/identity/temporary-pass',{pass})).status(),403,'a pass has no authority in another employer');
+ await helpDesk.page.reload();
+ await expect(recovery.getByText('Enrollment issued',{exact:false})).toBeVisible();
+ await expect(field).toHaveCount(0);
+ assert.equal((await post(helpDesk,issuePath,issuance)).status(),409,'the verified case cannot issue again');
+ assert.equal((await employee.context.request.get(app.origin+'/api/auth/me')).status(),401,'issuance ends lost-device sessions');
+
+ await signIn(mailOnly,address);
+ await mailOnly.page.goto(app.origin+'/app/methods');
+ await expect(mailOnly.page.getByText('Recovery is in progress.',{exact:false})).toBeVisible();
+ assert.equal((await post(mailOnly,'/auth/passkeys/register/options',{})).status(),403,'ordinary work email proof cannot enroll during the case');
+ assert.equal((await authorize(mailOnly)).get('error'),'access_denied');
+
+ const page=replacement.page;
+ await page.goto(app.origin+'/signin');
+ await page.getByText('Use a temporary access pass',{exact:true}).click();
+ await page.getByLabel('Temporary access pass',{exact:true}).fill(pass);
+ await page.getByRole('button',{name:'Continue to enrollment'}).click();
+ await expect(page).toHaveURL(app.origin+'/app/methods');
+ await expect(page.getByRole('button',{name:'Register a passkey',exact:true})).toHaveCount(0);
+ assert.equal((await authorize(replacement)).get('error'),'access_denied');
+ assert.equal((await post(mailOnly,'/auth/identity/temporary-pass',{pass})).status(),403,'first redemption consumes the pass');
+
+ const mail=page.waitForResponse(r=>r.url().endsWith('/auth/identity/email/request'));
+ await page.getByRole('button',{name:'Confirm my email',exact:true}).click();
+ assert.equal((await mail).status(),202);await confirmLink(replacement);
+ await expect(page).toHaveURL(app.origin+'/app/methods');
+ assert.equal((await authorize(replacement)).get('error'),'access_denied','email confirmation leaves the recovery session restricted');
+ const restrictedCookies=await replacement.context.cookies();
+ await enroll(replacement);
+ assert.ok((await authorize(replacement)).has('code'),'app access resumes after replacement enrollment');
+ await mailOnly.context.clearCookies();await mailOnly.context.addCookies(restrictedCookies);
+ assert.equal((await mailOnly.context.request.get(app.origin+'/api/auth/me')).status(),401,'enrollment ends the temporary session');
+ assert.equal((await post(mailOnly,'/auth/identity/temporary-pass',{pass})).status(),403,'a completed pass cannot be replayed');
+ await helpDesk.page.reload();
+ await expect(recovery.getByText('Case '+caseId+' · closed',{exact:true})).toBeVisible();
+});

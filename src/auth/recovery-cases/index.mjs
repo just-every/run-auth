@@ -4,9 +4,12 @@ import {authority,requireLocalEmail} from '../local-email.mjs';
 import {roleState} from '../roles/state.mjs';
 import {requireHardware,roleGuard,permitted} from '../roles/policy.mjs';
 import {commit} from '../roles/commit.mjs';
+import {hasPendingPassRecovery,revokeCasePass} from './pass-state.mjs';
 
 export const HOUR=3600000;
 const managerOf=(state,id)=>{const p=state.dir.people.get(id);return p?state.dir.values(p).manager:null;};
+export const canResetCase=(state,review)=>permitted(state,'people.factors.reset',{personId:review.person_id,write:true})
+ &&permitted(state,'cases.verify',{caseId:review.id,write:true})&&permitted(state,'recovery.approve',{caseId:review.id,write:true});
 export async function verificationGuard(ctx,state,review) {
  await requireRecoveryEmployee(ctx,state,review.person_id);
  const v=review.verification?JSON.parse(review.verification):null;
@@ -31,7 +34,14 @@ export async function attestCase(ctx,request,data) {
 }
 export async function recoveryCasesModel(ctx,s) {
  const state=await roleState(ctx,s),hardware=JSON.parse(s.amr).includes('hwk');
- return {cases:state.cases.filter(c=>c.person_id===s.person_id||hardware&&(managerOf(state,c.person_id)===s.person_id||permitted(state,'cases.view',{caseId:c.id}))).map(c=>({id:c.id,personId:c.person_id,email:state.dir.people.get(c.person_id)?.email,state:c.state,canAttest:hardware&&c.state==='open'&&managerOf(state,c.person_id)===s.person_id&&c.person_id!==s.person_id,canReset:hardware&&c.state==='verified'&&permitted(state,'people.factors.reset',{personId:c.person_id,write:true})&&permitted(state,'cases.verify',{caseId:c.id,write:true})&&permitted(state,'recovery.approve',{caseId:c.id,write:true}),canClose:c.person_id===s.person_id||hardware&&permitted(state,'cases.verify',{caseId:c.id,write:true})}))};
+ const visible=state.cases.filter(c=>c.person_id===s.person_id||hardware&&(managerOf(state,c.person_id)===s.person_id||permitted(state,'cases.view',{caseId:c.id})));
+ return {cases:await Promise.all(visible.map(async c=>{
+  const canReset=hardware&&c.state==='verified'&&canResetCase(state,c);
+  const enrollment=canReset?await one(ctx,`SELECT case_id FROM auth_recovery_enrollments WHERE case_id=? UNION ALL SELECT case_id FROM auth_recovery_case_passes WHERE case_id=?`,c.id,c.id):null;
+  return {id:c.id,personId:c.person_id,email:state.dir.people.get(c.person_id)?.email,state:c.state,
+   canAttest:hardware&&c.state==='open'&&managerOf(state,c.person_id)===s.person_id&&c.person_id!==s.person_id,
+   canReset:canReset&&!enrollment,enrollmentIssued:Boolean(enrollment),canClose:c.person_id===s.person_id||hardware&&permitted(state,'cases.verify',{caseId:c.id,write:true})};
+ }))};
 }
 export async function cancelCase(ctx,request,data) {
  const s=await requireSession(ctx,request);requireLocalEmail(ctx,s);
@@ -41,6 +51,7 @@ export async function cancelCase(ctx,request,data) {
  await commit(ctx,s,guard,'recovery.case.cancelled',review.id,{personId:s.person_id},(g,q)=>[
   q(`UPDATE auth_role_cases SET state='closed',updated_at=? WHERE id=? AND ${g.clause}`,ctx.now(),review.id,...g.args),
   q(`UPDATE auth_recovery_enrollments SET cancelled_at=COALESCE(cancelled_at,?) WHERE case_id=? AND completed_at IS NULL AND ${g.clause}`,ctx.now(),review.id,...g.args),
+  revokeCasePass(ctx,review.id,g,q),
  ]);
  return json({ok:true});
 }
@@ -71,6 +82,7 @@ export async function redeemEnrollment(ctx,request,data) {
  return json({ok:true,redirect:'/app/methods'});
 }
 export async function enrollmentGuard(ctx,s) {
+ if(!JSON.parse(s.amr).includes('tap')&&await hasPendingPassRecovery(ctx,s.person_id))fail('temporary_pass_required',403);
  // A closed case or a superseding person version ends this requirement. An
  // expired link on a current open recovery still fails closed at authority.
  const link=await one(ctx,`SELECT e.* FROM auth_recovery_enrollments e JOIN auth_role_cases c ON c.id=e.case_id WHERE e.person_id=? AND e.person_version=? AND e.cancelled_at IS NULL AND c.state='verified' ORDER BY e.created_at DESC,e.rowid DESC LIMIT 1`,s.person_id,s.person_version);

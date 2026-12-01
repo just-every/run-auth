@@ -41,6 +41,11 @@ export async function maintainRetention(ctx) {
     // Capability custody ends with precisely the closed cases selected by the
     // guarded preview. Enrollment secrets never enter the retention export.
     statements.push(ctx.db.prepare(`DELETE FROM auth_recovery_enrollments WHERE case_id IN (SELECT t.id FROM ${table} AS t WHERE ${condition})`).bind(pending.id,claim,json));
+    const requests=`SELECT request_id FROM auth_recovery_case_passes WHERE case_id IN (SELECT t.id FROM ${table} AS t WHERE ${condition})`;
+    statements.push(
+     ctx.db.prepare(`DELETE FROM auth_temporary_passes WHERE request_id IN (${requests})`).bind(pending.id,claim,json),
+     ctx.db.prepare(`DELETE FROM auth_temporary_pass_requests WHERE id IN (${requests})`).bind(pending.id,claim,json),
+    );
    }
    statements.push(ctx.db.prepare(`DELETE FROM ${table} AS t WHERE ${condition}`).bind(pending.id,claim,json));
   }

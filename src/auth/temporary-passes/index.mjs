@@ -3,6 +3,8 @@ import {requireLocalEmail} from '../local-email.mjs';
 import {roleState} from '../roles/state.mjs';
 import {requireHardware,roleGuard} from '../roles/policy.mjs';
 import {commit} from '../roles/commit.mjs';
+import {resetFactors} from '../roles/factors.mjs';
+import {canResetCase} from '../recovery-cases/index.mjs';
 import {HOUR,managerOf,target,canIssue,hireGuard,verificationGuard,capabilityGuard} from './authority.mjs';
 export {sessionValid,enrollmentGuard,completeEnrollment,rebindSession,sessionPass} from './enrollment.mjs';
 
@@ -27,7 +29,13 @@ async function requestPassAction(ctx,request,data) {
  return json({ok:true,requestId:id,expiresAt:ctx.now()+HOUR},201);
 }
 async function issuePassAction(ctx,request,data) {
- const {s,state}=await human(ctx,request),review=await one(ctx,'SELECT * FROM auth_temporary_pass_requests WHERE id=?',String(data.requestId??''));
+ const {s,state}=await human(ctx,request);
+ if(data.caseId) {
+  const review=state.cases.find(c=>c.id===data.caseId);
+  if(!review)fail('verified_recovery_case_required',403);
+  return resetFactors(ctx,s,{caseId:review.id,personId:review.person_id,reason:data.reason},{temporaryPass:true});
+ }
+ const review=await one(ctx,'SELECT * FROM auth_temporary_pass_requests WHERE id=?',String(data.requestId??''));
  if(!review||review.issued_at!==null)fail('temporary_pass_request_unavailable',403);
  if(!canIssue(state,review.person_id))fail('role_permission_required',403);
  let guard=combine(roleGuard(ctx,s,state),await verificationGuard(ctx,state,review));
@@ -42,7 +50,10 @@ async function issuePassAction(ctx,request,data) {
 }
 async function revokePassAction(ctx,request,data) {
  const {s,state}=await human(ctx,request),pass=await one(ctx,'SELECT * FROM auth_temporary_passes WHERE id=?',String(data.passId??''));
- if(!pass||!canIssue(state,pass.person_id))fail('role_permission_required',403);
+ if(!pass)fail('role_permission_required',403);
+ const binding=await one(ctx,'SELECT case_id FROM auth_recovery_case_passes WHERE request_id=?',pass.request_id);
+ const review=binding&&state.cases.find(c=>c.id===binding.case_id&&c.person_id===pass.person_id);
+ if(binding?(!review||!canResetCase(state,review)):!canIssue(state,pass.person_id))fail('role_permission_required',403);
  target(state,pass.person_id);
  const guard=roleGuard(ctx,s,state);
  await commit(ctx,s,guard,'temporary_pass.revoked',pass.id,{personId:pass.person_id},(g,q)=>[
@@ -95,5 +106,5 @@ export async function temporaryPassesModel(ctx,s) {
   return canRequest||canIssuePass?[{personId:id,email:p.email,name:p.name,canRequest,canIssue:canIssuePass}]:[];
  });
  const visible=new Set(people.map(p=>p.personId));
- return {people,requests:(await all(ctx,'SELECT id,person_id AS personId,manager_id AS managerId,reason,created_at AS createdAt,expires_at AS expiresAt,issued_at AS issuedAt FROM auth_temporary_pass_requests ORDER BY created_at DESC')).filter(r=>visible.has(r.personId)),passes:(await all(ctx,'SELECT id,person_id AS personId,created_at AS createdAt,expires_at AS expiresAt,consumed_at AS consumedAt,completed_at AS completedAt,revoked_at AS revokedAt FROM auth_temporary_passes ORDER BY created_at DESC')).filter(p=>visible.has(p.personId))};
+  return {people,requests:(await all(ctx,'SELECT id,person_id AS personId,manager_id AS managerId,reason,created_at AS createdAt,expires_at AS expiresAt,issued_at AS issuedAt FROM auth_temporary_pass_requests r WHERE NOT EXISTS(SELECT 1 FROM auth_recovery_case_passes b WHERE b.request_id=r.id) ORDER BY created_at DESC')).filter(r=>visible.has(r.personId)),passes:(await all(ctx,'SELECT id,person_id AS personId,created_at AS createdAt,expires_at AS expiresAt,consumed_at AS consumedAt,completed_at AS completedAt,revoked_at AS revokedAt FROM auth_temporary_passes t WHERE NOT EXISTS(SELECT 1 FROM auth_recovery_case_passes b WHERE b.request_id=t.request_id) ORDER BY created_at DESC')).filter(p=>visible.has(p.personId))};
 }

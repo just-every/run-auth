@@ -1,10 +1,12 @@
 import {onboardingGate} from '../onboarding/gate.mjs';
 import {all,one,run,json,fail,requireSession} from '../core.mjs';
 import {assignment} from '../workforce/directory.mjs';
+import {hasPendingPassRecovery} from '../recovery-cases/pass-state.mjs';
 
 // Saved preferences never create an assignment or disclose another person's tiles.
 export async function launcher(ctx,personId) {
  if(!await one(ctx,"SELECT 1 FROM oa_operators WHERE id=? AND status='active'",personId))return [];
+ if(await hasPendingPassRecovery(ctx,personId))return [];
  const apps=await all(ctx,`SELECT DISTINCT p.* FROM auth_apps p WHERE p.disabled_at IS NULL AND (
  EXISTS(SELECT 1 FROM auth_app_assignments a LEFT JOIN auth_group_members m ON a.principal_type='group' AND m.group_id=a.principal_id
  WHERE a.app_id=p.id AND ((a.principal_type='person' AND a.principal_id=?) OR m.person_id=?))

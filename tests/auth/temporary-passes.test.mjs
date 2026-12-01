@@ -114,3 +114,53 @@ test('temporary pass authority follows current group, manager, revocation, expir
  await cancelled.call('/api/auth/onboarding/rescind',{personId:cancelled.personId});
  await cancelled.call('/api/auth/temporary-passes/issue',{requestId:cancelRequest},cancelled.actors.helper.cookie,403);
 });
+
+test('case pass issuance is atomic with factor reset and follows current recovery authority',async t=>{
+ const {r,actors,call,group}=await setup(t);
+ const personId='synthetic-auth-employee',address=personId+'@example.com';
+ await r.person(personId,address,'member');
+ const employee=await register(r,await emailSession(r,address));
+ await call('/api/auth/directory/edit',{personId,set:{manager:'synthetic-auth-manager'}});
+ await call('/api/auth/groups/add',{groupId:group.id,personId});
+ const open=async()=>{
+  const {caseId}=await (await call('/api/auth/roles/recovery-case',{caseAction:'open',personId,reason:'Lost passkey'},actors.helper.cookie,201)).json();
+  const scope={groups:[group.id],cases:[caseId]};
+  const grant=await (await call('/api/auth/roles/preview',{kind:'grant',personId:'synthetic-auth-helper',roleId:'help-desk',resources:{view:scope,edit:scope}})).json();
+  await call('/api/auth/roles/apply',{previewId:grant.previewId});
+  await call('/api/auth/recovery/case-attest',{caseId},actors.manager.cookie);
+  return caseId;
+ };
+ const caseId=await open(),data={caseId,reason:'Manager verified employee identity'};
+ const results=await Promise.all([
+  r.call('/api/auth/temporary-passes/issue',{method:'POST',data,cookie:actors.helper.cookie}),
+  r.call('/api/auth/roles/reset-factors',{method:'POST',data:{...data,personId},cookie:actors.helper.cookie}),
+ ]);
+ // The two delivery methods share a one-winner reset. If the link wins, open
+ // a new verified case to exercise the pass lifecycle.
+ assert.equal(results.filter(result=>[200,201].includes(result.status)).length,1);
+ assert.ok(results.some(result=>result.status===409));
+ assert.equal((await r.call('/api/auth/me',{cookie:employee.cookie})).status,401);
+ const passCase=results[0].status===201?caseId:await open();
+ const issued=await (results[0].status===201?results[0]:await call('/api/auth/temporary-passes/issue',{...data,caseId:passCase},actors.helper.cookie,201)).json();
+ const stored=await r.db.prepare('SELECT token_hash FROM auth_temporary_passes WHERE id=?').bind(issued.passId).first();
+ assert.ok(stored.token_hash===createHash('sha256').update(issued.pass).digest('base64url'));
+ const noticeSubjects=['Auth temporary pass issued','Auth employee recovery reset'];
+ const notices=(await r.mails()).filter(message=>noticeSubjects.includes(message.subject)&&message.text.includes(passCase));
+ assert.ok(notices.some(message=>message.to===address));
+ assert.ok(notices.some(message=>message.to==='synthetic-auth-manager@example.com'));
+ assert.ok(notices.every(message=>!message.text.includes(issued.pass)));
+
+ await call('/api/auth/groups/remove',{groupId:group.id,personId});
+ await call('/auth/identity/temporary-pass',{pass:issued.pass},null,403);
+ await call('/api/auth/groups/add',{groupId:group.id,personId});
+ const restricted=cookieOf(await call('/auth/identity/temporary-pass',{pass:issued.pass},null));
+ await call('/api/auth/roles/recovery-case',{caseAction:'close',caseId:passCase},actors.helper.cookie);
+ assert.equal((await r.call('/api/auth/me',{cookie:restricted})).status,401);
+ await call('/auth/identity/temporary-pass',{pass:issued.pass},null,403);
+
+ const expiring=await (await call('/api/auth/temporary-passes/issue',{...data,caseId:await open()},actors.helper.cookie,201)).json();
+ r.now=expiring.expiresAt;
+ await call('/auth/identity/temporary-pass',{pass:expiring.pass},null,403);
+ const mailOnly=await emailSession(r,address);
+ await call('/auth/passkeys/register/options',{},mailOnly,403);
+});

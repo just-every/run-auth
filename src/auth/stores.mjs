@@ -50,7 +50,7 @@ const groups = {
   'auth_totp_factors','auth_person_recovery_codes',
   'auth_onboarding_links','auth_temporary_pass_requests','auth_temporary_passes',
   'auth_automation_connections', 'auth_automations', 'auth_automation_versions',
-  'auth_recovery_enrollments',
+  'auth_recovery_enrollments','auth_recovery_case_passes',
   'auth_directory_sources','auth_directory_resources','auth_directory_source_groups','auth_federation_setups',
   'auth_campaigns','auth_campaign_people',
   'auth_hr_feeds',

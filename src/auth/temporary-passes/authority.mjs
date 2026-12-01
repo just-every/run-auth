@@ -1,6 +1,8 @@
-import {one,fail} from '../core.mjs';
+import {one,fail,sessionById} from '../core.mjs';
 import {roleState} from '../roles/state.mjs';
 import {permitted} from '../roles/policy.mjs';
+import {canResetCase,verificationGuard as recoveryVerificationGuard} from '../recovery-cases/index.mjs';
+import {pendingPassRecovery} from '../recovery-cases/pass-state.mjs';
 
 export const HOUR=3600000;
 export const managerOf=(state,id)=>{const person=state.dir.people.get(id);return person?state.dir.values(person).manager:null;};
@@ -13,7 +15,7 @@ export const canIssue=(state,id)=>['cases.open','people.factors.reset','cases.ve
 export async function hireGuard(ctx,state,id,version) {
  const person=target(state,id);
  if(person.version!==version)fail('temporary_pass_target_changed',403);
- const guard={clause:`EXISTS(SELECT 1 FROM oa_operators p JOIN auth_onboarding h ON h.person_id=p.id WHERE p.id=? AND p.version=? AND p.role='member' AND p.status IN ('active','invited') AND h.rescinded_at IS NULL) AND NOT EXISTS(SELECT 1 FROM auth_passkeys WHERE person_id=?)`,args:[id,version,id]};
+ const guard={clause:`EXISTS(SELECT 1 FROM oa_operators p JOIN auth_onboarding h ON h.person_id=p.id WHERE p.id=? AND p.version=? AND p.role='member' AND p.status IN ('active','invited') AND h.rescinded_at IS NULL) AND NOT EXISTS(SELECT 1 FROM auth_passkeys WHERE person_id=?) AND NOT EXISTS(${pendingPassRecovery})`,args:[id,version,id,id]};
  if(!await one(ctx,`SELECT 1 WHERE ${guard.clause}`,...guard.args))fail('temporary_pass_target_refused',403);
  return guard;
 }
@@ -27,12 +29,21 @@ export async function verificationGuard(ctx,state,review) {
 }
 export async function capabilityGuard(ctx,pass) {
  if(!pass||pass.revoked_at!==null||pass.completed_at!==null||pass.expires_at<=ctx.now())fail('temporary_pass_unavailable',403);
- const issuer=await one(ctx,`SELECT a.*,p.role FROM auth_sessions a JOIN oa_operators p ON p.id=a.person_id WHERE a.id=? AND a.person_id=? AND a.person_version=p.version AND p.status='active' AND a.revoked_at IS NULL AND a.expires_at>? AND a.amr LIKE '%"hwk"%'`,pass.issuer_session_id,pass.issuer_id,ctx.now());
- if(!issuer)fail('temporary_pass_authority_changed',403);
+ const issuer=await sessionById(ctx,new Request(ctx.origin),pass.issuer_session_id);
+ if(!issuer||issuer.person_id!==pass.issuer_id||!JSON.parse(issuer.amr).includes('hwk'))fail('temporary_pass_authority_changed',403);
  const state=await roleState(ctx,issuer);
- if(!canIssue(state,pass.person_id))fail('role_permission_required',403);
- const review=await one(ctx,'SELECT * FROM auth_temporary_pass_requests WHERE id=?',pass.request_id);
- const verified=await verificationGuard(ctx,state,review);
- if(pass.person_version!==review.person_version)fail('temporary_pass_target_changed',403);
+ const recovery=await one(ctx,'SELECT case_id FROM auth_recovery_case_passes WHERE request_id=?',pass.request_id);
+ let verified;
+ if(recovery) {
+  const review=state.cases.find(c=>c.id===recovery.case_id&&c.person_id===pass.person_id);
+  if(!review||!canResetCase(state,review))fail('role_permission_required',403);
+  if(state.dir.people.get(pass.person_id)?.version!==pass.person_version)fail('temporary_pass_target_changed',403);
+  verified=await recoveryVerificationGuard(ctx,state,review);
+ } else {
+  if(!canIssue(state,pass.person_id))fail('role_permission_required',403);
+  const review=await one(ctx,'SELECT * FROM auth_temporary_pass_requests WHERE id=?',pass.request_id);
+  verified=await verificationGuard(ctx,state,review);
+  if(pass.person_version!==review.person_version)fail('temporary_pass_target_changed',403);
+ }
  return {clause:`${verified.clause} AND EXISTS(SELECT 1 FROM auth_role_epoch WHERE id=1 AND epoch=?) AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=? AND revoked_at IS NULL AND expires_at>?) AND EXISTS(SELECT 1 FROM auth_temporary_passes WHERE id=? AND person_version=? AND expires_at>? AND revoked_at IS NULL AND completed_at IS NULL)`,args:[...verified.args,state.epoch,issuer.id,ctx.now(),pass.id,pass.person_version,ctx.now()]};
 }
