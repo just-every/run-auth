@@ -12,6 +12,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
 
 const exportFile=fileURLToPath(new URL('../fixtures/move-in/google-30.json',import.meta.url));
+const oktaExport=fileURLToPath(new URL('../fixtures/move-in/okta-user-accounts.csv',import.meta.url));
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 
 test('move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes',async t=>{
@@ -106,6 +107,33 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  await confirmEmail();await migrationJourney({app,edge,browser,owner:context,page,shoot});
  await confirmEmail();await campaignJourney({app,providerEdge,browser,owner:context,page,shoot});
  await confirmEmail();await sourceSetupJourney({app,providerEdge,owner:context,page,shoot,directory,accessible,sourceEdge});
+
+ await confirmEmail();
+ await page.goto(app.origin+'/app/people');
+ await page.getByRole('link',{name:'Move people in'}).click();
+ await page.getByLabel('Export file').setInputFiles(oktaExport);
+ await page.getByLabel('Exported on').fill('2026-11-30');
+ const upload=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ assert.equal((await upload).status(),201);
+ await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
+ await expect(page.getByText(/discards the original status text.*status-change date/)).toBeVisible();
+ await expect(review.locator('[data-move-in-row]')).toHaveCount(15);
+ await expect(review.getByRole('checkbox',{name:'Admit Noah Wilson'})).not.toBeChecked();
+ await expect(review.getByRole('checkbox',{name:'Admit Tobias Fischer'})).not.toBeChecked();
+ await expect(review.getByText('Active status unconfirmed')).toHaveCount(2);
+ await expect(review.getByRole('checkbox',{name:'Admit Élodie Dubois'})).not.toBeChecked();
+ const silvia=review.getByRole('checkbox',{name:'Admit Silvia "Sil" Moreno, Jr.'});
+ await expect(silvia).toBeChecked();
+ for(const checkbox of await review.locator('input[name=rows]:enabled').all())await checkbox.uncheck();
+ await silvia.check();
+ const oktaMail=await outbox();
+ await page.getByRole('button',{name:'Admit selected'}).click();
+ await expect(review.locator('[data-row-status=admitted]')).toHaveCount(1);
+ const oktaPeople=await(await context.request.get(app.origin+'/api/auth/people')).json();
+ assert.ok(oktaPeople.some(person=>person.email==='silvia.moreno@northwind.example.com'&&person.role==='member'&&person.status==='invited'));
+ assert.equal(await outbox(),oktaMail,'Okta CSV admission sends no mail');
+
  assert.deepEqual(errors,[],'no browser runtime errors');
  const measured={owner_actions:actions,owner_action_count:actions.length,screens:[...screens],people_admitted:22,invitations_sent:22};
  await writeFile(join(directory,'move-in-measurement.json'),JSON.stringify(measured,null,1)+'\n');

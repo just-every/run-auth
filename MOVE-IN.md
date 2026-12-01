@@ -29,14 +29,14 @@ Auth reads the user list your provider exports, stages it for your review, and l
 
 ## Export routes, per provider
 
-The original routes and fields below were checked in October 2026. The Okta Admin Console export was checked against Okta's public documentation in December 2026. If Auth refuses your file, it says why in plain words.
+The original routes and fields below were checked in October 2026. The Okta CSV mapping follows Okta's public report documentation. If Auth refuses your file, it says why in plain words.
 
 | Provider | How to export | What Auth reads | Not in the export, or not read |
 |---|---|---|---|
 | **Google Workspace** | Admin console, Directory, Users, Download users, as CSV or JSON. A Google Sheets download is read by saving the sheet as CSV. [Google: download a list of users](https://knowledge.workspace.google.com/admin/users/advanced/download-a-list-of-users?hl=en) | CSV: email, first and last name, org unit. JSON: id, primary email, name, suspended or archived, org unit. | The CSV's status column is not documented, so a CSV gives no disabled state and no source id. Use the JSON download if you want suspended people marked. |
 | **Microsoft Entra** | Entra admin center, Users, All users, Download users, CSV. [Microsoft: download a list of users](https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download) | object id, mail (or user principal name when mail is empty), display name, account enabled, department. | Group membership, licences and app assignments. |
 | **Auth0** | Management API bulk user export job, CSV or JSON (newline-delimited). Include at least `user_id`, `email`, `name` and `blocked`. [Auth0: bulk user exports](https://auth0.com/docs/manage-users/user-migration/bulk-user-exports) | user id, email, name, blocked. | Password hashes (ordinary exports omit them, and Auth uses no passwords anyway), factors, organizations, connections, callbacks. |
-| **Okta Workforce Identity** | Download the User Accounts CSV as described below. Auth also accepts a saved JSON response from the Users API list (`GET /api/v1/users`). [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | User id, primary email or email-shaped login, full name and disabled state. The API JSON also provides department. | Status-change timestamps, groups, factors and app assignments. |
+| **Okta Workforce Identity** | Download the User Accounts CSV as described below. Auth also accepts a saved JSON response from the Users API list (`GET /api/v1/users`). [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | User ID, primary email or email-shaped login, full name and disabled state. The API JSON also provides department. | Auth uses the login only when primary email is blank, reduces account status to a disabled indicator, and discards other columns, including status-change dates. Groups, factors and app assignments stay in Okta. |
 | **JumpCloud** | Admin portal, Identity Management, Users, Export, All Data, as CSV or JSON (`jcuserlist_yyyymmdd`). [JumpCloud: users list](https://jumpcloud.com/support/admin-portal-users-list) | id, username, email, names, state or suspended, department. The export date is taken from the file name. | JumpCloud's page lists no columns; Auth reads JumpCloud's documented API field names. Check your first real file stages correctly. Devices and policies never move. |
 
 The test fixtures that match these formats, and which columns could not be confirmed, are listed in [tests/fixtures/move-in/README.md](tests/fixtures/move-in/README.md).
@@ -45,7 +45,7 @@ The test fixtures that match these formats, and which columns could not be confi
 
 In the Okta Admin Console, open **Reports → Reports → Entitlements and Access → User Accounts**. Apply an unfiltered report for the full directory and click **CSV Export**. [Okta: User Accounts report](https://help.okta.com/oie/en-us/Content/topics/reports/access/user-account-report.htm)
 
-In the destination employer in Auth, sign in with your administrator passkey and confirm your email under **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the original CSV, enter the day you downloaded it and click **Stage file**. Review and admit the people you want. Suspended and deactivated accounts start unselected. Rows without a valid address show an error in the review.
+In the destination employer in Auth, sign in with your administrator passkey and confirm your email under **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the original CSV, enter the day you downloaded it and click **Stage file**. Accounts without a confirmed **Active** status start unselected. The review also flags invalid email addresses, IDs with conflicting addresses in the file, and IDs already admitted from Okta. Review the file and select the people you intend to invite.
 
 ## The order that keeps you safe
 
