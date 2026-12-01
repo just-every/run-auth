@@ -4,7 +4,7 @@ import {permitsSession} from '../domain-policy.mjs';
 import {authority,freshLocalEmail,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 import {notificationApp,notifyNewDevice} from '../notifications/index.mjs';
 import {prepareSession} from '../session-write.mjs';
-import {passwordPolicyPublished} from './password-policy.mjs';
+import {passwordPolicyPublished,recoveryDefaultClause} from './password-policy.mjs';
 import {factorCommit} from './writes.mjs';
 
 const ATTEMPT_LIMIT=10,LOCK_MS=15*60000;
@@ -19,13 +19,13 @@ const derive=(password,salt)=>new Promise((resolve,reject)=>{
 });
 const validPassword=value=>typeof value==='string'&&value.length<=MAX_LENGTH&&value.isWellFormed();
 
-function eligibility(ctx,personId) {
+export function groupPasswordGuard(ctx,personId) {
  const now=ctx.now();
  return {
   clause:`EXISTS(
    SELECT 1 FROM oa_operators p JOIN auth_emails e ON e.person_id=p.id
    JOIN auth_group_members m ON m.person_id=p.id JOIN auth_password_groups g ON g.group_id=m.group_id
-   WHERE p.id=? AND p.status='active' AND NOT EXISTS(SELECT 1 FROM auth_password_policy_versions) AND e.proof_kind='work' AND e.verified_at>? AND e.verified_at<=?
+   WHERE p.id=? AND p.status='active' AND NOT EXISTS(SELECT 1 FROM auth_password_policy_versions) AND NOT (${recoveryDefaultClause}) AND e.proof_kind='work' AND e.verified_at>? AND e.verified_at<=?
    AND EXISTS(SELECT 1 FROM auth_passkeys k WHERE k.person_id=p.id)
    AND NOT EXISTS(SELECT 1 FROM auth_onboarding h WHERE h.person_id=p.id AND (h.start_at>? OR h.rescinded_at IS NOT NULL))
    AND (p.role='owner' OR NOT EXISTS(SELECT 1 FROM oa_domain_rules r WHERE r.domain=substr(p.email,instr(p.email,'@')+1)))
@@ -50,7 +50,7 @@ export async function configurePasswordGroup(ctx,request,data) {
  const {groupId,enabled}=data??{};
  if(typeof groupId!=='string'||![true,false,'true','false'].includes(enabled))fail('invalid_password_group');
  const enable=enabled===true||enabled==='true',guard=authority(ctx,s,['owner','admin']);
- const unpublished='NOT EXISTS(SELECT 1 FROM auth_password_policy_versions)';
+ const unpublished=`NOT EXISTS(SELECT 1 FROM auth_password_policy_versions) AND NOT (${recoveryDefaultClause})`;
  const statement=enable
   ?ctx.db.prepare(`INSERT INTO auth_password_groups(group_id) SELECT id FROM auth_groups WHERE id=? AND ${guard.clause} AND ${unpublished} ON CONFLICT DO NOTHING`)
   :ctx.db.prepare(`DELETE FROM auth_password_groups WHERE group_id=? AND ${guard.clause} AND ${unpublished}`);
@@ -68,7 +68,7 @@ export async function configurePasswordGroup(ctx,request,data) {
 }
 
 export async function passwordAccountModel(ctx,s) {
- const eligible=eligibility(ctx,s.person_id);
+ const eligible=groupPasswordGuard(ctx,s.person_id);
  if(!(await one(ctx,`SELECT ${eligible.clause} AS held`,...eligible.args)).held)return null;
  const stored=await one(ctx,'SELECT locked_until FROM auth_password_credentials WHERE person_id=?',s.person_id);
  return {
@@ -84,10 +84,10 @@ export async function setPassword(ctx,request,data) {
  const {password,confirmation}=data??{};
  if(!validPassword(password)||[...password].length<MIN_LENGTH)fail('invalid_password_length');
  if(password!==confirmation)fail('password_confirmation_mismatch');
- const eligible=eligibility(ctx,s.person_id);
+ const eligible=groupPasswordGuard(ctx,s.person_id);
  if(!(await one(ctx,`SELECT ${eligible.clause} AS held`,...eligible.args)).held)fail('password_not_enabled',403);
  const salt=crypto.getRandomValues(new Uint8Array(32)),verifier=await derive(password,salt);
- const guard=authority(ctx,s),current=eligibility(ctx,s.person_id);
+ const guard=authority(ctx,s),current=groupPasswordGuard(ctx,s.person_id);
  guard.clause+=` AND ${current.clause}`;guard.args.push(...current.args);
  await factorCommit(ctx,s,guard,'password_set',(q,held)=>[
   q(`INSERT INTO auth_password_credentials(person_id,revision,salt,verifier) SELECT ?,?,?,? WHERE ${held}
@@ -102,14 +102,14 @@ export async function signInWithPassword(ctx,request,data) {
  const address=email(data?.email),password=data?.password;
  if(!address||address.length>254||!validPassword(password)||!password.length)refused();
  const person=await one(ctx,"SELECT id,email,role,version FROM oa_operators WHERE email=? AND status='active'",address);
- const eligible=eligibility(ctx,person?.id??null);
+ const eligible=groupPasswordGuard(ctx,person?.id??null);
  const stored=await one(ctx,`SELECT revision,salt,verifier,locked_until FROM auth_password_credentials WHERE person_id=? AND ${eligible.clause}`,person?.id??null,...eligible.args);
  const usable=stored&&stored.locked_until<=ctx.now()&&await permitsSession(ctx,person,null);
  const actual=await derive(password,usable?unb64(stored.salt):DUMMY_BYTES);
  const matches=timingSafeEqual(actual,usable?unb64(stored.verifier):DUMMY_BYTES);
  if(!usable)refused();
 
- const now=ctx.now(),current=eligibility(ctx,person.id);
+ const now=ctx.now(),current=groupPasswordGuard(ctx,person.id);
  const credential='person_id=? AND revision=? AND locked_until<=?';
  const credentialArgs=[person.id,stored.revision,now];
  if(!matches) {

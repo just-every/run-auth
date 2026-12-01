@@ -20,6 +20,14 @@ An administrator can enable web password sign-in for a group under **Sign-in met
 
 Ten consecutive failures lock password sign-in for 15 minutes. A passkey still works during that time. Apps that require a stronger factor keep that requirement. Losing your last enabled group ends your Auth password sessions.
 
+## Workforce passwords
+
+An employer owner can enable **Workforce passwords** on **Sign-in methods** using a passkey and a fresh email confirmation. Eligible employees with a registered passkey can then open **Use a workforce password** on `/signin` and choose **Reset or unlock your password**. Confirm your work email in that browser and use the passkey registered to your account. Choose **Set or reset with passkey** to set a password of at least 12 characters, or **Unlock with passkey** to keep your existing password after ten failed sign-in attempts.
+
+Published password policies govern employee eligibility, minimum length and lockout. Where no policy has been published, existing group opt-ins remain in force. Employers without existing group opt-ins can enable workforce password sign-in with recovery using the hosted default.
+
+Resetting takes effect immediately for hosted Auth sign-in and ends your existing password-based Auth sessions. Unlocking keeps the current password and sessions. Password sign-in is for employees on the native Auth sign-in path. Administrators, delegated roles and employees with a required sign-in provider use their existing sign-in and recovery methods.
+
 ## Changes that need a fresh email confirmation
 
 Registering a passkey, completing or approving a recovery, and every administrator change (people, roles, domains and provider rules) also need an email confirmation in the same browser within the last ten minutes. If Auth asks, choose **Confirm my email** on **Sign-in methods**, open the link, then try again.

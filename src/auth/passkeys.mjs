@@ -60,24 +60,33 @@ export async function registrationVerify(ctx,request,data) {
 }
 export async function authenticationOptions(ctx,request,data={}) {
  const current=await session(ctx,request);
- const raw=random(), options=await generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required'});
+ const raw=random(), options=await passkeyAuthenticationOptions(ctx);
  const returnTo=returnPath(data.returnTo),login=await pendingAuthorizationLogin(ctx,request,returnTo);
  const countryStepUp=login?.countryStepUp;
  const token=await challenge(ctx,'authenticate',countryStepUp?.personId??null,await hash(raw),{challenge:options.challenge,returnTo,upstreamProofId:current?.upstream_proof_id||null,localEmailSessionId:freshLocalEmail(ctx,current)?current.id:null,
   ...(countryStepUp?{countryStepUp:{...countryStepUp,expiresAt:login.expiresAt}}:{})});
  return json({options,transaction:token},200,{'set-cookie':cookie(ctx,bindingName(ctx),raw,600)});
 }
+export function passkeyAuthenticationOptions(ctx) {
+ return generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required'});
+}
+export async function verifyPasskeyAssertion(ctx,expectedChallenge,response,personId=null) {
+ const id=typeof response?.id==='string'?response.id:'';
+ const key=await one(ctx,'SELECT * FROM auth_passkeys WHERE id=? AND (? IS NULL OR person_id=?)',id,personId,personId);
+ if(!key)fail('invalid_passkey');
+ let checked; try {checked=await verifyAuthenticationResponse({response,expectedChallenge,expectedOrigin:ctx.origin,expectedRPID:new URL(ctx.origin).hostname,requireUserVerification:true,credential:{id:key.id,publicKey:unb64(key.public_key),counter:key.counter,transports:JSON.parse(key.transports)}});} catch{fail('invalid_passkey');}
+ if(!checked.verified) fail('invalid_passkey');
+ return {key,counter:checked.authenticationInfo.newCounter};
+}
 export async function authenticationVerify(ctx,request,data) {
  const bound=await binding(ctx,request),tx=await consumeChallenge(ctx,data.transaction,'authenticate',bound);
- const key=await one(ctx,'SELECT * FROM auth_passkeys WHERE id=?',data.response?.id || ''); if(!key) fail('invalid_passkey');
- let checked; try {checked=await verifyAuthenticationResponse({response:data.response,expectedChallenge:tx.payload.challenge,expectedOrigin:ctx.origin,expectedRPID:new URL(ctx.origin).hostname,requireUserVerification:true,credential:{id:key.id,publicKey:unb64(key.public_key),counter:key.counter,transports:JSON.parse(key.transports)}});} catch{fail('invalid_passkey');}
- if(!checked.verified) fail('invalid_passkey');
+ const {key,counter}=await verifyPasskeyAssertion(ctx,tx.payload.challenge,data.response);
  const risk=tx.payload.countryStepUp;
  if(risk&&(risk.personId!==key.person_id||risk.country!==(ctx.requestCountry??null)||risk.expiresAt<=ctx.now()))fail('country_passkey_context_changed',403);
  const person=await one(ctx,"SELECT * FROM oa_operators WHERE id=? AND status='active'",key.person_id);if(!person)fail('account_unavailable',403);
  await requirePolicy(ctx,person,tx.payload.upstreamProofId);
  if(tx.payload.upstreamProofId&&!await upstreamProof(ctx,person.id,tx.payload.upstreamProofId))fail('upstream_proof_expired',403);
- const result=await run(ctx,'UPDATE auth_passkeys SET counter=?,last_used_at=? WHERE id=? AND counter=?',checked.authenticationInfo.newCounter,ctx.now(),key.id,key.counter); if(!result.meta.changes) fail('passkey_changed');
+ const result=await run(ctx,'UPDATE auth_passkeys SET counter=?,last_used_at=? WHERE id=? AND counter=?',counter,ctx.now(),key.id,key.counter); if(!result.meta.changes) fail('passkey_changed');
  const proof=await one(ctx,'SELECT verified_at FROM auth_emails WHERE person_id=?',person.id);
  const countryProof=risk?{id:risk.proofId,expiresAt:risk.expiresAt,verifiedAt:ctx.now()}:null;
  if(!proof || ctx.now()-proof.verified_at>=EMAIL_MAX_AGE){

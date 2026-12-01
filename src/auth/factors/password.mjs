@@ -11,7 +11,7 @@ const iterations=600000;
 const dummySalt=new Uint8Array(32);
 const dummyVerifier=new Uint8Array(32);
 const passwordValue=value=>typeof value==='string'&&value.length>0&&value.length<=1024?value:null;
-const derive=(value,salt)=>new Promise((resolve,reject)=>{
+export const derivePasswordVerifier=(value,salt)=>new Promise((resolve,reject)=>{
  pbkdf2(value,salt,iterations,32,'sha256',(error,key)=>error?reject(error):resolve(key));
 });
 const credentials=(ctx,id)=>one(ctx,'SELECT * FROM auth_password_credentials WHERE person_id=?',id);
@@ -40,7 +40,7 @@ export async function setPassword(ctx,request,data) {
  if([...value].length<rule.policy.minLength||rule.policy.required.some(kind=>!passwordCharacters[kind].test(value)))fail('weak_password');
 
  const previous=await credentials(ctx,s.person_id),revision=random();
- const salt=crypto.getRandomValues(new Uint8Array(32)),verifier=b64(await derive(value,salt));
+ const salt=crypto.getRandomValues(new Uint8Array(32)),verifier=b64(await derivePasswordVerifier(value,salt));
  const proof=authority(ctx,s),effective=passwordRuleGuard(ctx,s.person_id,rule);
  const guard={clause:`${proof.clause} AND ${effective.clause}
  AND (SELECT revision FROM auth_password_credentials WHERE person_id=?) IS ?`,
@@ -67,7 +67,7 @@ export async function passwordSignIn(ctx,request,data) {
  const rule=person&&await passwordRule(ctx,person.id);
  const stored=rule?.enabled?await credentials(ctx,person.id):null;
  // Unknown, disabled, and locked accounts use the same denial and key derivation.
- const key=await derive(value,stored?unb64(stored.salt):dummySalt);
+ const key=await derivePasswordVerifier(value,stored?unb64(stored.salt):dummySalt);
  const verified=timingSafeEqual(key,stored?unb64(stored.verifier):dummyVerifier);
  if(!stored)return refused();
  const now=ctx.now();

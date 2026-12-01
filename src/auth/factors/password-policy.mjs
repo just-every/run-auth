@@ -6,8 +6,10 @@ import {factorCommit} from './writes.mjs';
 const defaults={enabled:false,defaultPolicy:{minLength:12,required:[],lockoutAttempts:10,lockoutMinutes:15},groupPolicies:[]};
 const defaultSettings=JSON.stringify(defaults);
 const latest='SELECT revision,settings FROM auth_password_policy_versions ORDER BY sequence DESC LIMIT 1';
-const latestRevision=`COALESCE((SELECT revision FROM (${latest})),'unpublished')`;
-const settingsSource=`SELECT COALESCE(revision,'unpublished') AS revision,COALESCE(settings,?) AS settings
+export const recoveryDefaultClause="EXISTS(SELECT 1 FROM auth_settings WHERE key='workforce_passwords' AND value='on')";
+const fallbackRevision=`CASE WHEN ${recoveryDefaultClause} THEN 'recovery-default' ELSE 'unpublished' END`;
+const latestRevision=`COALESCE((SELECT revision FROM (${latest})),${fallbackRevision})`;
+const settingsSource=`SELECT COALESCE(revision,${fallbackRevision}) AS revision,COALESCE(settings,CASE WHEN ${recoveryDefaultClause} THEN json_set(?,'$.enabled',json('true'),'$.defaultPolicy.lockoutMinutes',NULL) ELSE ? END) AS settings
  FROM (SELECT 1) LEFT JOIN (${latest}) ON TRUE`;
 
 export const passwordCharacters={
@@ -32,11 +34,11 @@ function activeWorkers(ctx) {
 }
 
 async function current(ctx) {
- const row=await one(ctx,settingsSource,defaultSettings);
+ const row=await one(ctx,settingsSource,defaultSettings,defaultSettings);
  return {revision:row.revision,...JSON.parse(row.settings)};
 }
 export async function passwordPolicyPublished(ctx) {
- return Boolean(await one(ctx,'SELECT 1 FROM auth_password_policy_versions LIMIT 1'));
+ return Boolean(await one(ctx,`SELECT 1 WHERE EXISTS(SELECT 1 FROM auth_password_policy_versions) OR ${recoveryDefaultClause}`));
 }
 export async function passwordsEnabled(ctx) {
  return (await current(ctx)).enabled;
@@ -44,7 +46,7 @@ export async function passwordsEnabled(ctx) {
 export async function passwordRule(ctx,personId) {
  const workers=activeWorkers(ctx);
  const row=await one(ctx,`SELECT config.*, ${matchingPolicy('config.settings','p.id')} AS matched
- FROM oa_operators p CROSS JOIN (${settingsSource}) config WHERE p.id=? AND ${workers.clause}`,defaultSettings,personId,...workers.args);
+ FROM oa_operators p CROSS JOIN (${settingsSource}) config WHERE p.id=? AND ${workers.clause}`,defaultSettings,defaultSettings,personId,...workers.args);
  if(!row)return null;
  const {enabled,defaultPolicy}=JSON.parse(row.settings);
  return {enabled,revision:row.revision,policy:row.matched?JSON.parse(row.matched):defaultPolicy};
@@ -53,10 +55,10 @@ export async function passwordRule(ctx,personId) {
 // A credential write's policy decision still has to hold after hashing finishes.
 export function passwordRuleGuard(ctx,personId,rule) {
  const workers=activeWorkers(ctx);
- return {clause:`EXISTS(SELECT 1 FROM oa_operators p CROSS JOIN (${latest}) config
- WHERE p.id=? AND ${workers.clause} AND config.revision=?
+ return {clause:`EXISTS(SELECT 1 FROM oa_operators p CROSS JOIN (${settingsSource}) config
+ WHERE p.id=? AND ${workers.clause} AND config.revision=? AND json_extract(config.settings,'$.enabled')=1
  AND json_extract(${matchingPolicy('config.settings','p.id')},'$.groupId') IS ?)`,
- args:[personId,...workers.args,rule.revision,rule.policy.groupId??null]};
+ args:[defaultSettings,defaultSettings,personId,...workers.args,rule.revision,rule.policy.groupId??null]};
 }
 
 function normalizeRule(raw) {
@@ -129,7 +131,7 @@ export async function passwordPolicyAction(ctx,request,data,publish) {
   args:[...guard.args,published.revision,encoded,groupLabels.groups,encoded,...liveWorkers.args,assignments.people]};
  await factorCommit(ctx,s,writeGuard,'password_policy_published',(q,held)=>[
   q(`INSERT INTO auth_password_policy_versions(revision,settings) SELECT ?,? WHERE ${held}`,revision,encoded),
-  ...(!settings.enabled||published.revision==='unpublished'?[q(`UPDATE auth_sessions SET revoked_at=? WHERE ${passwordSessions} AND revoked_at IS NULL AND ${held}`,ctx.now())]:[]),
+  ...(!settings.enabled||['unpublished','recovery-default'].includes(published.revision)?[q(`UPDATE auth_sessions SET revoked_at=? WHERE ${passwordSessions} AND revoked_at IS NULL AND ${held}`,ctx.now())]:[]),
  ],{authorityGuard:guard,subject:revision,conflict:'password_preview_required'});
  return json({ok:true,revision});
 }

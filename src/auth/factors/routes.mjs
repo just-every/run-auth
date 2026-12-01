@@ -10,6 +10,7 @@ import {configurePolicy,policyModel} from './policy.mjs';
 import {passwordModel,setPassword} from './password.mjs';
 import {configurePasswordGroup} from './password-groups.mjs';
 import {passwordPolicyAction,passwordPolicyModel} from './password-policy.mjs';
+import {configurePasswords,passwordRecoveryEnabled} from './passwords.mjs';
 
 const recoveryGuard="EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='member' AND status='active') AND NOT EXISTS(SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL)";
 async function recoveryEligible(ctx,s) {return Boolean((await one(ctx,`SELECT ${recoveryGuard} AS held`,s.person_id,s.person_id)).held);}
@@ -24,7 +25,7 @@ export async function factorsModel(ctx,s) {
  assurance:{passkey:'phishing-resistant',totp:'one-time code; not phishing-resistant',recovery:'enrollment only; never administrator access'},
  password:await passwordModel(ctx,s),
  ...(hardware&&['owner','admin'].includes(s.role)?{passwordPolicies:await passwordPolicyModel(ctx)}:{}),
- ...(s.role==='owner'&&hardware?await policyModel(ctx):{}),
+ ...(s.role==='owner'&&hardware?{...await policyModel(ctx),passwordsEnabled:await passwordRecoveryEnabled(ctx)}:{}),
  ...(hardware&&['owner','admin'].includes(s.role)?{countryPolicy:await countryPolicy(ctx)}:{})};
 }
 export async function factorsRead(ctx,request) {return json(await factorsModel(ctx,await requireSession(ctx,request)));}
@@ -32,6 +33,7 @@ export async function factorsAction(ctx,request,path,data) {
  if(path==='/country-policy')return configureCountryPolicy(ctx,request,data);
  if(path==='/password/group')return configurePasswordGroup(ctx,request,data);
  if(path==='/password/set')return setPassword(ctx,request,data);
+ if(path==='/password/configure')return configurePasswords(ctx,request,data);
  if(path==='/policy')return configurePolicy(ctx,request,data);
  if(path==='/password/preview'||path==='/password/publish')return passwordPolicyAction(ctx,request,data,path==='/password/publish');
  if(path==='/totp/verify')return verifyTotp(ctx,request,data);

@@ -411,6 +411,9 @@ export interface SignInPageModel {
   language?: import('../auth/display-language.mjs').DisplayLanguage
   reproof?: string
   stepup?: string
+  passwordRecoveryEnabled?: boolean
+  passwordRecovery?: boolean
+  passwordEmailConfirmed?: boolean
   issuer?: string
   passwordEnabled?: boolean
   returnTo?: string
