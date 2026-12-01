@@ -1,3 +1,4 @@
+import {countryProofWrite} from './factors/country.mjs';
 import {sessionPass,rebindSession} from './temporary-passes/enrollment.mjs';
 import {capabilityGuard} from './temporary-passes/authority.mjs';
 import {notifyNewDevice} from './notifications/index.mjs';
@@ -41,7 +42,7 @@ export async function prepareSession(ctx,personId,amr,upstreamProofId=null,{loca
 
 export async function createSession(ctx,...args) {
  const prepared=await prepareSession(ctx,...args),source=args[3]?.sourceSession;
- const [inserted]=await ctx.db.batch([prepared.statement,...prepared.passkeyProofs,...rebindSession(ctx,source,prepared.id)]);
+ const [inserted]=await ctx.db.batch([prepared.statement,...prepared.passkeyProofs,...(args[3]?.countryProof?[countryProofWrite(ctx,prepared.id,args[3].countryProof)]:[]),...rebindSession(ctx,source,prepared.id)]);
  if(!inserted.meta.changes)fail('session_authority_changed',403);
  const deviceHeader=await notifyNewDevice(ctx,{personId:args[0],sessionId:prepared.id,request:args[3]?.request,app:args[3]?.app});
  return {id:prepared.id,header:prepared.header,deviceHeader};

@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 51; missing: 17; total: 105.
+Done: 37; partial: 52; missing: 16; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ Done: 37; partial: 51; missing: 17; total: 105.
 | AUTH-AUTHENTICATOR-001 | Push authenticator in the Auth mobile app | missing |
 | AUTH-POLICY-001 | Conditional access and session policy | partial |
 | AUTH-ABUSE-001 | Automated attack protection | partial |
-| AUTH-RISK-001 | Named sign-in behavior signals | missing |
+| AUTH-RISK-001 | Named sign-in behavior signals | partial |
 | AUTH-NOTIFY-001 | Employee security notifications and suspicious-activity reports | partial |
 | AUTH-LOGOUT-002 | Universal logout from connected SaaS for a compromised account | partial |
 | AUTH-SAML-001 | SAML 2.0 workforce identity provider | done |

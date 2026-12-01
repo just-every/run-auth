@@ -1,3 +1,4 @@
+import {countryDecision,countryDecisionAudit,countryHistoryWrite} from '../factors/country.mjs';
 import {factorAssurance,factorPolicyGuard,factorMethods} from '../factors/policy.mjs';
 import {appAccess,appAccessGuard} from '../onboarding/gate.mjs';
 import {offlineAuthorization,profileFor} from '../tokens/consent.mjs';
@@ -72,6 +73,7 @@ export async function genericAuthorize(ctx,request,login,client) {
  const prompts=(q.get('prompt')||'').split(' ').filter(Boolean),age=q.get('max_age');
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
+ if(login?.countryStepUp&&login.countryStepUp.personId!==s?.person_id)return error('access_denied');
  const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
  const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
  if(!s||(!fresh&&(prompts.includes('login')||maxAge===0))||tooOld) {
@@ -79,16 +81,31 @@ export async function genericAuthorize(ctx,request,login,client) {
   return beginAuthorizationLogin(ctx,request,s,Boolean(s));
  }
  if(!await appAccess(ctx,s))return error('access_denied');
- if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
  if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
- if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client);
+ const country=await countryDecision(ctx,s,login);
+ if(['passkey','deny'].includes(country.result)) {
+  await countryDecisionAudit(ctx,s,client.app_id,country);
+  if(country.result==='deny')return error('access_denied');
+  if(prompts.includes('none'))return error('interaction_required');
+  return beginAuthorizationLogin(ctx,request,s,false,country.stepUp);
+ }
+ if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
+ if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client,login,country.guard);
  let code;
  if(type.includes('code')) {
   code=random();
-  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);gate.clause+=` AND ${factorGate.clause}`;gate.args.push(...factorGate.args);const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause}`,await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args);if(!inserted.meta.changes)return error('access_denied');
+  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);
+  const insert=ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${country.guard.clause}`).bind(await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...country.guard.args);
+  const [inserted]=await ctx.db.batch([insert,...(front?[]:countryHistoryWrite(ctx,s,country,'changes()=1'))]);
+  if(!inserted.meta.changes)return error('access_denied');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
+ if(front) {
+  if(!(await one(ctx,`SELECT ${country.guard.clause} AS held`,...country.guard.args)).held)return error('access_denied');
+  for(const statement of countryHistoryWrite(ctx,s,country,country.guard.clause,country.guard.args))await statement.run();
+ }
+ if(country.detail)await countryDecisionAudit(ctx,s,client.app_id,country);
  await audit(ctx,s.person_id,'oidc_authorized',client.app_id);
  return respond(ctx,uri,mode,{code,...issued,state});
 }
