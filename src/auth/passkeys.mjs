@@ -1,3 +1,4 @@
+import branding from '../branding.json' with { type: 'json' };
 import {enrollmentGuard as temporaryEnrollmentGuard,completeEnrollment as completeTemporaryEnrollment} from './temporary-passes/enrollment.mjs';
 import {enrollmentGuard,completeEnrollment} from './recovery-cases/index.mjs';
 import {notifySecurity,notificationApp} from './notifications/index.mjs';
@@ -24,7 +25,7 @@ async function enrollmentSession(ctx,request) {
 }
 export async function registrationOptions(ctx,request) {
  const s=await enrollmentSession(ctx,request), raw=random();
- const options=await generateRegistrationOptions({rpName:'Auth',rpID:new URL(ctx.origin).hostname,userID:utf8.encode(s.person_id),userName:s.email,userDisplayName:s.display_name,supportedAlgorithmIDs:[-7,-257],attestationType:'none',authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:(await all(ctx,'SELECT id,transports FROM auth_passkeys WHERE person_id=?',s.person_id)).map(p=>({id:p.id,transports:JSON.parse(p.transports)}))});
+ const options=await generateRegistrationOptions({rpName:branding.name,rpID:new URL(ctx.origin).hostname,userID:utf8.encode(s.person_id),userName:s.email,userDisplayName:s.display_name,supportedAlgorithmIDs:[-7,-257],attestationType:'none',authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:(await all(ctx,'SELECT id,transports FROM auth_passkeys WHERE person_id=?',s.person_id)).map(p=>({id:p.id,transports:JSON.parse(p.transports)}))});
  // The challenge belongs to this session and its authority snapshot; it is stored
  // only while that authority and its fresh local proof hold.
  const guard=await temporaryEnrollmentGuard(ctx,s)??await enrollmentGuard(ctx,s)??authority(ctx,s),token=await challenge(ctx,'register',s.person_id,await hash(raw),{challenge:options.challenge,sessionId:s.id,amr:s.amr,personVersion:s.person_version},600000,guard);

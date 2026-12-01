@@ -22,13 +22,52 @@
       const refusals = Array.isArray(body?.refusals) ? body.refusals.join('; ') : ''
       const message = body?.error === 'local_email_step_up_required'
         ? 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.'
-        : body?.error === 'preview_changed' ? 'The directory changed since this preview. Preview again.' : refusals || body?.error || 'Auth could not complete that request.'
+        : body?.error === 'preview_changed' ? 'The directory changed since this preview. Preview again.'
+        : body?.error === 'attribute_type_fixed' ? 'This field key already has a type and choices. Use a new key to define a different field.'
+        : refusals || body?.error || 'Auth could not complete that request.'
       throw new Error(message)
     }
     return body
   }
   const text = (tag, value, className) => { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el }
   const names = list => list.map(item => item.name ?? item.app ?? item.email).join(', ')
+
+  const attribute = document.querySelector('[data-directory-attribute]')
+  if (attribute) {
+    const choices = attribute.querySelector('[data-attribute-choices]')
+    const editable = attribute.querySelector('[data-attribute-editable]')
+    const update = () => {
+      choices.hidden = attribute.elements.type.value !== 'choice'
+      attribute.elements.choices.disabled = choices.hidden
+      attribute.elements.choices.required = !choices.hidden
+      editable.hidden = attribute.elements.visibility.value !== 'employee'
+      attribute.elements.employeeEditable.disabled = editable.hidden
+    }
+    update()
+    attribute.addEventListener('change', update)
+    attribute.addEventListener('submit', async event => {
+      event.preventDefault()
+      const button = event.submitter
+      const { name, label, type, visibility } = Object.fromEntries(new FormData(attribute))
+      const values = attribute.elements.choices.value.split('\n').map(value => value.trim()).filter(Boolean)
+      if (type === 'choice' && !values.length) {
+        status('Enter at least one choice.', 'error')
+        return
+      }
+      if (button) button.disabled = true
+      try {
+        await post(attribute.action, {
+          name, label, type, visibility,
+          choices: type === 'choice' ? values : undefined,
+          employeeEditable: visibility === 'employee' && attribute.elements.employeeEditable.checked,
+        })
+        window.location.reload()
+      } catch (error) {
+        status(error.message, 'error')
+        if (button) button.disabled = false
+      }
+    })
+  }
 
   // Edit dialog: filled from the row, sends only what the administrator changed.
   const editDialog = document.getElementById('edit-dialog')

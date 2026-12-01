@@ -12,6 +12,29 @@ Instead of inviting everyone one by one, choose **Allow a domain** and enter you
 
 **Onboard worker** adds an employee, a contractor or a service identity with their work email, worker type, employment (W-2 or 1099), job title, department, location, manager, start and end dates and any custom attributes you defined. They get one invitation, and every group whose rule matches them is evaluated at once. An address that already belongs to someone is refused, never merged: a former worker's address asks you to rehire that person instead.
 
+## Custom directory attributes
+
+Sign in as an owner or administrator with a passkey. In **Sign-in methods**, choose **Confirm my email** and finish the link in the same browser. Repeat this if more than ten minutes have passed before a directory write or people export.
+
+In **People → Directory attributes → Define an attribute**, choose a field key such as `team_assignment`, a visible label and a type. For **Choice**, enter one option per line. Auth stores choices in lowercase. Choose **Administrators** for internal fields, or allow each person to see their own value. The field's type and choices are fixed once saved.
+
+Use **Onboard worker** or **Edit** to set a value. The simpler **Invite person** form takes a name and an email address. Saved values appear under the name in **People**, and the search box matches those values. In **Roles**, **Export scoped people** downloads JSON for people your role can export. Values appear under `fields` with the `x.` prefix, for example `fields["x.team_assignment"]`. The installation's `rer export` backup also includes attribute definitions and values, subject to the [backup boundaries](/docs/backup-and-restore).
+
+For automation operating with a passkey-admin session and fresh email confirmation, send same-origin JSON to `POST /api/auth/directory/attributes`:
+
+```json
+{
+  "name": "team_assignment",
+  "label": "Team assignment",
+  "type": "choice",
+  "choices": ["dispatch", "shop"],
+  "visibility": "admin",
+  "employeeEditable": false
+}
+```
+
+The response returns `key: "x.team_assignment"`. Pass `{"x.team_assignment":"dispatch"}` under `set` when calling `POST /api/auth/directory/onboard` or `POST /api/auth/directory/edit`. For an exact value filter use `GET /api/auth/directory?f.x.team_assignment=dispatch`. The directory API's `q` parameter searches names and email addresses.
+
 ## Edit people, and what overrides what
 
 **Edit** changes a person's name, email, state and values. Each value remembers its source: your own edit (an override), the HR system, the directory feed, or the employee. The highest wins in that order, and when sources disagree the person's row shows **Source conflict**, with the values side by side, until you accept a source's value. People keep one stable identifier through renames, transfers, email changes, suspension, termination and rehire; an email change ends their sessions until they prove the new address.
@@ -24,7 +47,7 @@ Sources identify people by their own id, bound once and never changed. The admin
 
 ## Groups and rules
 
-A group is static (you add people) or follows a rule on directory values. Under **Groups and rules** every member shows why they are in: added by an administrator, or the rule condition they match. Removing someone a rule matches excludes them so the rule does not add them back. Groups have owners and show the apps and app roles assigned to them.
+A group is static (you add people) or follows a rule on directory values. Create the group under **Apps → Groups**. Then in **People → Groups and rules**, choose the group and its field, condition and value. Preview the change before setting the rule. A saved rule is evaluated as people are onboarded or edited. Each member shows why they are in: added by an administrator, or the rule condition they match. Removing someone a rule matches excludes them so the rule does not add them back. Groups have owners and show the apps and app roles assigned to them.
 
 ## Roles
 

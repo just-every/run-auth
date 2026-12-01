@@ -43,16 +43,47 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
- const onboard=async(name,email,kind,employment,department,location)=>{
+ await page.getByText('Define an attribute',{exact:true}).click();
+ const attribute=page.locator('[data-directory-attribute]');
+ await attribute.getByLabel('Field key').fill('shift_area');
+ await attribute.getByLabel('Field label').fill('Shift area');
+ await attribute.getByLabel('Field type').selectOption('choice');
+ await attribute.getByLabel('Choices (one per line)').fill('Packing\nShop floor');
+ await saved(()=>attribute.getByRole('button',{name:'Save attribute'}).click());
+ await expect(page.getByText('Shift area (x.shift_area)')).toBeVisible();
+ assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Packing shift'},headers:{origin:app.origin}})).status(),201);
+ await page.reload();
+ const rule=page.locator('[data-group-rule]');
+ await rule.getByLabel('Where').selectOption({label:'Shift area'});await rule.getByLabel('Value').fill('packing');
+ await rule.getByRole('button',{name:'Preview rule'}).click();
+ await expect(rule.locator('[data-rule-result]')).toContainText('Joins: no one');
+ await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
+ const onboard=async(name,email,kind,employment,department,location,area)=>{
   await page.locator('[data-open-dialog="onboard-dialog"]').click();
   const dialog=page.locator('#onboard-dialog');
   await dialog.getByLabel('Name',{exact:true}).fill(name);await dialog.getByLabel('Work email').fill(email);await dialog.getByLabel('Worker type').selectOption(kind);await dialog.getByLabel('Employment').selectOption(employment);
   await dialog.getByLabel('Department').fill(department);await dialog.getByLabel('Location').fill(location);
+  await dialog.getByLabel('Shift area').selectOption(area);
   await saved(()=>dialog.getByRole('button',{name:'Onboard worker'}).click());
  };
- await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US');
- await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK');
+ await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','packing');
+ await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','shop floor');
  await expect(row('Erin Park')).toContainText('Employee · Engineering · US');await expect(row('Cole Reed')).toContainText('Contractor · Engineering · UK');
+ await expect(row('Erin Park')).toContainText('Shift area: packing');
+ const search=page.getByRole('searchbox',{name:'Search people'});
+ await search.fill('packing');await expect(row('Erin Park')).toBeVisible();await expect(row('Cole Reed')).toBeHidden();
+ await search.clear();await expect(row('Cole Reed')).toBeVisible();
+ const packing=page.locator('.group-row',{hasText:'Packing shift'});
+ await expect(packing).toContainText('erin@northwind.example.com');await expect(packing).not.toContainText('cole@contractors.example.com');
+ const filtered=await context.request.get(app.origin+'/api/auth/directory?f.x.shift_area=packing');
+ assert.equal(filtered.status(),200);
+ const {people:packers}=await filtered.json();
+ assert.equal(packers.length,1);
+ const [packer]=packers;
+ assert.equal(packer.email,'erin@northwind.example.com');
+ const exported=await context.request.get(app.origin+'/api/auth/roles/export?personId='+packer.id);
+ assert.equal(exported.status(),200);
+ assert.equal((await exported.json()).people[0].fields['x.shift_area'],'packing');
  // Erin accepts her invitation: the same member, now active.
  const employee=await browser.newContext();
  assert.equal((await employee.request.post(app.origin+'/auth/identity/email/request',{data:{email:'erin@northwind.example.com'},headers:{origin:app.origin}})).status(),202);
@@ -61,7 +92,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  // A group and its rule, previewed before it is set.
  assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Engineering staff'},headers:{origin:app.origin}})).status(),201);
  await page.reload();
- const rule=page.locator('[data-group-rule]');
+ await rule.getByLabel('Group').selectOption({label:'Engineering staff'});
  await rule.getByLabel('Where').selectOption({label:'Department'});await rule.getByLabel('Value').fill('Engineering');
  await rule.getByRole('button',{name:'Preview rule'}).click();
  await expect(rule.locator('[data-rule-result]')).toContainText('erin@northwind.example.com');await expect(page.locator('.group-row',{hasText:'Static group'})).toBeVisible();

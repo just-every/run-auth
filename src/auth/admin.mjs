@@ -1,3 +1,5 @@
+import branding from '../branding.json' with { type: 'json' };
+import {escapeHtml} from '../modules/operator-auth/http.mjs';
 import {factorsModel} from './factors/routes.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
@@ -120,7 +122,7 @@ export async function model(ctx,request,page='account') {
 // The one invitation message, from People and from move-in alike.
 export async function sendInvitation(ctx,address) {
  await syncObligations(ctx);
- if(ctx.mail)await ctx.mail({to:address,subject:'You are invited to Auth',text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:'<p>You are invited to Auth. Sign in with your email address to accept.</p>'});
+ if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
 const ADMIN_ACTIONS=['/people/invite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
 const OWNER_ACTIONS=['/people/role','/keys/stage','/keys/retire'];

@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
@@ -16,10 +16,16 @@ const foundation = operatorInstaller({
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  const path = join(root, 'src/branding.json');
+  const branding = JSON.parse(await readFile(path, 'utf8'));
+  branding.name = input.APP_NAME ?? branding.name;
+  branding.primaryColor = input.PRIMARY_COLOR ?? branding.primaryColor;
+  await writeFile(path, JSON.stringify(branding, null, 2) + '\n');
  },
 });
-const lifecycle = { ...foundation, ...localInstaller({ ...foundation.hooks, signIn: browserSignIn }), install: browserInstaller(foundation.install) };
+// Auth claims the owner through the emitted Worker during setup. The managed
+// dev command supplies its own Vite target after setup.
+const lifecycle = { ...foundation, ...localInstaller({ ...foundation.hooks, start: previewTarget, signIn: browserSignIn }), install: browserInstaller(foundation.install) };
 // Append newly declared managed secrets on setup reruns; the shared writer
 // preserves existing generated values and unchanged settings bytes.
 lifecycle.settings.keepExisting = false;
@@ -39,5 +45,5 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // A fresh checkout serves on localhost: WebAuthn refuses 127.0.0.1 as a relying-party ID,
  // so passkeys need a domain. A saved origin and an explicit --host keep theirs.
  host: 'localhost',
- product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
+ product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
 });

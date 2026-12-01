@@ -30,7 +30,7 @@ pnpm exec rer setup --owner-email you@example.com --non-interactive
 pnpm exec rer dev --non-interactive
 ```
 
-If you already cloned the repository, start at the install command. `pnpm exec rer` uses the checkout's pinned CLI and works without a global `rer` command. On a headless machine, `--non-interactive` prevents setup from trying to open a browser after claiming the owner.
+If you already cloned the repository, start at the install command. `pnpm exec rer` uses the checkout's pinned CLI and works without a global `rer` command. Use `--non-interactive` in a headless shell to run setup with the supplied email and open the dev URL manually.
 
 If the CLI cannot download pnpm but npm can reach your configured registry, install both pinned tools in a user-owned directory and retry from the checkout:
 
@@ -44,7 +44,13 @@ Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-To exercise first enrollment, run `pnpm exec rer dev --stop` if dev is already running, then `pnpm exec rer dev --login --non-interactive`. Open its `RER_OPEN` URL in a browser on the same machine to unlock the local outbox. Use the sign-in link at the top of the outbox, enter your owner email, then return to the outbox and open the newest message in that same browser. Confirm your email, finish `/setup`, then register a passkey in **Sign-in methods**. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail.
+To exercise first enrollment, open the private `RER_OPEN` URL and go to `/__dev/outbox` on the same localhost address. Follow **Request an Auth sign-in link in this browser** at the top of the outbox and enter your owner email. Return to the outbox in that same browser. Choose **Read message** on the newest sign-in message, then **Open this link**. Confirm your email, finish `/setup`, then register a passkey in **Sign-in methods**. Subsequent administrator sign-in requires a passkey. The local outbox sends no external mail.
+
+## Adapt Auth to your business
+
+Change the installation brand in [`src/branding.json`](src/branding.json) before setup. `name` is the display name, `primaryColor` is a six-digit hex colour, `tagline` is the short line under the brand and `signInDescription` is the instruction on the sign-in form. Leave the description empty to keep the instruction that names the issuer host. Restart dev after changing branding, and rebuild it into production output. Branding is separate from the issuer host and passkey relying-party ID. If you commit an adaptation in your own checkout, stage any new files before running `node scripts/edition-authoring/cli.mjs lock` and `pnpm check:sources`.
+
+In **People**, [define a directory attribute and use it in a group rule](docs/people.md#custom-directory-attributes). The [Kettle & Crumb example](examples/kettle-and-crumb/) walks through branding, adding and exporting a field, and automatically maintaining a wholesale roster.
 
 ## Implemented and pending
 
