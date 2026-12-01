@@ -40,5 +40,9 @@ test('owner erasure fences a pre-erasure rer archive with its later journal, res
  const {erasurePortability}=await import('./erasure-portability.mjs');await erasurePortability(t);
 });
 
+test('archive restore preserves the replacement requirement and excludes the source temporary pass',async t=>{
+ const {recoveryPortability}=await import('./erasure-portability.mjs');await recoveryPortability(t);
+});
+
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);
