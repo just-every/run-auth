@@ -29,6 +29,12 @@ async function exerciseAuthPages(t) {
  },upstreamProviders:[{id:'company',label:'Company',preset:'google',clientId:'browser-fixture',tokenAuthMethod:'client_secret_basic',clientSecret:'edge-only'},{id:'backup',label:'Backup',preset:'google',clientId:'browser-fixture',tokenAuthMethod:'client_secret_basic',clientSecret:'edge-only'}]});t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
+ const confirmAdminEmail=async()=>{
+  const requested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+  await page.getByRole('button',{name:'Confirm my email',exact:true}).click();assert.equal((await requested).status(),202);
+  const link=await app.link();await page.goto(link.href);
+  await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/app/methods');
+ };
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
@@ -48,6 +54,7 @@ async function exerciseAuthPages(t) {
   await strangerPage.getByRole('button',{name:'Continue to Auth'}).click();
   await expect(strangerPage.getByRole('heading',{name:'Email link could not continue'})).toBeVisible();
   await expect(strangerPage.getByRole('link',{name:'Request a fresh link'})).toHaveAttribute('href','/signin');
+  await strangerPage.waitForLoadState();
   assert.ok(await strangerPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await strangerPage.screenshot({path:join(directory,`email-wrong-browser-${width}.png`),fullPage:true});
  }
@@ -67,7 +74,7 @@ async function exerciseAuthPages(t) {
  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
  await page.getByRole('button',{name:'Register a passkey'}).click();
  const result=await registered.catch(async()=>{throw new Error('Passkey registration failed: '+await page.locator('[data-auth-status]').allTextContents()+JSON.stringify(errors));});assert.equal(result.status(),200);
- await page.waitForTimeout(500);
+ await expect(page.locator('[data-passkey-authenticate]')).toBeVisible();
  await page.goto(app.origin+'/app/account');await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page).toHaveURL(app.origin+'/signin');
  await page.goto(app.origin+'/signin?returnTo=%2Fapp%2Fpeople');
  const authenticated=page.waitForResponse(response=>response.url().endsWith('/passkeys/authenticate/verify'));
@@ -83,10 +90,7 @@ async function exerciseAuthPages(t) {
  await expect(page.locator('[data-auth-status][role="alert"]')).toBeVisible();
  await expect(rules.locator('.domain-rule')).toHaveCount(0);
  await rules.getByRole('link',{name:'Sign-in methods',exact:true}).click();
- const confirmationRequested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
- await page.getByRole('button',{name:'Confirm my email',exact:true}).click();assert.equal((await confirmationRequested).status(),202);
- const confirmationLink=await app.link();await page.goto(confirmationLink.href);
- await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/app/methods');
+ await confirmAdminEmail();
  assert.equal((await context.request.get(app.origin+'/api/auth/people')).status(),200,'local confirmation retains active passkey administration');
  const staged=await context.request.post(app.origin+'/api/auth/keys/stage',{data:{},headers:{origin:app.origin}});assert.equal(staged.status(),201);const stagedKey=await staged.json();
  const publicKeys=await(await context.request.get(app.origin+'/oidc/jwks')).json();assert.ok(publicKeys.keys.some(key=>key.kid===stagedKey.kid));assert.ok(publicKeys.keys.every(key=>!key.d),'admin key stage publishes only public material');
@@ -145,11 +149,18 @@ async function exerciseAuthPages(t) {
 
    await page.screenshot({path:join(directory,`${width}-${theme}-${section}.png`),fullPage:true});
   }
+  const session=await context.request.get(app.origin+'/api/auth/me');assert.equal(session.status(),200);
+  if (!(await session.json()).localEmailConfirmed) {
+   await page.goto(app.origin+'/app/methods');
+   await confirmAdminEmail();
+  }
   await page.goto(app.origin+'/app/people');
   await page.getByRole('button',{name:'Invite person',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Invite person'}),address=`person-${width}-${theme}@example.com`;
   await dialog.getByLabel('Name',{exact:true}).fill(`Person ${width} ${theme}`);await dialog.getByLabel('Email',{exact:true}).fill(address);
-  await dialog.getByRole('button',{name:'Invite person',exact:true}).click();await expect(page.getByText(address,{exact:true})).toBeVisible();
+  const invitation=page.waitForResponse(response=>response.url().endsWith('/api/auth/people/invite'));
+  await dialog.getByRole('button',{name:'Invite person',exact:true}).click();assert.equal((await invitation).status(),201);
+  await page.getByText(address,{exact:true}).waitFor({state:'visible'});
   let awaiting;
   if(width===1440&&theme==='light') {
    awaiting=await browser.newContext();

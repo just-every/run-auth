@@ -24,6 +24,7 @@ export async function temporaryPassJourney({app,browser,page,directory}) {
  const created=page.waitForResponse(r=>r.url().endsWith('/api/auth/people/invite')).then(async r=>{assert.equal(r.status(),201);return r.json();});
  const peopleReloaded=page.waitForEvent('load');
  await dialog.getByRole('button',{name:'Invite person',exact:true}).click();const hire=await created;
+ // The new hire's panel becomes clickable after the invitation form reloads People.
  await peopleReloaded;
  const hirePanel=page.locator('details.panel').filter({hasText:hireAddress});await hirePanel.locator('summary').click();
  await expect(hirePanel.getByText('A temporary access pass is required',{exact:false})).toBeVisible();
@@ -50,13 +51,13 @@ export async function temporaryPassJourney({app,browser,page,directory}) {
   const issuance=helperPage.waitForResponse(r=>r.url().endsWith('/temporary-passes/issue'));await helpPanel.getByRole('button',{name:'Issue temporary pass'}).click();assert.equal((await issuance).status(),201);
   const displayed=helpPanel.locator('[data-temporary-pass-value]');await expect(displayed).not.toHaveValue('');const pass=await displayed.inputValue();await proof(helperPage,'issued-once');
   await hardware(hireContext,hirePage);await hirePage.goto(app.origin+'/signin');await hirePage.getByText('Use a temporary access pass',{exact:true}).click();await hirePage.getByLabel('Temporary access pass',{exact:true}).fill(pass);await proof(hirePage,'hosted-signin');
-  await hirePage.getByRole('button',{name:'Continue to enrollment'}).click();await expect(hirePage).toHaveURL(app.origin+'/app/methods');await expect(hirePage.getByRole('button',{name:'Register a passkey',exact:true})).toHaveCount(0);await proof(hirePage,'work-proof-required');
+  await hirePage.getByRole('button',{name:'Continue to enrollment'}).click();await hirePage.waitForURL(app.origin+'/app/methods');await expect(hirePage.getByRole('button',{name:'Register a passkey',exact:true})).toHaveCount(0);await proof(hirePage,'work-proof-required');
   assert.equal((await hireContext.request.get(app.origin+'/api/auth/organizations')).status(),403);
   const workRequested=hirePage.waitForResponse(r=>r.url().endsWith('/auth/identity/email/request'));await hirePage.getByRole('button',{name:'Confirm my email',exact:true}).click();assert.equal((await workRequested).status(),202);
   await hirePage.goto((await app.link()).href);await hirePage.getByRole('button',{name:'Continue to Auth'}).click();await expect(hirePage).toHaveURL(app.origin+'/app/methods');
   await expect(hirePage.getByRole('button',{name:'Register a passkey',exact:true})).toBeVisible();await proof(hirePage,'verified-enrollment');
   const enrolling=hirePage.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));await hirePage.getByRole('button',{name:'Register a passkey',exact:true}).click();assert.equal((await enrolling).status(),200);
-  await hirePage.waitForTimeout(600);await expect(hirePage.getByText('1 registered',{exact:true})).toBeVisible();await proof(hirePage,'complete');
+  await expect(hirePage.getByText('1 registered',{exact:true})).toBeVisible();await proof(hirePage,'complete');
   assert.equal((await hireContext.request.post(app.origin+'/auth/identity/temporary-pass',{data:{pass},headers})).status(),403,'enrollment cannot reuse the pass');
   await helperPage.reload();await expect(helperPage.locator('#temporary-passes')).toHaveCount(0,'completed hire no longer needs issuance');
  }finally {await helperContext.close();await hireContext.close();}

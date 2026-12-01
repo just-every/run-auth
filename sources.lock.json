@@ -1252,7 +1252,7 @@
       "executable": false
     },
     "scripts/install-terraform-tools.py": {
-      "sha256": "252dac0b4e3325b907420d0eac7aead419102b98d28a772775d13f84e11ba8e9",
+      "sha256": "0f62ebe8fb4a07f9265344be0b24589bc38cd687251dcf6360174aa365dab7bf",
       "executable": false
     },
     "scripts/install.mjs": {
@@ -4632,7 +4632,7 @@
       "executable": false
     },
     "tests/integration/browser.test.mjs": {
-      "sha256": "d566570a785c5e69420ed85a2c5e332dd17da0198da217c4419a6e2626ae4a26",
+      "sha256": "f2fa3eebae7c3d7e675fcbd5788a692331068440b3b6d17f9a883f625483a610",
       "executable": false
     },
     "tests/integration/company-apps-browser.test.mjs": {
@@ -4712,7 +4712,7 @@
       "executable": false
     },
     "tests/integration/helpers/onboarding-journey.mjs": {
-      "sha256": "f6557f4e347600af60753da5c9e471eaaab05d8d320740ddc2cb4b7cc5604e7a",
+      "sha256": "8bf6ff3178a331f2c581a0946fe17bc77feb0ec9757ebd95fe666695948311b4",
       "executable": false
     },
     "tests/integration/helpers/refresh-journey.mjs": {
@@ -4732,7 +4732,7 @@
       "executable": false
     },
     "tests/integration/helpers/temporary-pass-journey.mjs": {
-      "sha256": "bfd942b8af2f536d4da6f92927092026ec2c1e0b7a78ce3d9c1f78d8a51c1d7d",
+      "sha256": "2efe73f22897f15326517c89f7f16f3dbc60d83b43b2a581af61bd503fac9f2e",
       "executable": false
     },
     "tests/integration/helpers/terraform-journey.mjs": {
