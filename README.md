@@ -20,20 +20,21 @@ That one line clones Auth, installs everything, makes you the owner and prints a
 
 ## Start locally with your own owner email
 
-The source lives at [just-every/run-auth](https://github.com/just-every/run-auth). The checkout carries its own copy of rer, so after one command to fetch it, the steps run from the checkout without installing rer:
+Use Node 22.20.0 and pnpm 10.12.4. These commands use the checkout's pinned RER CLI:
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-auth
+git clone https://github.com/just-every/run-auth.git
 cd run-auth
-rer setup --owner-email you@example.com
-rer dev
+pnpm install --frozen-lockfile
+pnpm exec rer setup --owner-email you@example.com
+pnpm exec rer dev
 ```
 
-Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment; setup never rewrites it silently. Maintained runtimes are Node 22.20.0 and pnpm 10.12.4.
+If pnpm is unavailable, use `npm exec --yes --package=pnpm@10.12.4 -- pnpm` in place of `pnpm` in these commands. Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment.
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-For first enrollment, open `/signin`, request an email link and open the link from the gated local outbox in that same browser. Complete `/setup`, open Sign-in methods, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Setup does not issue a sign-in link bound to a CLI process.
+Complete **Finish setup**, then follow the [browser email and passkey steps](docs/getting-started.md#register-your-passkey). Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail.
 
 ## Implemented and pending
 

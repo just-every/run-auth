@@ -19,7 +19,13 @@ const foundation = operatorInstaller({
   await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
  },
 });
-const lifecycle = { ...foundation, ...localInstaller({ ...foundation.hooks, signIn: browserSignIn }), install: browserInstaller(foundation.install) };
+const lifecycle = {
+ ...foundation,
+ // Setup has already built the Worker. Serve that build for the owner claim
+ // and stop it before dev starts its own Vite listener.
+ ...localInstaller({ ...foundation.hooks, start: previewTarget, signIn: browserSignIn }),
+ install: browserInstaller(foundation.install),
+};
 // Append newly declared managed secrets on setup reruns; the shared writer
 // preserves existing generated values and unchanged settings bytes.
 lifecycle.settings.keepExisting = false;

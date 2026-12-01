@@ -12,6 +12,16 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth
 
 That one line installs and runs `rer`, the Run Edit Run command, clones Auth into `run-auth`, installs everything and starts it. Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-auth` does the same. To set Auth up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. Auth runs on macOS, Linux or Windows with WSL2, with git; rer brings pnpm. To start it again later, run `cd run-auth && rer dev`.
 
+If you are adapting an existing checkout, run the pinned commands from its root with Node 22.20.0 and pnpm 10.12.4:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec rer setup --owner-email you@example.com
+pnpm exec rer dev
+```
+
+If pnpm is unavailable, use `npm exec --yes --package=pnpm@10.12.4 -- pnpm` in place of `pnpm`.
+
 The first start installs everything, sets up a local database, makes you the owner and prints two lines:
 
 - `RER_READY` is the address Auth answers on, `http://localhost:` and a port.
@@ -27,11 +37,11 @@ The first page you see is **Finish setup**. Check the name and email of the owne
 
 A browser that opened through `RER_OPEN` can look around, but changing anything as an administrator needs a passkey.
 
-1. Open **Sign-in methods** and choose **Confirm my email**. On your computer Auth sends no real mail: run `rer outbox` in the `run-auth` folder, open the link it prints and follow the newest sign-in message, in the same browser.
+1. Open **Sign-in methods** and choose **Confirm my email**. In another tab of the same browser profile, visit `/__dev/outbox` on the address shown by `RER_READY`. Open the newest sign-in message for your owner address and follow its confirmation link in that profile. The outbox is available in the browser that opened the private `RER_OPEN` URL and sends no external mail.
 2. Back on **Sign-in methods**, choose **Register a passkey** and confirm with your fingerprint, face or device PIN.
 
 From now on you sign in at `/signin` with **Continue with a passkey**. Next: [invite your team](/docs/people) and [link your first app](/docs/apps).
 
 ## Stop and start again
 
-`rer dev --stop` stops Auth. `rer dev` starts it again with everything as you left it: people, passkeys and apps live in this folder.
+`pnpm exec rer dev --stop` stops Auth from the checkout. `pnpm exec rer dev` starts it again with the same people, passkeys and apps.

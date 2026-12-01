@@ -156,7 +156,7 @@
       "executable": false
     },
     "AUTH-COMMANDS.md": {
-      "sha256": "35b7e3f289781d9d4fe61bc33723162d56e476626af784450a59b9045362ea1d",
+      "sha256": "4fa74ea0252df9722dbc24ae27e719e43db2d4c4706b99bc46bbc660c1229ddd",
       "executable": false
     },
     "base-copies.json": {
@@ -280,7 +280,7 @@
       "executable": false
     },
     "docs/getting-started.md": {
-      "sha256": "5a05577180bb1f6a377bb474c59234bf90372909efa9619c16efaefca331d43e",
+      "sha256": "9ed9fed96af0003675521a67a7db419d7f478bb19fc01c538251b3dfe137f4ef",
       "executable": false
     },
     "docs/hr-file-feeds.md": {
@@ -356,7 +356,7 @@
       "executable": false
     },
     "examples/brightpath-physio/README.md": {
-      "sha256": "6d647cb1689d91b7a5caf1f92f0801f9a78db71658c03c16fabd232a7c694f17",
+      "sha256": "8e47e44ce7001ee074f52f8382104224273258df8ab8a846a45809e4b83e4f66",
       "executable": false
     },
     "examples/brightpath-physio/sign-in.patch": {
@@ -960,7 +960,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "5dd9dc2802a0a85764e569c7e77624bf338592918e490dfc8baadb369081b1b4",
+      "sha256": "1eba055b045f4f76ac451fe85bf958fb56d370a280b74a3eb882f72f99ada9eb",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1140,7 +1140,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "567168750f98f9f3f879cf39ef149985cc1d7f1eb1f3cfe96765c42e025d818e",
+      "sha256": "c2b48bfea5e9c2a8de10e28935ff115b907fcc5893187754eb261a7f15aeca06",
       "executable": false
     },
     "scripts/installer/seed.mjs": {

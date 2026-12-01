@@ -21,15 +21,18 @@ git apply examples/brightpath-physio/sign-in.patch
 cp examples/brightpath-physio/branding.json src/branding.json
 ```
 
-Use `owner@brightpath.example` as the local setup owner. The existing
+Use `owner@brightpath.example` as the local setup owner and follow the
+[checkout setup and browser passkey steps](../../docs/getting-started.md).
+The existing
 `src/branding.json` sets the setup name and colour. The example patch
 edits seed-owned presentation files for colours and wording on the actual
 sign-in screen, the email link and confirmation page, and the signed-in
 header. Stage those edits, regenerate `sources.lock.json` with
 `node scripts/edition-authoring/cli.mjs lock` after installing dependencies,
-and keep the patch and regenerated lock together in one commit. Verify the
-teal sign-in button and “Use your work email or passkey to open your clinic tools.” on
-`/signin`, then check the local sign-in email and confirmation screen.
+and commit the applied edits with the regenerated lock. Verify the teal
+button and “Use your work email or passkey to open your clinic tools.” on
+`/signin` in a signed-out browser, then check the local sign-in email and
+confirmation screen.
 
 ## Onboard by primary clinic
 
