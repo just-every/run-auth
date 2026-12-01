@@ -6,7 +6,7 @@ import { actionCopy, clientCopy, displayCopy, languageAttributes, languageSelect
 const signInClientCopy = [...actionCopy, 'emailSent', 'waiting', 'passkeyUnsupported', 'passkeyCanceled',
   'reproof', 'invalid_passkey', 'account_unavailable', 'required_provider', 'upstream_proof_expired',
   'temporaryPassRefused', 'temporary_pass_person_mismatch', 'temporary_pass_rate_limited',
-  'email_rate_limited', 'email_delivery_failed', 'mail_off'] as const
+  'email_rate_limited', 'rate_limited', 'email_delivery_failed', 'mail_off'] as const
 
 const providerAction = (provider: AuthProvider): string | null => {
   if (!['google', 'microsoft', 'okta', 'oidc', 'saml'].includes(provider.preset)) return null

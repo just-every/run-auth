@@ -13,8 +13,8 @@ export function browserLanguage(ctx,request) {
   const [tag,quality]=range.trim().toLowerCase().split(';');
   return {language:tag.split('-')[0],quality:quality===undefined?1:Number(quality.trim().replace(/^q=/,''))};
  });
- return ranges.sort((a,b)=>b.quality-a.quality)
-  .find(({language,quality})=>isDisplayLanguage(language)&&quality>0&&quality<=1)?.language??'en';
+ return ranges.filter(({language,quality})=>isDisplayLanguage(language)&&quality>0&&quality<=1)
+  .sort((a,b)=>b.quality-a.quality)[0]?.language??'en';
 }
 
 export async function savedDisplayLanguage(ctx,personId) {
@@ -37,5 +37,5 @@ export async function saveDisplayLanguage(ctx,request,data) {
   SELECT ?,? WHERE ${guard.clause} ON CONFLICT(person_id) DO UPDATE SET language=excluded.language`,
   current.person_id,language,...guard.args);
  if(!updated.meta.changes)fail('sign_in_required',401);
- return json({ok:true},200,{'set-cookie':previewLanguageCookie(ctx,language)});
+ return json({ok:true});
 }

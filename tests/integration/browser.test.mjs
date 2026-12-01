@@ -237,7 +237,7 @@ test('web display language: Arabic passkey sign-in at 390 and Spanish preference
  };
 
  // Unsupported browser languages fall through to the best supported range.
- const negotiated=await app.get('/signin?lang=unsupported',{'accept-language':'fr-CA, es-MX;q=0.8, ar;q=0.3'});
+ const negotiated=await app.get('/signin?lang=unsupported',{'accept-language':'fr-CA, ar;q=0.3, en;q=invalid, es-MX;q=0.8'});
  assert.match(await negotiated.text(),/<html lang="es" dir="ltr">/);
  assert.equal(negotiated.headers.has('set-cookie'),false);
  assert.equal((await post(savePath,{language:'es'})).status(),401);
@@ -308,7 +308,8 @@ test('web display language: Arabic passkey sign-in at 390 and Spanish preference
 
  // A new passkey session restores Spanish with all prior cookies removed.
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Inicia sesión en Auth'})).toBeVisible();
+ // The signed-out browser keeps its own preview rather than the last member's saved choice.
+ await expect(page.getByRole('heading',{name:'سجّل الدخول إلى Auth'})).toBeVisible();
  await context.clearCookies();
  await page.goto(app.origin+'/signin');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -335,6 +336,21 @@ test('web display language: Arabic passkey sign-in at 390 and Spanish preference
  await page.getByRole('combobox',{name:'لغة العرض'}).selectOption('en');
  await page.getByRole('button',{name:'حفظ اللغة'}).click();
  await expect(page.getByRole('combobox',{name:'Display language'})).toHaveValue('en');
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
  await page.goto(app.origin+'/app');
  await expect(page.getByRole('combobox',{name:'Idioma de la interfaz'})).toHaveValue('es');
+
+ // The authenticated email cooldown keeps its retry time in Spanish.
+ const emailPath='/auth/identity/email/request';
+ for(let i=0;i<4;i++)assert.equal((await post(emailPath,{email:app.vars.OWNER_EMAIL})).status(),202);
+ await page.goto(app.origin+'/signin?reproof=1');
+ await page.getByLabel('Correo electrónico',{exact:true}).fill(app.vars.OWNER_EMAIL);
+ const throttled=page.waitForResponse(response=>response.url().endsWith(emailPath));
+ await page.getByRole('button',{name:'Enviarme un enlace de inicio de sesión'}).click();
+ const limit=await throttled;
+ assert.equal(limit.status(),429);
+ const {retryAfter}=await limit.json();
+ const wait=new Intl.NumberFormat('es',{style:'unit',unit:'second',unitDisplay:'long'}).format(retryAfter);
+ await expect(page.getByRole('alert')).toContainText('Inténtalo de nuevo en '+wait);
 });

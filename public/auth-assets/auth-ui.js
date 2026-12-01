@@ -101,7 +101,13 @@
   }
   const localizedError = (copy, error) => {
     if (!copy) return error instanceof Error ? error.message : 'Auth could not complete that request.'
-    if (Object.hasOwn(copy, error?.code)) return copy[error.code]
+    if (Object.hasOwn(copy, error?.code)) {
+      const message = copy[error.code]
+      if (!message.includes('{wait}')) return message
+      if (!Number.isSafeInteger(error.retryAfter) || error.retryAfter <= 0) return copy.requestFailed
+      const wait = new Intl.NumberFormat(root.lang, { style: 'unit', unit: 'second', unitDisplay: 'long' }).format(error.retryAfter)
+      return message.replace('{wait}', wait)
+    }
     if (['temporary_pass_unavailable', 'temporary_pass_target_refused', 'temporary_pass_target_changed', 'temporary_pass_authority_changed'].includes(error?.code)) return copy.temporaryPassRefused ?? copy.requestFailed
     return copy.requestFailed
   }
@@ -117,7 +123,7 @@
     try { body = await response.json() } catch {}
     if (!response.ok) {
       const code = typeof body?.error === 'string' ? body.error : ''
-      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code })
+      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code, retryAfter: body?.retryAfter })
     }
     return body || {}
   }

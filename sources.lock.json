@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b9f5380976c602146ac1bfc239a336cf616c928fe74dca123684498f8cb6197f",
+      "sha256": "60dd04b23f5f6956f9111ca5a4092fa0fd0e0a410e258694de64c432f2b30724",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e7eb76e4289e33630f94318980665a405ee275b23c6ef015e48026f0962ccbb1",
+      "sha256": "2763a81ae20f65c62308bc8b6961a9e89d9b41fd37cadfa19911b9d5cbf658d2",
       "executable": false
     },
     "deploy-demo.json": {
@@ -816,7 +816,7 @@
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
-      "sha256": "0d3ecdf8a6063e7b30ad582d0fdb3c3b04c5ced685c3144b242590bdcd4267e8",
+      "sha256": "a5070f65ac75e562fc9ce8bdb0c47e80c21cf76d30f19408cc389bb7303e13b4",
       "executable": false
     },
     "public/auth-assets/auth.css": {
@@ -1544,7 +1544,7 @@
       "executable": false
     },
     "src/auth/display-language.mjs": {
-      "sha256": "f363ab27f718f00126d463dee1abea72259fd3a570eddc000a15473386e837ff",
+      "sha256": "e7beec8c95a45c69cd6242571bf32ccfc823f3d265bab028ea7edb88b62035f8",
       "executable": false
     },
     "src/auth/domain-policy.mjs": {
@@ -3648,7 +3648,7 @@
       "executable": false
     },
     "src/ui/display-copy.json": {
-      "sha256": "ea191fa6e0197f87d65cdc4dd484afe7313396e34e97eb5a57770513d8d17a1d",
+      "sha256": "1c50b006f72c3d8caee5b19e125f8cf95a106865e818d59c58208790601b0948",
       "executable": false
     },
     "src/ui/display-language.ts": {
@@ -3816,7 +3816,7 @@
       "executable": false
     },
     "src/ui/pages/signin.ts": {
-      "sha256": "fc000d5aa186c4b6a0feed78f05436173875164cc12fee08a3e79c39c5da277b",
+      "sha256": "c047d66fb3e7022b807b9c7739edb8c36616ab8a12220be3e9bfe82c2ffe9971",
       "executable": false
     },
     "src/ui/pages/temporary-passes.ts": {
@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "tests/integration/browser.test.mjs": {
-      "sha256": "c476ff90339547906a6a5dfce2e163c310bc4fb5ac3745c6b6dc98570508b45d",
+      "sha256": "39644620fcf34e704f01a948d5ada0b51640ba914cf6a5cfacb01b83ca520447",
       "executable": false
     },
     "tests/integration/company-apps-browser.test.mjs": {
@@ -4328,7 +4328,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "5312ec637b6ca92344628b697f3e63058da29ea78fccf347b9912697b0049de5",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
