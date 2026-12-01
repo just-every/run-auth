@@ -48,12 +48,12 @@ async function groups(ctx,p,id) {
 async function apps(ctx,p,id) {
  if(id)permitted(p,'apps',id);
  // Neither secret digests nor public/private signing key material are read.
- const rows=await all(ctx,`SELECT a.id,a.name,a.protocol,a.recipe,a.launch_url,a.entity_id,a.acs,a.slo,a.name_id_format,a.name_id_source,a.sign,a.digest,a.sha1_exception,a.encryption,a.want_requests_signed,a.idp_initiated,a.relay_state,a.attributes,
+ const rows=await all(ctx,`SELECT a.id,a.name,CASE WHEN s.app_id IS NOT NULL THEN 'swa' ELSE a.protocol END AS protocol,a.recipe,a.launch_url,a.entity_id,a.acs,a.slo,a.name_id_format,a.name_id_source,a.sign,a.digest,a.sha1_exception,a.encryption,a.want_requests_signed,a.idp_initiated,a.relay_state,a.attributes,
   c.client_id,c.auth_method,c.redirect_uris,c.post_logout_redirect_uris,c.require_pkce,c.subject_type,c.legacy_flows,c.frontchannel_logout_uri,c.backchannel_logout_uri,c.id_token_alg
-  FROM auth_apps a LEFT JOIN auth_oidc_clients c ON c.app_id=a.id WHERE a.disabled_at IS NULL ORDER BY a.name,a.id`);
+  FROM auth_apps a LEFT JOIN auth_oidc_clients c ON c.app_id=a.id LEFT JOIN auth_swa_apps s ON s.app_id=a.id WHERE a.disabled_at IS NULL ORDER BY a.name,a.id`);
  const items=rows.filter(r=>p.permits('apps',r.id)).map(r=>({id:r.id,name:r.name,protocol:r.protocol,recipe:r.recipe,launchUrl:r.launch_url,attributes:parse(r.attributes),
   ...(r.protocol==='oidc'?{clientId:r.client_id,authMethod:r.auth_method,redirectUris:parse(r.redirect_uris),postLogoutRedirectUris:parse(r.post_logout_redirect_uris),requirePkce:Boolean(r.require_pkce),subjectType:r.subject_type,legacyFlows:Boolean(r.legacy_flows),frontchannelLogoutUri:r.frontchannel_logout_uri,backchannelLogoutUri:r.backchannel_logout_uri,idTokenAlg:r.id_token_alg}
-   :{entityId:r.entity_id,acs:parse(r.acs),slo:parse(r.slo),nameIdFormat:r.name_id_format,nameIdSource:r.name_id_source,sign:r.sign,digest:r.digest,sha1Exception:Boolean(r.sha1_exception),encryption:r.encryption,wantRequestsSigned:Boolean(r.want_requests_signed),idpInitiated:Boolean(r.idp_initiated),relayState:r.relay_state})}));
+   :r.protocol==='saml'?{entityId:r.entity_id,acs:parse(r.acs),slo:parse(r.slo),nameIdFormat:r.name_id_format,nameIdSource:r.name_id_source,sign:r.sign,digest:r.digest,sha1Exception:Boolean(r.sha1_exception),encryption:r.encryption,wantRequestsSigned:Boolean(r.want_requests_signed),idpInitiated:Boolean(r.idp_initiated),relayState:r.relay_state}:{})}));
  return id?found(items.find(r=>r.id===id)):items;
 }
 

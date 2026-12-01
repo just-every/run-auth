@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 55; missing: 13; total: 105.
+Done: 37; partial: 56; missing: 12; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Done: 37; partial: 55; missing: 13; total: 105.
 | AUTH-EXPERIENCE-001 | Hosted and embedded identity journeys | partial |
 | AUTH-LOCALE-001 | End-user display languages | missing |
 | AUTH-LAUNCHER-001 | Employee app launcher | partial |
-| AUTH-SWA-001 | Password-based app sign-in | missing |
+| AUTH-SWA-001 | Password-based app sign-in | partial |
 | AUTH-MFA-001 | Passkey-first multifactor policy | partial |
 | AUTH-AUTHENTICATOR-001 | Push authenticator in the Auth mobile app | missing |
 | AUTH-POLICY-001 | Conditional access and session policy | partial |

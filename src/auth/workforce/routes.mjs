@@ -16,28 +16,33 @@ import {scimBase,connectorOf,testConnection} from '../provisioning/scim.mjs';
 import {queue,queueApp,groupChanged,reconcile,preview,dispatch,ESCALATE_AFTER} from '../provisioning/obligations.mjs';
 import {recipe,catalog} from '../catalog/recipes.mjs';
 import {launcher,launcherPreference,launcherOpen} from '../launcher/index.mjs';
+import {createSwaApp,saveSwaCredential,fillSwaCredential} from '../launcher/swa.mjs';
 import {emit} from '../events/store.mjs';
 import {loadDirectory} from './people/load.mjs';
 import {matches} from './people/groups.mjs';
 
 const OWNER_ACTIONS=['/saml-keys/stage','/saml-keys/activate','/saml-keys/retire'];
 const ADMIN_ACTIONS=['/bookmarks/create','/bookmarks/remove','/oidc-apps/create','/oidc-apps/rotate-secret','/groups/create','/groups/delete','/groups/add','/groups/remove','/company-apps/create','/company-apps/update','/company-apps/remove','/company-apps/assign','/company-apps/unassign','/provisioning/connect','/provisioning/rotate','/provisioning/disconnect','/provisioning/test','/provisioning/preview','/provisioning/sync','/provisioning/retry','/provisioning/adopt','/catalog/add'];
-export const isWorkforceAction=path=>path==='/launcher/favorite'||OWNER_ACTIONS.includes(path)||ADMIN_ACTIONS.includes(path);
+export const isWorkforceAction=path=>['/launcher/favorite','/launcher/swa/save','/launcher/swa/fill','/company-apps/swa/create'].includes(path)||OWNER_ACTIONS.includes(path)||ADMIN_ACTIONS.includes(path);
 const text=(value,max,code)=>{const v=String(value??'').trim();if(!v||v.length>max)fail(code);return v;};
 
 export async function workforceAction(ctx,request,path,data) {
  if(path==='/launcher/favorite')return launcherPreference(ctx,request,data);
+ if(path==='/launcher/swa/save')return saveSwaCredential(ctx,request,data);
+ if(path==='/launcher/swa/fill')return fillSwaCredential(ctx,request,data);
  const s=await requireSession(ctx,request,true),owner=OWNER_ACTIONS.includes(path);
  if(owner&&s.role!=='owner')fail('owner_required',403);
  requireLocalEmail(ctx,s);
  const guard=authority(ctx,s,owner?['owner']:['owner','admin']);
- return workforceCommand(ctx,{kind:owner?'human-owner':'human',actorId:s.person_id,guard,assertAuthority:()=>requireAuthority(ctx,s,authority(ctx,s,owner?['owner']:['owner','admin']))},path,data);
+ const actor={kind:owner?'human-owner':'human',actorId:s.person_id,guard,assertAuthority:()=>requireAuthority(ctx,s,authority(ctx,s,owner?['owner']:['owner','admin']))};
+ if(path==='/company-apps/swa/create')return createSwaApp(ctx,actor,data);
+ return workforceCommand(ctx,actor,path,data);
 }
 
 // Native commands share their validation and committing statements. A machine
 // principal supplies its own live authority; it never becomes a person/session.
 export async function workforceCommand(ctx,actor,path,data) {
- if(!isWorkforceAction(path))fail('not_found',404);
+ if(!OWNER_ACTIONS.includes(path)&&!ADMIN_ACTIONS.includes(path))fail('not_found',404);
  if(OWNER_ACTIONS.includes(path)&&actor.kind!=='human-owner')fail('owner_required',403);
  const guard=actor.guard,g=guard.clause,ga=guard.args;
  const commit=actor.commit??(statements=>ctx.db.batch(statements));
@@ -46,7 +51,8 @@ export async function workforceCommand(ctx,actor,path,data) {
  const log=(event,subject,detail)=>auditDetail(ctx,actor.actorId,event,subject,detail);
  // Reads that still need the administrator's current authority.
  const authorized=()=>actor.assertAuthority();
- const app=async id=>appOf(await one(ctx,'SELECT * FROM auth_apps WHERE id=? AND disabled_at IS NULL',String(id||'')))||fail('app_not_found',404);
+ const app=async id=>appOf(await one(ctx,`SELECT a.*,s.app_id AS swa_app_id FROM auth_apps a
+  LEFT JOIN auth_swa_apps s ON s.app_id=a.id WHERE a.id=? AND a.disabled_at IS NULL`,String(id||'')))||fail('app_not_found',404);
 
  if(path==='/saml-keys/stage'){const staged=await stageSamlKey(ctx,guard);if(!staged){await actor.assertAuthority();fail('session_authority_changed',403);}await log('saml_key_staged',staged.kid,{});return json({kid:staged.kid,state:staged.state},201);}
  if(path==='/saml-keys/activate'){await ensureSamlKey(ctx);if(!await activateSamlKey(ctx,String(data.kid||''),guard)){await actor.assertAuthority();fail('saml_key_not_staged',409);}await log('saml_key_activated',data.kid,{});return json({ok:true});}
@@ -187,6 +193,7 @@ export async function workforceCommand(ctx,actor,path,data) {
 
  if(path==='/provisioning/connect'||path==='/provisioning/rotate') {
   const current=await app(data.appId),token=text(data.token,4096,'invalid_scim_token');
+  if(current.protocol==='swa')fail('provisioning_not_supported',409);
   if(path==='/provisioning/connect') {
    const base=scimBase(ctx,data.baseUrl),deprovision=data.deprovision==='delete'?'delete':'deactivate',groups=[true,'true','on','1'].includes(data.pushGroups)?1:0;
    if(!await held(await run(ctx,`INSERT INTO auth_scim_connectors(app_id,base_url,sealed_token,deprovision,push_groups,created_by,created_at) SELECT ?,?,?,?,?,?,? WHERE ${g} ON CONFLICT(app_id) DO UPDATE SET base_url=excluded.base_url,sealed_token=excluded.sealed_token,deprovision=excluded.deprovision,push_groups=excluded.push_groups,rotated_at=excluded.created_at`,current.id,base,await seal(ctx,'scim:'+current.id,token),deprovision,groups,actor.actorId,ctx.now(),...ga)))fail('session_authority_changed',403);
@@ -224,8 +231,8 @@ export async function workforceCommand(ctx,actor,path,data) {
 export async function workforceModel(ctx) {
  const mappings=await all(ctx,'SELECT app_id,version,program,created_at FROM auth_mapping_versions ORDER BY version DESC');
  const [apps,assignments,groups,members,connectors,obligations,keys]=await Promise.all([
-  all(ctx,`SELECT a.*,z.ranges,z.revision AS zone_revision FROM auth_apps a
-   LEFT JOIN auth_network_zones z ON z.app_id=a.id ORDER BY a.name`),
+  all(ctx,`SELECT a.*,s.app_id AS swa_app_id,z.ranges,z.revision AS zone_revision FROM auth_apps a
+   LEFT JOIN auth_swa_apps s ON s.app_id=a.id LEFT JOIN auth_network_zones z ON z.app_id=a.id ORDER BY a.name`),
   all(ctx,"SELECT a.app_id,a.principal_type,a.principal_id,a.role,COALESCE(g.name,p.email) AS label FROM auth_app_assignments a LEFT JOIN auth_groups g ON a.principal_type='group' AND g.id=a.principal_id LEFT JOIN oa_operators p ON a.principal_type='person' AND p.id=a.principal_id ORDER BY label"),
   all(ctx,'SELECT id,name,created_at FROM auth_groups ORDER BY name'),
   all(ctx,'SELECT m.group_id,p.id,p.email FROM auth_group_members m JOIN oa_operators p ON p.id=m.person_id ORDER BY p.email'),
@@ -238,7 +245,7 @@ export async function workforceModel(ctx) {
  return {
   idp:{entityId:idpEntity(ctx),metadataUrl:`${ctx.origin}/saml/metadata`,ssoUrl:`${ctx.origin}/saml/sso`,sloUrl:`${ctx.origin}/saml/slo`},
   samlKeys:keys.map(k=>({kid:k.kid,state:k.state,createdAt:k.created_at,activatedAt:k.activated_at})),
-  companyApps:apps.map(row=>{const a=appOf(row),c=connectors.find(x=>x.app_id===a.id);const o=oidc.find(x=>x.app_id===a.id);return {id:a.id,name:a.name,networkZone:networkZoneOf({ranges:row.ranges,revision:row.zone_revision}),mapping:{version:a.mapping_version,versions:mappings.filter(m=>m.app_id===a.id)},protocol:a.protocol,oidc:o?{clientId:o.client_id,authMethod:o.auth_method,redirectUris:JSON.parse(o.redirect_uris),postLogoutRedirectUris:JSON.parse(o.post_logout_redirect_uris),requirePkce:Boolean(o.require_pkce),subjectType:o.subject_type,legacyFlows:Boolean(o.legacy_flows),frontchannelLogoutUri:o.frontchannel_logout_uri,backchannelLogoutUri:o.backchannel_logout_uri,idTokenAlg:o.id_token_alg,liveSecrets:o.live_secrets,previousSecretUntil:o.overlap_until}:null,recipe:a.recipe,entityId:a.entity_id,acs:a.acs,slo:a.slo,nameIdFormat:a.name_id_format,sign:a.sign,digest:a.digest,encryption:a.encryption,idpInitiated:Boolean(a.idp_initiated),version:a.version,status:a.disabled_at?'removed':'active',metadata:spMetadata(a),
+  companyApps:apps.map(row=>{const a=appOf(row),c=connectors.find(x=>x.app_id===a.id);const o=oidc.find(x=>x.app_id===a.id);return {id:a.id,name:a.name,networkZone:networkZoneOf({ranges:row.ranges,revision:row.zone_revision}),mapping:{version:a.mapping_version,versions:mappings.filter(m=>m.app_id===a.id)},protocol:a.protocol,launchUrl:a.launch_url,oidc:o?{clientId:o.client_id,authMethod:o.auth_method,redirectUris:JSON.parse(o.redirect_uris),postLogoutRedirectUris:JSON.parse(o.post_logout_redirect_uris),requirePkce:Boolean(o.require_pkce),subjectType:o.subject_type,legacyFlows:Boolean(o.legacy_flows),frontchannelLogoutUri:o.frontchannel_logout_uri,backchannelLogoutUri:o.backchannel_logout_uri,idTokenAlg:o.id_token_alg,liveSecrets:o.live_secrets,previousSecretUntil:o.overlap_until}:null,recipe:a.recipe,entityId:a.entity_id,acs:a.acs,slo:a.slo,nameIdFormat:a.name_id_format,sign:a.sign,digest:a.digest,encryption:a.encryption,idpInitiated:Boolean(a.idp_initiated),version:a.version,status:a.disabled_at?'removed':'active',metadata:a.protocol==='swa'?null:spMetadata(a),
    assignments:assignments.filter(x=>x.app_id===a.id).map(x=>({type:x.principal_type,id:x.principal_id,label:x.label,role:x.role})),
    provisioning:c?{baseUrl:c.base_url,deprovision:c.deprovision,groups:Boolean(c.push_groups),lastSuccessAt:c.last_success_at,lastError:c.last_error,lastReconciledAt:c.last_reconciled_at,rotatedAt:c.rotated_at}:null,
    obligations:obligations.filter(o=>o.app_id===a.id).map(o=>({...o,overdue:o.state!=='verified'&&now-o.event_at>ESCALATE_AFTER}))};}),
@@ -257,7 +264,7 @@ export async function workforceRead(ctx,request,path) {
  if(path==='/api/auth/launcher'){const s=await session(ctx,request);if(!s)fail('sign_in_required',401);return json({apps:await launcher(ctx,s.person_id)});}
  await requireSession(ctx,request,true);
  if(path==='/api/auth/company-apps')return json(await workforceModel(ctx));
- if(path==='/api/auth/company-apps/metadata'){const a=appOf(await one(ctx,'SELECT * FROM auth_apps WHERE id=?',new URL(request.url).searchParams.get('id')||''))||fail('app_not_found',404);return new Response(spMetadata(a),{headers:{'content-type':'application/samlmetadata+xml; charset=utf-8','cache-control':'no-store'}});}
+ if(path==='/api/auth/company-apps/metadata'){const a=appOf(await one(ctx,'SELECT a.* FROM auth_apps a WHERE a.id=? AND NOT EXISTS(SELECT 1 FROM auth_swa_apps s WHERE s.app_id=a.id)',new URL(request.url).searchParams.get('id')||''))||fail('app_not_found',404);return new Response(spMetadata(a),{headers:{'content-type':'application/samlmetadata+xml; charset=utf-8','cache-control':'no-store'}});}
  fail('not_found',404);
 }
 export const WORKFORCE_READS=['/api/auth/launcher/open','/api/auth/launcher','/api/auth/company-apps','/api/auth/company-apps/metadata'];

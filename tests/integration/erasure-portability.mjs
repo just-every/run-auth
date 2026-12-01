@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 import {promisify} from 'node:util';
 import {cp,readFile,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -56,6 +57,11 @@ export async function erasurePortability(t) {
  const sshModel=async()=> (await app.get('/api/auth/ssh',{cookie:commandCookie})).json();
  const sshBefore=await sshModel();
  assert.ok(sshBefore.caReady&&sshBefore.caPublicKey);
+ const recipe={name:'Password app archive custody',launchUrl:'https://inventory.example.com/login?company=archive',usernameSelector:'input[name="login"]',passwordSelector:'#password'};
+ const passwordApp=await command('company-apps/swa/create',recipe,201);
+ const signIn={username:randomBytes(18).toString('base64url'),password:randomBytes(24).toString('base64url')};
+ await command('company-apps/assign',{appId:passwordApp.id,principalType:'person',principalId:ownerId});
+ await command('launcher/swa/save',{appId:passwordApp.id,...signIn});
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -71,8 +77,12 @@ export async function erasurePortability(t) {
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
  for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
- const credentialColumns=new Set(['private_key','encrypted_private','sealed_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
+ const credentialColumns=new Set(['private_key','encrypted_private','sealed_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','sealed_credential','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
+ assert.ok(after.excludedTables.includes('auth_swa_credentials'),'the manifest reports the excluded password credential store');
+ assert.deepEqual(archived.find(item=>item.table==='auth_swa_apps'&&item.row.app_id===passwordApp.id)?.row,
+  {app_id:passwordApp.id,username_selector:recipe.usernameSelector,password_selector:recipe.passwordSelector});
+ assert.ok(!Object.values(signIn).some(value=>JSON.stringify(archived).includes(value)),'password sign-in values are absent from the real archive');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
  assert.ok(after.excludedTables.includes('auth_ssh_ca'),'the SSH CA key stays with its installation');
  assert.deepEqual(archived.filter(item=>item.table==='auth_ssh_targets').map(item=>item.row),[{id:sshTarget.id,name:sshName,group_id:sshGroup.id}]);
@@ -118,6 +128,14 @@ export async function erasurePortability(t) {
 
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
+ const tile=(await (await app.get('/api/auth/launcher',{cookie:commandCookie})).json()).apps.find(row=>row.id===passwordApp.id);
+ assert.deepEqual([tile?.name,tile?.kind,tile?.launch,tile?.credentialSaved],[recipe.name,'swa',recipe.launchUrl,false]);
+ const fill={pageUrl:recipe.launchUrl};
+ assert.equal((await app.post('/api/auth/launcher/swa/fill',fill,commandCookie)).status,404,'the restored assignment needs credential re-entry');
+ await command('launcher/swa/save',{appId:passwordApp.id,...signIn});
+ const restoredRecipe=await command('launcher/swa/fill',fill);
+ assert.deepEqual([restoredRecipe.pageUrl,restoredRecipe.usernameSelector,restoredRecipe.passwordSelector],[recipe.launchUrl,recipe.usernameSelector,recipe.passwordSelector]);
+ assert.ok(restoredRecipe.username===signIn.username&&restoredRecipe.password===signIn.password);
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

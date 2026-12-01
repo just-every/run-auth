@@ -1,4 +1,4 @@
-# Company apps: SAML, OpenID Connect and SCIM
+# Company apps: SAML, OpenID Connect, password sign-in and SCIM
 
 Administrators connect the company's SaaS and internal apps on **Apps** (`/app/apps`). Every write there needs a passkey administrator with a fresh email confirmation, like all Auth administration; publishing a new SAML signing certificate is the owner's. Access is decided by **assignment**: a person, or a group they belong to, assigned to the app, while the person is active. Unassigned people get no assertion, code or token, and removing an assignment ends access at the next sign-in. Apps added for RER linking (LINKING.md) are separate and keep their strict profile.
 
@@ -48,6 +48,13 @@ Installation archives carry the Activity records. A restored installation starts
 ## SCIM 2.0 provisioning
 
 Connect an app's SCIM base URL and bearer token (sealed in Auth, never shown again; replace it with **Replace token**). Auth then creates, updates (name, email, app role), deactivates or deletes, and reactivates accounts as assignments, group membership and people change, and pushes assigned groups if asked. Each change is sent when it happens and read back; the app's page shows every obligation with its event, sent and verified times, and flags anything unverified after 15 minutes. Auth adopts only accounts carrying its own external ID: an existing account with the same user name is held until an administrator binds it. Rate limits (429 with Retry-After) and outages are retried; **Reconcile now** (and a daily run) reads every page of remote users and repairs drift. **Preview changes** lists what a sync would do, marking deactivations and deletions.
+
+## Password-only apps in Chrome
+
+1. In **Apps**, select **Add a password-only app**. Enter its exact HTTPS sign-in URL and the CSS selectors of the username and password fields, such as `#login` and `#password`. Both fields must be in one top-level form that posts back to the same origin. Local Auth also accepts HTTP loopback sign-in URLs.
+2. Assign the app to a person or group. Each assigned employee opens **My account → Your apps**, selects **Save app sign-in**, and enters their individual app username and password. Auth encrypts both fields at rest and excludes them from exports. Employees re-enter their credentials after an import.
+3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select `extensions/chrome` from the Auth checkout. From **My account**, select **Auth sign-in** in the Chrome toolbar, enter the account page address if it isn't already filled in, and choose **Connect Auth site**. Approve access to that site.
+4. Keep **My account** open. Select **Open** on the app tile, then select **Fill and sign in** in the Chrome extension on the app's tab. The same action works when you visit the exact sign-in URL directly. Auth checks the person's current session and assignment at each request. Removing access blocks the next fill. Use the app's own session controls to end an already signed-in session.
 
 ## Catalog
 

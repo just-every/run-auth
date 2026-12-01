@@ -23,7 +23,7 @@ export async function openLink({scripted}={}) {
  const relay={name:'scripted',modules:true,script:'export default {fetch(request,env){return env.NODE.fetch(request);}}',compatibilityDate:'2026-09-01',serviceBindings:{NODE:async request=>{try{return await scripted.handle(request);}catch{return new Response(null,{status:599});}}}};
  const mf=new Miniflare({...convertV4MiniflareOptions({workers:[worker('auth',await bundle('./auth-worker.mjs'),{APP:'app',...(scripted?{SCRIPTED:'scripted'}:{})},AUTH_ORIGIN),worker('app',await bundle('./app-worker.mjs'),{AUTH:'auth'},APP_ORIGIN),...(scripted?[relay]:[])]}),resourcePersistencePath:join(directory,'state')});
  const [authDb,appDb]=[await mf.getD1Database('DB','auth'),await mf.getD1Database('DB','app')];
- await apply(authDb,src,AUTH_SCHEMA);await authDb.exec('CREATE TABLE test_mail(id INTEGER PRIMARY KEY AUTOINCREMENT,message TEXT NOT NULL);');
+ await apply(authDb,src,[...AUTH_SCHEMA,'migrations/core/0088_auth_swa.sql']);await authDb.exec('CREATE TABLE test_mail(id INTEGER PRIMARY KEY AUTOINCREMENT,message TEXT NOT NULL);');
  await apply(appDb,src,APP_SCHEMA);
  // One browser: cookies per origin, following redirects across both origins.
  const jar={[AUTH_ORIGIN]:new Map(),[APP_ORIGIN]:new Map()};

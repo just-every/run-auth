@@ -7,7 +7,7 @@ import {assignment} from '../workforce/directory.mjs';
 
 export async function diagnosticState(ctx,appId,params) {
  const stamp=(await one(ctx,diagnosticStamp,...stampArgs(appId,params))).stamp;
- const app=await one(ctx,'SELECT id,name,protocol,version,disabled_at,entity_id,acs,slo,sign,digest,name_id_format,sp_certificates FROM auth_apps WHERE id=?',appId);
+ const app=await one(ctx,'SELECT id,name,protocol,version,disabled_at,entity_id,acs,slo,sign,digest,name_id_format,sp_certificates FROM auth_apps WHERE id=? AND NOT EXISTS(SELECT 1 FROM auth_swa_apps s WHERE s.app_id=auth_apps.id)',appId);
  const person=await one(ctx,'SELECT id,email,status,version FROM oa_operators WHERE id=?',params.personId);
  const assigned=app&&person?await assignment(ctx,app.id,person.id):null;
  const client=app?.protocol==='oidc'?await one(ctx,'SELECT client_id,auth_method,redirect_uris,post_logout_redirect_uris FROM auth_oidc_clients WHERE app_id=?',app.id):null;
@@ -17,7 +17,7 @@ export async function diagnosticState(ctx,appId,params) {
  const traceRow=await one(ctx,"SELECT a.id,a.event,a.created_at,d.detail FROM auth_activity a JOIN auth_activity_details d ON d.activity_id=a.id WHERE a.actor_id=? AND a.subject_id=? AND a.event='oidc_callback_refused' ORDER BY a.id DESC LIMIT 1",params.personId,appId);
  const trace=traceRow?{id:traceRow.id,event:traceRow.event,created_at:traceRow.created_at,callbackMatches:JSON.parse(traceRow.detail).callbackDigest===await hash(params.callback??'')}:null;
  const changes=await all(ctx,"SELECT event,created_at FROM auth_activity WHERE subject_id=? AND event IN ('oidc_app_created','company_app_updated','company_app_created','app_assigned','app_unassigned') ORDER BY id DESC LIMIT 10",appId);
- const affectedApps=params.issue==='certificate'?await all(ctx,"SELECT id,name FROM auth_apps WHERE protocol='saml' AND disabled_at IS NULL ORDER BY id"):[];
+ const affectedApps=params.issue==='certificate'?await all(ctx,"SELECT id,name FROM auth_apps WHERE protocol='saml' AND disabled_at IS NULL AND NOT EXISTS(SELECT 1 FROM auth_swa_apps s WHERE s.app_id=auth_apps.id) ORDER BY id"):[];
  const policy=await all(ctx,'SELECT domain,provider_id FROM oa_domain_rules ORDER BY domain');
  return {stamp,app,person,assigned,client,redirects:client?JSON.parse(client.redirect_uris):null,keys,recovery,mail,policy,trace,affectedApps,changes};
 }

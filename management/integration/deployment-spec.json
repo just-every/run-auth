@@ -522,6 +522,12 @@
       "name": "0087_auth_network_zones.sql",
       "sha256": "0a12c8613c7749e306b993bd6f4df0c0adf8ec7bbab41f53b33cd3f7ab845c2d",
       "sql": "CREATE TABLE auth_network_zones (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n ranges TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n\nCREATE INDEX auth_oidc_codes_client ON auth_oidc_codes(client_id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0088_auth_swa.sql",
+      "sha256": "71c9f7c04b19308089c5c46f7643ba98bfc6288016fd1212aaf71610c79c7525",
+      "sql": "-- Keep the password recipe separate from the existing SAML and OIDC settings.\nCREATE TABLE auth_swa_apps (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n username_selector TEXT NOT NULL,\n password_selector TEXT NOT NULL\n);\n\nCREATE TABLE auth_swa_credentials (\n app_id TEXT NOT NULL REFERENCES auth_swa_apps(app_id) ON DELETE CASCADE,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n sealed_credential TEXT NOT NULL,\n PRIMARY KEY(app_id,person_id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
