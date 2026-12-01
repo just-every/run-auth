@@ -308,7 +308,7 @@ test('web display language: Arabic passkey sign-in at 390 and Spanish preference
 
  // A new passkey session restores Spanish with all prior cookies removed.
  await page.getByRole('button',{name:'Sign out',exact:true}).click();
- // The signed-out browser keeps its own preview rather than the last member's saved choice.
+ // The signed-out browser returns to its own preview.
  await expect(page.getByRole('heading',{name:'سجّل الدخول إلى Auth'})).toBeVisible();
  await context.clearCookies();
  await page.goto(app.origin+'/signin');

@@ -27,6 +27,8 @@ export async function continuityDrill(t) {
  const owner=await register(runtime,await app.signIn()),spare=await register(runtime,owner.cookie);
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
+ assert.equal((await app.post('/api/auth/profile/display-language',{language:'es'},owner.cookie)).status,200);
+ assert.equal((await app.post('/api/auth/profile/display-language',{language:'ar'},worker.cookie)).status,200);
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -68,11 +70,14 @@ export async function continuityDrill(t) {
  await cli('import','--input','exports/synthetic-auth-12.rer','--yes');await app.resume();
  assert.equal((await app.get('/api/auth/me',{cookie:owner.cookie})).status,401,'archived directory never restores a live owner session');
  const restored=await app.signIn();
+ const displayLanguage=async cookie=>(await (await app.get('/api/auth/me',{cookie})).json()).displayLanguage;
+ assert.equal(await displayLanguage(restored),'es','the restored owner uses the archived preference without a preview cookie');
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},restored)).status,400,'archive cannot reactivate the pre-loss emergency token');
  assert.equal((await app.post('/auth/passkeys/register/options',{},restored)).status,403,'restored email alone cannot replace the lost factors');
 
  await app.pause();const recovery=await installRecovery();await app.resume();
  const workerEmailSession=await app.signIn('/app/account',workerEmail);
+ assert.equal(await displayLanguage(workerEmailSession),'ar','the restored worker retains a separate language');
  assert.equal((await app.post('/api/auth/recovery/token',{token:recovery},workerEmailSession)).status,403);
  // Capture an unfinished public email proof before recovery. Its later replay
  // must fail just like the consumed emergency token and the two lost factors.
