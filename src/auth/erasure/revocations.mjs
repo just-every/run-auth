@@ -5,6 +5,7 @@ const kinds={
  sessions:['auth_sessions','oa_sessions'],
  apiKeys:['auth_agent_keys'],
  passkeys:['auth_passkeys','oa_credentials'],
+ passwords:['auth_password_credentials'],
  oauthClientTokens:['auth_resource_services','auth_admin_service_apps','auth_oidc_sessions'],
  refreshTokens:['auth_refresh_credentials'],
  delegations:['auth_delegated_tasks','auth_external_tasks','auth_role_grants'],

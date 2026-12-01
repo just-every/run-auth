@@ -72,17 +72,38 @@ test('password enrollment uses current employer group membership and committing 
 
  // A different employer has its own scope even when the same email is present.
  const org=await read(await r.call('/api/auth/organizations/create',post({name:'Separate employer'},freshAdmin)),201);
- const prefix='/org/'+org.id;
+ const prefix='/org/'+org.id,scoped={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
  const rootCookie=await r.call(prefix+configure,post(enable,freshAdmin));
  assert.equal(rootCookie.status,401);
- assert.deepEqual(await read(await r.call(prefix+signIn,post({email:owner,password})),403),{error:'password_signin_refused'});
+ const scopedOwner=await register(scoped,await emailSession(scoped,owner));
+ const scopedGroup=await read(await scoped.call('/api/auth/groups/create',post({name:'Password pilot'},scopedOwner.cookie)),201);
+ await read(await scoped.call('/api/auth/groups/add',post({groupId:scopedGroup.id,email:owner},scopedOwner.cookie)));
+ await read(await scoped.call(configure,post({groupId:scopedGroup.id,enabled:true},scopedOwner.cookie)));
+ const otherPassword='synthetic-second-employer-password';
+ await read(await scoped.call(set,post(newPassword(otherPassword),scopedOwner.cookie)));
+ assert.deepEqual(await read(await login(scoped,owner),403),{error:'password_signin_refused'});
+ assert.deepEqual(await read(await login(r,owner,otherPassword),403),{error:'password_signin_refused'});
+ const scopedPasswordSession=cookieOf(await login(scoped,owner,otherPassword));
+ assert.equal((await scoped.call('/api/auth/me',{cookie:scopedPasswordSession})).status,200);
+ assert.equal((await r.call('/api/auth/me',{cookie:scopedPasswordSession})).status,401);
 
+ const secondGroup=await read(await r.call('/api/auth/groups/create',post({name:'Second pilot'},freshAdmin)),201);
+ await read(await r.call('/api/auth/groups/add',post({groupId:secondGroup.id,email:member},freshAdmin)));
+ await read(await r.call(configure,post({groupId:secondGroup.id,enabled:true},freshAdmin)));
  await read(await r.call(configure,post({...enable,enabled:false},freshAdmin)));
+ assert.equal((await r.call('/api/auth/me',{cookie:passwordSession})).status,200,'a second enabled membership preserves the session');
+ assert.equal((await r.call('/api/auth/me',{cookie:ownerPassword})).status,401,'disabling the last enabled group ends its password sessions');
+ assert.equal((await scoped.call('/api/auth/me',{cookie:scopedPasswordSession})).status,200,'root changes do not end another employer’s session');
+ await read(await r.call('/api/auth/groups/delete',post({id:secondGroup.id},freshAdmin)));
+ assert.equal((await r.call('/api/auth/me',{cookie:passwordSession})).status,401,'deleting the last enabled group ends its password sessions');
  assert.deepEqual(await read(await login(r),403),await read(await login(r,'unknown@example.com'),403));
  await read(await r.call(configure,post(enable,freshAdmin)));
+ assert.equal((await r.call('/api/auth/me',{cookie:passwordSession})).status,401,'renewed eligibility does not revive revoked sessions');
+ const renewed=cookieOf(await login(r));
  await read(await r.call('/api/auth/groups/remove',post({groupId,personId:'pw-member'},freshAdmin)));
  assert.equal((await login(r)).status,403);
- // Group deletion still works when password policy refers to the group.
+ assert.equal((await r.call('/api/auth/me',{cookie:renewed})).status,401,'removal from the last enabled group ends its password sessions');
+ assert.equal((await r.call('/api/auth/me',{cookie:employee.cookie})).status,200,'passkey sessions remain active');
  await read(await r.call('/api/auth/groups/delete',post({id:groupId},freshAdmin)));
  assert.equal((await r.db.prepare('SELECT COUNT(*) AS n FROM auth_password_groups').first()).n,0);
 });
