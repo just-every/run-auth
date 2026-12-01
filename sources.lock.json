@@ -132,7 +132,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a5eaa9dc7677b6ab7299cafd88731659207a062ff6047e130a5d53ddce3cc261",
+      "sha256": "f1425f69685da8f5cece7c4d0a70ad98c54d038efbdb440acb2f699c665ce5e0",
       "executable": false
     },
     ".gitignore": {
@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "fe1f9544882f62c408fdfcc66d1e48271e146cdb99e130e09bc00dbc49dd4721",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "5c94aa54c4d0b85b664e8ed12b3ace2fda0e1956e126902e6cb236939a1080c3",
       "executable": false
     },
     "deploy-demo.json": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/apps.md": {
-      "sha256": "b313b10d95b0c1803ed0e79fcb0f5e174f9c912fb6129dd5fc5d9d253dbc8a91",
+      "sha256": "38a50b5f9337f8af86d7982183ae9f3a3a05eb53d2916990c31e9d7cdb52fe4d",
       "executable": false
     },
     "docs/attribute-mapping.md": {
@@ -708,7 +708,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "cccf282c73786d10c82bdc3201af5d522d3c744b9ebc111ea9bb610450faea26",
+      "sha256": "011439859e2f71869cda35412458debcefd42f7737cd2c8095d7699561c8b8d6",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -763,6 +763,54 @@
       "sha256": "d189b102fdf41ae6607e8fa449c2e85b55ea35912eae3ddcf0c4ba302a846438",
       "executable": false
     },
+    "packages/session-sdk/examples/nextjs/.gitignore": {
+      "sha256": "214ad4447b5bf33b349b6b2654a51a59f2b5b3f5b90c2f31f6fa8a276f245f60",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/auth/callback/route.js": {
+      "sha256": "11cec83f800c8fa97871264ff9d93477f46dac9c440dd89cfbb11d8965d2f879",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/auth/logout/route.js": {
+      "sha256": "19002f40eb780887e2b32a281911e91e41c1da2e5b0fe722e431b2568477b9fc",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/auth/signin/route.js": {
+      "sha256": "2e9eb228ae68d436c315f51b7f3f58d05e7f78662ced3455c8e142e44b672d00",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/layout.jsx": {
+      "sha256": "2b614dbe9871c0e1a8742bf9e1241eb4397e2e5317f920937e5625feaff220ef",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/page.jsx": {
+      "sha256": "8a7e8d2c328600564eb69d19013ca92a2bf51358da8b413b325ce6ad9f0331bf",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/app/protected/page.jsx": {
+      "sha256": "59c5f79277be2ada796ab59a65bef9e2f412a4175d2948d8083bfe2a0815f9c8",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/lib/auth.mjs": {
+      "sha256": "3c62f4cb6ee32ffde5fef1bdb3edbc746c02372df4b5f5d5e09008eb5d70bd2d",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/next.config.mjs": {
+      "sha256": "b271093780413f3aaa443869cb9840c820ee0f4db40b1e59d7bdf90ac975feb3",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/package-lock.json": {
+      "sha256": "ab061a85c903ab2a90696e4c3ee40903a0eaf1246a3f947eb0a645f38656ca0c",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/package.json": {
+      "sha256": "c688ea80a4cbc1531c0483278000ad4fa089928efb00d00756b395b2eed0b4a8",
+      "executable": false
+    },
+    "packages/session-sdk/examples/nextjs/README.md": {
+      "sha256": "a834909b2aa31b6a5822b25903680287b0cd4bdc347c494e49d5b6f8f5c67d37",
+      "executable": false
+    },
     "packages/session-sdk/index.mjs": {
       "sha256": "c7cbb054e186c12afc8dc18df704f0fbe4fe524fb3b5b0e261321fe8e038a410",
       "executable": false
@@ -772,7 +820,7 @@
       "executable": false
     },
     "packages/session-sdk/README.md": {
-      "sha256": "791fac93857c3a7058f7d56a83d314818ea6021dde63974301686959cfb36999",
+      "sha256": "c48e537efd4344e4b13e4e2af2d001a1f44ae93fb520ae4ebc1ea987d7a881dd",
       "executable": false
     },
     "packages/terraform-provider/go.mod": {
@@ -4397,6 +4445,10 @@
     },
     "tests/integration/move-in-browser.test.mjs": {
       "sha256": "3d4e8fbf25f0eb4dc20050fa793bbdd840e027e4428ded38595345ce12ccc654",
+      "executable": false
+    },
+    "tests/integration/nextjs-browser.test.mjs": {
+      "sha256": "4f24d40fe8ba606978b6dbdf32a5e50245475a32a555228f15a574c775ef72c0",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

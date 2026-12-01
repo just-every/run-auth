@@ -34,6 +34,8 @@ A tile shows its assigned role or explains denied access, expired temporary acce
 
 When adding a native app, administrators can set its **App sign-in URL**. SAML apps can instead permit Auth-initiated sign-in. The launcher rechecks access before opening either address.
 
+To try employee sign-in in a Next.js app, follow the [Next.js quickstart](https://github.com/just-every/run-auth/tree/main/packages/session-sdk/examples/nextjs). It includes app registration, a protected employee page and sign-out with local Auth.
+
 Administrators add **Group bookmarks** on **Company apps**, choosing a name, URL, icon and group. Only current group members see these links. They carry no Auth credential or protocol assertion. Removing membership hides the tile and refuses its saved launch address. Bookmarks do not control access to the external website itself.
 
 Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. Password extension support, RER local linking and vendor qualification remain pending.

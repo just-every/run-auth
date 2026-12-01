@@ -140,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ui, workforce-agents, workforce-apps, static]
+        suite: [ui, workforce-agents, workforce-apps, static, nextjs]
     permissions:
       contents: read
     env:

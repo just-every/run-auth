@@ -144,5 +144,11 @@ SDK `redirectUri` together; callback validation remains exact and is never
 bypassed by editing SDK internals. The Node administration slice adds no web
 session or cross-employer authority. The Python administration package is in
 `./packages/admin-python/README.md`; the Hono authorization adapter is in
-`./packages/hono-sdk/README.md`. Next.js and React, embedded components and
-complete fresh-install employee web journeys remain DEVELOPER-001 work.
+`./packages/hono-sdk/README.md`.
+
+## Next.js employee sign-in
+
+The [Next.js quickstart](examples/nextjs/README.md) is a standalone App Router
+app for Auth’s general OpenID Connect web profile. It includes an exact
+callback, an employee page that checks current access, and browser sign-out
+from the app and Auth.
