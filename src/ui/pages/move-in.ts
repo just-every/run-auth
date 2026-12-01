@@ -14,10 +14,13 @@ const findings: Record<string, string> = {
   refused_domain: 'Email domain Auth refuses',
   invalid_email: 'No valid email address',
   duplicate_in_file: 'Same address appears more than once in this file',
+  conflicting_source_id: 'Same source id has different email addresses in this file',
+  existing_source_id: 'Source id already belongs to an admitted person',
   disabled_at_source: 'Disabled at source',
+  unconfirmed_source_status: 'Active status missing or unrecognised',
   formula_text: 'Name starts with a spreadsheet formula character',
 }
-const summaryOrder = ['new', 'existing_person', 'duplicate_in_file', 'disabled_at_source', 'refused_domain', 'owner_address', 'invalid_email']
+const summaryOrder = ['new', 'existing_person', 'duplicate_in_file', 'conflicting_source_id', 'existing_source_id', 'disabled_at_source', 'unconfirmed_source_status', 'refused_domain', 'owner_address', 'invalid_email']
 const keptReasons: Record<string, string> = { signed_in: 'signed in', passkey: 'holds a passkey', app_grant: 'has an app grant', status_changed: 'status or role changed', later_activity: 'later activity', removed_elsewhere: 'already removed', changed_during_undo: 'changed during undo' }
 
 const rowStatus = (row: MoveInRow): string => row.status === 'admitted'

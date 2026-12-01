@@ -87,6 +87,38 @@ test('SAP exports stage reviewable rows and admit each selected address once', a
  assert.equal((await r.mails()).length, initialMail);
 });
 
+test('SAP blocks conflicting and concurrent admissions for the same SCIM ID', async t => {
+ const {r, cookie} = await ownerInstall(t);
+ const sourceId = '34d86a18-9187-41bd-9e0b-cc7f34f00831';
+ const firstRow = `TRUE,EID00831,first@example.com,${sourceId}`;
+ const secondRow = `TRUE,EID00831,second@example.com,${sourceId}`;
+ async function stageRows(...rows) {
+  const text = ['active,userName,emails[0].value,id', ...rows].join('\n');
+  const response = await stage(r, cookie, file, {text});
+  assert.equal(response.status, 201);
+  return (await response.json()).batchId;
+ }
+
+ const conflicting = await stageRows(firstRow, secondRow, ',EID00832,unknown@example.com,');
+ const rows = await review(r, cookie, conflicting);
+ for (const row of rows.slice(0, 2)) {
+  assert.deepEqual([row.reasons, row.admittable, row.selected], [['conflicting_source_id'], false, false]);
+ }
+ assert.deepEqual([rows[2].reasons, rows[2].admittable, rows[2].selected], [['unconfirmed_source_status'], true, false]);
+ assert.equal((await (await admit(r, cookie, conflicting, [0, 1])).json()).admitted, 0);
+
+ const first = await stageRows(firstRow);
+ const second = await stageRows(secondRow);
+ const results = await Promise.all([admit(r, cookie, first, [0]), admit(r, cookie, second, [0])]);
+ for (const response of results) assert.equal(response.status, 200);
+ const outcomes = await Promise.all(results.map(response => response.json()));
+ assert.equal(outcomes[0].admitted + outcomes[1].admitted, 1);
+ const losingBatch = outcomes[0].admitted ? second : first;
+ assert.deepEqual(outcomes.find(outcome => outcome.admitted === 0).skipped[0].reasons, ['existing_source_id']);
+ assert.deepEqual((await review(r, cookie, losingBatch))[0].reasons, ['existing_source_id']);
+ assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
+});
+
 test('SAP batches and admissions stay in the employer that owns them', async t => {
  const {r, cookie} = await ownerInstall(t);
  async function employer(name) {
@@ -118,4 +150,7 @@ test('SAP batches and admissions stay in the employer that owns them', async t =
  const people = await juniper.client.call('/api/auth/people', {cookie: juniper.cookie});
  assert.equal(people.status, 200);
  assert.equal(byEmail(await people.json(), email), undefined);
+ const juniperAdmission = await admit(juniper.client, juniper.cookie, juniperBatch, [0]);
+ assert.equal(juniperAdmission.status, 200);
+ assert.equal((await juniperAdmission.json()).admitted, 1);
 });

@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "97119e7d210f2985f1a6e8bf03a458a09e3a346754ac702bd8cd2afb4794e93c",
+      "sha256": "a765865570dd1bf4934f250ec8d0e7e326a7135a40c9ba2876b73f8e18e401f1",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4483c27686c45c64bce0548513fb4bc78cbbb00d75d5825412642bbd93aa6376",
+      "sha256": "a7f8c4fa6e38fd7272c8a42f00e32233ec8c0cc3b59020164bdaf2887cc8fda6",
       "executable": false
     },
     "deploy-demo.json": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "c9509891e979b37c85311d5b88617a473cbf894bd06ca2fe812322914e8d0e33",
+      "sha256": "6209ccd784eeb9ca025e8725f7c9235c029efe10e65e8c8be806603938143a6c",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1900,11 +1900,11 @@
       "executable": false
     },
     "src/auth/move-in/review.mjs": {
-      "sha256": "0878a5fe211a767ba6bc93c89aea8f6ed0ec9c67f1284557535b752c746c66f1",
+      "sha256": "3d8c69fea7b1c3de8564455e5dc34e8b6e5f9d1b1118aae98104489e29510507",
       "executable": false
     },
     "src/auth/move-in/routes.mjs": {
-      "sha256": "4d2c17476013c37a4e283a932451c0a06cad13f591e963622c9ff8bc9272814c",
+      "sha256": "81918e145bc13f1ce01d22fa182279c6be119be3f17c7e17fa042b1a178b2802",
       "executable": false
     },
     "src/auth/move-in/sap.mjs": {
@@ -3756,7 +3756,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "cac5076b7c76b2bc115d01624db2348342ce2c34532ec4bfa3cb9b81b890a409",
+      "sha256": "e313957f2033a614ee2527e9a5b8fdc9def8466bdaec3e7552d1b9af76d1870c",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/auth/sap-import.test.mjs": {
-      "sha256": "0ae644fe4827ebc7afe1624b86570724c4265983d5eb468ed57cef4e8fda0730",
+      "sha256": "a076e38952df7d5b6df7812100d6e9a5825cbd0b6458137a764b66685ff80948",
       "executable": false
     },
     "tests/auth/scim-server.mjs": {
