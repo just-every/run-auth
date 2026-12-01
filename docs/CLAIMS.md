@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 51; missing: 17; total: 105.
+Done: 37; partial: 53; missing: 15; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ Done: 37; partial: 51; missing: 17; total: 105.
 | AUTH-DOMAINS-001 | Verified employer domains | done |
 | AUTH-PROFILE-001 | Profiles and safe identity linking | done |
 | AUTH-ENROLLMENT-001 | Managed enrollment and password compatibility | partial |
-| AUTH-PASSWORD-001 | Password policy per group | missing |
-| AUTH-PASSWORD-002 | Self-service password reset, unlock and propagation | missing |
+| AUTH-PASSWORD-001 | Password policy per group | partial |
+| AUTH-PASSWORD-002 | Self-service password reset, unlock and propagation | partial |
 | AUTH-ONBOARD-001 | New-hire activation before the start date | partial |
 | AUTH-TAP-001 | Temporary access pass | partial |
 | AUTH-EXPERIENCE-001 | Hosted and embedded identity journeys | partial |

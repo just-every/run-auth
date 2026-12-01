@@ -14,6 +14,7 @@ import { asArray, csrfField, dateText, dateValue, emptyState, escape, fullName, 
 
 const amrLabels = (amr?: string[]): string[] => (amr ?? []).map(method => {
   if (method === 'hwk') return 'Passkey'
+  if (method === 'pwd') return 'Password'
   if (method === 'email') return 'Email link'
   if (method === 'dev') return 'Development identity'
   return method

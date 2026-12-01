@@ -122,13 +122,15 @@ export async function authResponse(request: Request, original: Bindings, executi
  if (!['GET', 'HEAD'].includes(request.method) && path !== '/setup') return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
  if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method)
  if (path === '/signin') {
-  // Confirming an email or stepping up to a passkey are the reasons to meet the form while signed in.
-  if (!url.searchParams.has('reproof') && !url.searchParams.has('stepup') && (await auth.model(request, 'account')).user) {
+  const passwordEntry = await auth.passwordEntry(request, url.searchParams.get('password-recovery') === '1')
+  const passwordRecovery = passwordEntry.enabled && url.searchParams.get('password-recovery') === '1'
+  // Recovery uses the same signed-in browser that confirmed its local email.
+  if (!passwordRecovery && !url.searchParams.has('reproof') && !url.searchParams.has('stepup') && (await auth.model(request, 'account')).user) {
    const returnTo = url.searchParams.get('returnTo')
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, passwordsEnabled: passwordEntry.enabled, passwordRecovery, passwordEmailConfirmed: passwordEntry.emailConfirmed, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
  }
  // My account has one address.
  if (path === '/app/account' || path === '/app/') return redirect('/app' + url.search)

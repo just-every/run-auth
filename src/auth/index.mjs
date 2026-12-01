@@ -1,4 +1,5 @@
 import {factorsRead,factorsAction} from './factors/routes.mjs';
+import {passwordRecovery,passwordRecoveryEmailConfirmed,passwordSignIn,passwordsEnabled} from './factors/passwords.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -38,7 +39,7 @@ import {adminToken,isAdminServiceAction,adminServiceAction} from './admin-api/cr
 import {adminApi} from './admin-api/routes.mjs';
 import {isHookAction,hookAction,hookModel} from './hooks/index.mjs';
 import {isMappingAction,mappingAction} from './mapping/routes.mjs';
-import {AuthError,input,json,fail,requireSession,validateClientOrigin} from './core.mjs';
+import {AuthError,input,json,fail,requireSession,session,validateClientOrigin} from './core.mjs';
 import {requestEmail,confirmEmail,confirmationPage,confirmationError} from './email.mjs';
 import {registrationOptions,registrationVerify,authenticationOptions,authenticationVerify} from './passkeys.mjs';
 import {startRecovery,changeRecovery,redeemRecoveryToken} from './recovery.mjs';
@@ -153,6 +154,9 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(path==='/auth/identity/password/sign-in')return await passwordSignIn(ctx,request,data);
+    if(path==='/auth/identity/password/options')return await passwordRecovery(ctx,request,'options',data);
+    if(path==='/auth/identity/password/verify')return await passwordRecovery(ctx,request,'verify',data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);
@@ -242,6 +246,10 @@ export function createAuthRuntime(options) {
  };
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
+  async passwordEntry(request,recovery){
+   const selected=await select(request),enabled=await passwordsEnabled(selected.ctx);
+   return {enabled,emailConfirmed:enabled&&recovery&&passwordRecoveryEmailConfirmed(selected.ctx,await session(selected.ctx,selected.request))};
+  },
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
  };

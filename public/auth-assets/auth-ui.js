@@ -17,6 +17,11 @@
   }
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
+    password_sign_in_refused: 'Could not sign in with that password. Use your passkey, or reset or unlock your password.',
+    password_recovery_unavailable: 'Password recovery is unavailable for this sign-in. Ask your employer’s Auth administrator for help.',
+    password_not_set: 'Set a password with your passkey first.',
+    invalid_new_password: 'Use at least 12 characters for your new password.',
+    password_unchanged: 'Choose a password different from your current one.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -357,6 +362,34 @@
   })
 
   document.addEventListener('submit', async event => {
+    const passwordForm = event.target.closest('form[data-password-sign-in],form[data-password-recovery]')
+    if (passwordForm) {
+      event.preventDefault()
+      const button = event.submitter || passwordForm.querySelector('button')
+      const payload = Object.fromEntries(new FormData(passwordForm))
+      const operation = passwordForm.dataset.passwordRecovery
+      button.disabled = true
+      try {
+        if (operation) {
+          if (!navigator.credentials?.get || !window.PublicKeyCredential) throw new Error('This browser does not support passkey verification.')
+          showStatus('Waiting for your passkey…')
+          const started = await requestJSON('/auth/identity/password/options', { operation })
+          const credential = await navigator.credentials.get({ publicKey: requestOptions(started.options) })
+          if (!credential) throw new Error('No passkey was selected.')
+          const result = await requestJSON(passwordForm.action, { ...payload, operation, transaction: started.transaction, response: credentialJSON(credential) })
+          passwordForm.reset()
+          showStatus(result.message, 'success')
+        } else {
+          const result = await requestJSON(passwordForm.action, payload)
+          window.location.assign(organizationPath(localPath(result.returnTo)))
+        }
+      } catch (error) {
+        showStatus(error?.code === 'invalid_passkey' ? 'Use a passkey registered to this account.' : passkeyError(error), 'error')
+      } finally {
+        button.disabled = false
+      }
+      return
+    }
     const federationTest = event.target.closest('form[data-federation-test]')
     if (federationTest) {
       event.preventDefault()

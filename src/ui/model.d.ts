@@ -357,6 +357,9 @@ export interface WorkforceModel {
 }
 
 export interface SignInPageModel {
+  passwordsEnabled?: boolean
+  passwordRecovery?: boolean
+  passwordEmailConfirmed?: boolean
   issuer?: string
   returnTo?: string
   notice?: string | null

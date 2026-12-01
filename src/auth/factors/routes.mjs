@@ -6,6 +6,7 @@ import {notifySecurity} from '../notifications/index.mjs';
 import {encodeSecret,matchingStep} from './totp.mjs';
 import {factorCommit,endSessions} from './writes.mjs';
 import {configurePolicy,policyModel} from './policy.mjs';
+import {configurePasswords,passwordsEnabled} from './passwords.mjs';
 
 const recoveryGuard="EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='member' AND status='active') AND NOT EXISTS(SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL)";
 async function recoveryEligible(ctx,s) {return Boolean((await one(ctx,`SELECT ${recoveryGuard} AS held`,s.person_id,s.person_id)).held);}
@@ -16,10 +17,11 @@ async function management(ctx,request) {
 }
 export async function factorsModel(ctx,s) {
  return {recoveryEligible:await recoveryEligible(ctx,s),totp:await all(ctx,'SELECT id,created_at,confirmed_at FROM auth_totp_factors WHERE person_id=? AND confirmed_at IS NOT NULL',s.person_id),recoveryCodes:(await one(ctx,'SELECT COUNT(*) AS n FROM auth_person_recovery_codes WHERE person_id=? AND consumed_at IS NULL',s.person_id)).n,
- assurance:{passkey:'phishing-resistant',totp:'one-time code; not phishing-resistant',recovery:'enrollment only; never administrator access'},...(s.role==='owner'&&JSON.parse(s.amr).includes('hwk')?await policyModel(ctx):{})};
+ assurance:{passkey:'phishing-resistant',totp:'one-time code; not phishing-resistant',recovery:'enrollment only; never administrator access'},...(s.role==='owner'&&JSON.parse(s.amr).includes('hwk')?{...await policyModel(ctx),passwordsEnabled:await passwordsEnabled(ctx)}:{})};
 }
 export async function factorsRead(ctx,request) {return json(await factorsModel(ctx,await requireSession(ctx,request)));}
 export async function factorsAction(ctx,request,path,data) {
+ if(path==='/password/configure')return configurePasswords(ctx,request,data);
  if(path==='/policy')return configurePolicy(ctx,request,data);
  if(path==='/totp/verify')return verifyTotp(ctx,request,data);
  if(path==='/recovery/redeem')return redeemCode(ctx,request,data);

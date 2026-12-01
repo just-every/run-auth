@@ -1,4 +1,4 @@
-Auth has no passwords. People sign in with an email link or a passkey, and administrators always use a passkey.
+By default, people sign in to Auth with an email link or a passkey. Administrators use a passkey for administration.
 
 ## Email links
 
@@ -13,6 +13,12 @@ A passkey lives in the person's device or password manager and signs in with a t
 Passkeys belong to the issuer host they were made on. Moving Auth to another host is a provider move: people register new passkeys and each app's owner approves the new link.
 
 Every so often Auth asks a passkey user to confirm their email again; **Sign-in methods** says when.
+
+## Workforce passwords
+
+An employer owner can enable **Workforce passwords** on **Sign-in methods** using a passkey and a fresh email confirmation. Eligible employees with a registered passkey can then open **Use a workforce password** on `/signin` and choose **Reset or unlock your password**. Confirm your work email in that browser and use the passkey registered to your account. Choose **Set or reset with passkey** to set a password of at least 12 characters, or **Unlock with passkey** to keep your existing password after ten failed sign-in attempts.
+
+Resetting takes effect immediately for hosted Auth sign-in and ends your existing password-based Auth sessions. Unlocking keeps the current password and sessions. Password sign-in is for employees on the native Auth sign-in path. Administrators, delegated roles and employees with a required sign-in provider use their existing sign-in and recovery methods.
 
 ## Changes that need a fresh email confirmation
 
