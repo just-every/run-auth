@@ -30,7 +30,13 @@ export async function launcher(ctx,personId) {
   tiles.push({availableFrom:hire?.start_at??null,id:a.id,name:a.name,kind:a.protocol,role:assigned?.role??null,state,requestable:Boolean(policy),launch:state==='ready'?(a.idp_initiated?`/saml/launch/${encodeURIComponent(a.id)}`:a.launch_url):null});
  }
  const bookmarks=await all(ctx,`SELECT b.* FROM auth_launcher_bookmarks b JOIN auth_group_members m ON m.group_id=b.group_id WHERE m.person_id=?`,personId);
- if(!hire)tiles.push(...bookmarks.map(b=>({id:b.id,name:b.name,icon:b.icon,kind:'bookmark',state:'ready',launch:b.url})));
+ if(!hire) {
+  tiles.push(...bookmarks.map(b=>({id:b.id,name:b.name,icon:b.icon,kind:'bookmark',state:'ready',launch:b.url})));
+  // The RER sign-in flow records grants for each person who authorizes an app.
+  const links=await all(ctx,`SELECT c.id,c.name,c.origin FROM auth_grants g JOIN auth_clients c ON c.id=g.client_id
+   WHERE g.person_id=? AND c.linked_at IS NOT NULL AND c.disabled_at IS NULL`,personId);
+  tiles.push(...links.map(c=>({id:c.id,name:c.name,kind:'rer',state:'ready',launch:c.origin})));
+ }
  const preferences=await all(ctx,'SELECT * FROM auth_launcher_preferences WHERE person_id=?',personId);
  return tiles.map(tile=>{const p=preferences.find(p=>p.tile_id===tile.id);return {...tile,favorite:Boolean(p?.favorite),lastUsedAt:p?.last_used_at??null};}).sort((a,b)=>a.name.localeCompare(b.name));
 }
