@@ -40,7 +40,7 @@ export function renderSignInPage(model: SignInPageModel): string {
     <form method="post" action="/auth/identity/password" data-auth-action data-password-signin>
       <input type="hidden" name="returnTo" value="${escape(returnTo)}">${csrfField(model.csrf)}
       <label for="password-email">Work email address</label><input id="password-email" type="email" dir="ltr" name="email" autocomplete="username" maxlength="254" required>
-      <label for="signin-password">Password</label><input id="signin-password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="256" required>
+      <label for="signin-password">Password</label><input id="signin-password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="1024" required>
       <button class="secondary-button" type="submit">Sign in with password</button>
     </form>
   </details>` : ''

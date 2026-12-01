@@ -3,7 +3,7 @@ import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factor
 import {DEVICES,deviceAction,devicesRead} from './devices/routes.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
-import {passwordSignInEnabled,signInWithPassword} from './factors/password.mjs';
+import {passwordSignInEnabled,passwordSignIn} from './factors/password.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -180,11 +180,11 @@ function scopedRuntime(options) {
     if(path==='/api/auth/identity-release-notices/hold')return releaseAction(ctx,request,data);
     if(path==='/auth/identity/onboarding')return await activate(ctx,request,{...data,person:url.searchParams.get('person'),token:url.searchParams.get('token')});
     if(path==='/auth/identity/temporary-pass')return await redeemPass(ctx,request,data);
-    if(path==='/auth/identity/password')return await signInWithPassword(ctx,request,data);
     if(path==='/api/auth/temporary-passes/request')return await requestPass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/issue')return await issuePass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/revoke')return await revokePass(ctx,request,data);
     if(path==='/auth/identity/email/request')return await requestEmail(ctx,request,data);
+    if(path==='/auth/identity/password')return await passwordSignIn(ctx,request,data);
     if(path==='/auth/identity/email/confirm')return await confirmEmail(ctx,request,{...data,token:data.token||url.searchParams.get('token')});
     const passkeyPath=path.replace('/auth/identity/passkeys/','/auth/passkeys/');
     if(passkeyPath==='/auth/passkeys/register/options')return await registrationOptions(ctx,request);

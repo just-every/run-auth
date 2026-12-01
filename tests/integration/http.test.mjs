@@ -37,7 +37,9 @@ test('emitted Auth protects private documents and Base authority seams; email pr
 });
 
 test('owner erasure fences a pre-erasure rer archive with its later journal, restores anonymous evidence and resets the local installation',async t=>{
- const {erasurePortability}=await import('./erasure-portability.mjs');await erasurePortability(t);
+ const {erasurePortability,passwordPolicyPortability}=await import('./erasure-portability.mjs');
+ await erasurePortability(t);
+ await passwordPolicyPortability(t);
 });
 
 test('two-step access request policies and approvals survive rer export and import',async t=>{

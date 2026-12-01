@@ -1,10 +1,13 @@
 import type {AuthPageModel} from '../model.js'
 import {escape,csrfField,dateText} from '../helpers.js'
+import type {PasswordModel,PasswordPoliciesModel} from './passwords.js'
 export interface FactorsModel {
   totp: {id: string; created_at: number; confirmed_at: number}[]
   recoveryCodes: number
   recoveryEligible: boolean
   countryPolicy?: {mode: string; missing: string}
+  password: PasswordModel | null
+  passwordPolicies?: PasswordPoliciesModel
   policies?: {app_id: string; method: string; max_age_seconds: number}[]
   apps?: {id: string; name: string}[]
 }

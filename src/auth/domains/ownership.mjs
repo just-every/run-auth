@@ -12,6 +12,15 @@ export async function verifiedDomain(ctx,domain) {
 export async function requireVerifiedDomain(ctx,domain) {
  if(!await verifiedDomain(ctx,domain))fail('domain_not_verified',409);
 }
+// Non-owner sign-in uses this predicate at both the read and write boundaries.
+export function domainPermissionGuard(ctx,domain) {
+ const organization=employerId(ctx);
+ return {clause:`CASE WHEN EXISTS(SELECT 1 FROM auth_domain_claims own WHERE own.domain=${domain} AND own.organization_id=?)
+  THEN EXISTS(SELECT 1 FROM auth_domain_claims own JOIN auth_domain_challenges challenge ON challenge.id=own.challenge_id
+   WHERE own.domain=${domain} AND own.organization_id=? AND own.revoked_at IS NULL AND challenge.verified_at IS NOT NULL)
+  ELSE NOT EXISTS(SELECT 1 FROM auth_domains WHERE domain=${domain} UNION SELECT 1 FROM oa_domain_rules WHERE domain=${domain}) END`,
+ args:[organization,organization]};
+}
 export async function domainPermitted(ctx,person) {
  if(person.role==='owner') {
   if(person.person_id) {
@@ -20,9 +29,8 @@ export async function domainPermitted(ctx,person) {
   }
   return true;
  }
- const domain=person.email.split('@')[1],claim=await one(ctx,'SELECT organization_id,revoked_at FROM auth_domain_claims WHERE domain=?',domain);
- if(claim&&claim.organization_id===employerId(ctx))return claim.revoked_at===null&&await verifiedDomain(ctx,domain);
- return !await one(ctx,'SELECT domain FROM auth_domains WHERE domain=? UNION SELECT domain FROM oa_domain_rules WHERE domain=?',domain,domain);
+ const guard=domainPermissionGuard(ctx,'requested.domain');
+ return Boolean((await one(ctx,`SELECT ${guard.clause} AS allowed FROM (SELECT ? AS domain) requested`,...guard.args,person.email.split('@')[1])).allowed);
 }
 export async function ownershipModel(ctx) {
  const challenges=await all(ctx,'SELECT c.*,o.organization_id,o.revoked_at,o.challenge_id FROM auth_domain_challenges c LEFT JOIN auth_domain_claims o ON o.domain=c.domain WHERE c.id=(SELECT id FROM auth_domain_challenges newest WHERE newest.domain=c.domain ORDER BY created_at DESC,rowid DESC LIMIT 1) ORDER BY c.domain');

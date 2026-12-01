@@ -412,6 +412,7 @@ export interface SignInPageModel {
   reproof?: string
   stepup?: string
   issuer?: string
+  passwordEnabled?: boolean
   returnTo?: string
   notice?: string | null
   csrf?: string
