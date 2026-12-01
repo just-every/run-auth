@@ -2284,7 +2284,7 @@
       "executable": false
     },
     "src/auth/stores.mjs": {
-      "sha256": "3a12d9931310330605f3dc3630ec6d89730ab3d22a5c9c15c62566b2a3cceff8",
+      "sha256": "7cae103613c9abf2c006241a95026765c7b95e3f33f84bb95db7bc08a3cd6813",
       "executable": false
     },
     "src/auth/temporary-passes/authority.mjs": {
