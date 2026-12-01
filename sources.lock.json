@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
-      "sha256": "f594a7241f7220b9b2e7e81f6984f9f10f9e58d605596ebf6819eecec73a9732",
+      "sha256": "3b254ac2b3b9d5db86e934d24e894ad3331000a9c7f16a405f0c071cb1f5a1bc",
       "executable": false
     },
     "tests/integration/helpers/campaign-journey.mjs": {
