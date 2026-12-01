@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:http';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -11,10 +12,48 @@ import {SAML} from '@node-saml/node-saml';
 import * as oidc from 'openid-client';
 import {openApp} from './runtime.mjs';
 import {spCredentials} from '../auth/saml-helpers.mjs';
+import {employeeBaseLink} from '../auth/link/employee-app.mjs';
+import {AUTH_ORIGIN,APP_ORIGIN} from '../auth/link/origins.mjs';
 import {captureViews} from './helpers/capture-views.mjs';
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 const EMPLOYEE='erin@northwind.example.com';
+
+test('linked Base app opens from Your apps on desktop and mobile and disappears after removal',async t=>{
+ const {r,id,ownerCookie,signInToBase}=await employeeBaseLink(t,{browser:true});
+ await signInToBase();
+ // Both registered HTTPS names resolve to the local Miniflare listener.
+ const hosts=[AUTH_ORIGIN,APP_ORIGIN].map(origin=>`MAP ${new URL(origin).hostname} ${r.listener.host}`).join(',');
+ const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!name.toLowerCase().endsWith('_proxy')));
+ const browser=await chromium.launch({headless:true,env,args:['--no-sandbox','--no-proxy-server',`--host-resolver-rules=${hosts}`],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({ignoreHTTPSErrors:true});
+ const publicDir=fileURLToPath(new URL('../../public/',import.meta.url));
+ await context.route(AUTH_ORIGIN+'/{auth-assets/**,fonts/**,brand/**,rer-theme.css}',route=>route.fulfill({path:join(publicDir,new URL(route.request().url()).pathname)}));
+ for(const [url,jar] of Object.entries(r.jar)) {
+  await context.addCookies([...jar].map(([name,value])=>({url,name,value,httpOnly:true,secure:true})));
+ }
+
+ const page=await context.newPage(),launcher=page.getByRole('region',{name:'Your apps'});
+ const tile=launcher.locator('[data-launcher-tile]').filter({hasText:'Linked RER app'});
+ const open=tile.getByRole('link',{name:'Open',exact:true});
+ const saved='/api/auth/launcher/open?id='+encodeURIComponent(id);
+ for(const [width,colorScheme] of views) {
+  await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme});
+  await page.goto(AUTH_ORIGIN+'/app/account');
+  await expect(tile).toContainText('App');
+  await expect(open).toHaveAttribute('href',saved);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`launcher fits ${width}px in ${colorScheme}`);
+  await open.click();
+  await expect(page).toHaveURL(APP_ORIGIN+'/');
+  await expect(page.getByText('App home')).toBeVisible();
+ }
+ assert.equal((await r.call('/api/auth/apps/remove',{method:'POST',data:{id},cookie:ownerCookie})).status,200);
+ await page.goto(AUTH_ORIGIN+'/app/account');
+ await expect(launcher).toBeVisible();
+ await expect(tile).toHaveCount(0);
+ assert.equal((await page.goto(AUTH_ORIGIN+saved)).status(),403);
+});
 
 // A company app at the far edge: a real SAML service provider on its own port.
 async function serviceProvider(t,authOrigin) {

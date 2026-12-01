@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {openLink} from './link/runtime.mjs';
+import {employeeBaseLink} from './link/employee-app.mjs';
 import {AUTH_ORIGIN,APP_ORIGIN} from './link/origins.mjs';
 import {emailSession} from './runtime.mjs';
 import {register} from './webauthn.mjs';
@@ -56,39 +57,14 @@ test('an app links with a one-use token, signs a person in through Auth, and Sig
 });
 
 test('Your apps reopens an employee’s linked Base app and refuses a saved launcher URL after removal',async t=>{
- const r=await openLink();t.after(()=>r.close());
- await r.person('owner','owner@example.com','owner');
- const owner=await register(r,await emailSession(r,'owner@example.com'));
- await r.call('/.well-known/openid-configuration');
- // Use the published signing key without waiting out its cache lifetime.
- await r.db.prepare('UPDATE auth_signing_keys SET use_after=?').bind(Date.now()-1).run();
- const proof=await r.call('/api/auth/apps/link-token',{method:'POST',data:{origin:APP_ORIGIN},cookie:owner.cookie});
- assert.equal(proof.status,201);
- const {token}=await proof.json();
- assert.equal((await r.send(APP_ORIGIN+'/auth/dependencies/setup',{method:'POST',json:{issuer:AUTH_ORIGIN,interface:INTERFACE,token:APP_SETUP}})).status,200);
- assert.equal((await r.send(APP_ORIGIN+'/auth/bootstrap',{method:'POST',json:{token:APP_SETUP,displayName:'Owner'}})).status,303);
- const linked=await r.send(AUTH_ORIGIN+'/oidc/link/initiate',{method:'POST',json:{origin:APP_ORIGIN,interface:INTERFACE,token},cookies:false});
- assert.equal(linked.status,200,await linked.clone().text());
- const {client_id:id}=await linked.json();
-
- const email='erin@example.com';
- const invited=await r.send(APP_ORIGIN+'/auth/invite',{method:'POST',json:{email,displayName:'Erin Example'}});
- assert.equal(invited.status,202,await invited.clone().text());
- assert.equal((await r.call('/api/auth/people/invite',{method:'POST',data:{email,name:'Erin Example'},cookie:owner.cookie})).status,201);
- const employeeCookie=await emailSession(r,email);
- r.jar[APP_ORIGIN].clear();r.jar[AUTH_ORIGIN].set(...employeeCookie.split('='));
-
+ const {r,id,ownerCookie,employeeCookie,signInToBase}=await employeeBaseLink(t);
  const list=async cookie=>{
   const response=await r.call('/api/auth/launcher',{cookie});assert.equal(response.status,200);
   return (await response.json()).apps;
  };
  assert.deepEqual(await list(employeeCookie),[],'a link by itself adds no employee tile');
- const signedIn=await r.follow(APP_ORIGIN+'/auth/oidc/auth/start',{method:'POST',json:{returnTo:'/'}});
- assert.equal(signedIn.status,200,await signedIn.clone().text());
- const session=await r.send(APP_ORIGIN+'/auth/session');
- assert.equal(session.status,200);
- assert.equal((await session.json()).operator.email,email);
- assert.deepEqual(await list(owner.cookie),[],'the employee’s use does not add a tile for the owner');
+ await signInToBase();
+ assert.deepEqual(await list(ownerCookie),[],'the employee’s use does not add a tile for the owner');
 
  const account=async()=>{
   const response=await r.follow(AUTH_ORIGIN+'/app/account');assert.equal(response.status,200);
@@ -100,14 +76,17 @@ test('Your apps reopens an employee’s linked Base app and refuses a saved laun
  const saved=page.match(/href="(\/api\/auth\/launcher\/open\?id=[^"]+)"/)?.[1];
  assert.equal(saved,`/api/auth/launcher/open?id=${id}`);
  assert.equal((await r.call(saved)).status,401);
- assert.equal((await r.call(saved,{cookie:owner.cookie})).status,403);
+ assert.equal((await r.call(saved,{cookie:ownerCookie})).status,403);
  const opened=await r.call(saved+'&origin=https%3A%2F%2Fother.example.com',{cookie:employeeCookie});
  assert.equal(opened.status,303);
  assert.equal(opened.headers.get('location'),APP_ORIGIN,'the registered origin supplies the destination');
  assert.equal(await (await r.follow(AUTH_ORIGIN+saved)).text(),'App home');
- assert.ok((await list(employeeCookie))[0].lastUsedAt);
+ assert.equal((await r.call('/api/auth/launcher/favorite',{method:'POST',data:{id,favorite:true},cookie:employeeCookie})).status,200);
+ const [tile]=await list(employeeCookie);
+ assert.equal(tile.favorite,true);
+ assert.ok(tile.lastUsedAt);
 
- assert.equal((await r.call('/api/auth/apps/remove',{method:'POST',data:{id},cookie:owner.cookie})).status,200);
+ assert.equal((await r.call('/api/auth/apps/remove',{method:'POST',data:{id},cookie:ownerCookie})).status,200);
  assert.deepEqual(await list(employeeCookie),[]);
  assert.doesNotMatch(await account(),/data-launcher-tile/);
  const refused=await r.call(saved,{cookie:employeeCookie});

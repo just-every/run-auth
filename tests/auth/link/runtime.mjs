@@ -17,11 +17,15 @@ const APP_SCHEMA=['src/modules/operator-auth/accounts/schema/operator-auth.sql',
 const bundle=async file=>(await build({entryPoints:[fileURLToPath(new URL(file,import.meta.url))],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',conditions:['workerd','browser'],external:['node:crypto']})).outputFiles[0].text;
 
 // scripted: optional handler for every other app origin (scripted-app.mjs).
-export async function openLink({scripted}={}) {
+export async function openLink({scripted,browser=false,appSetupToken}={}) {
  const directory=await mkdtemp(join(tmpdir(),'auth-link-'));
  const worker=(name,script,bindings,origin)=>({name,routes:[new URL(origin).host+'/*'],modules:true,script,compatibilityDate:'2026-09-01',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:name+'-db'},serviceBindings:bindings});
  const relay={name:'scripted',modules:true,script:'export default {fetch(request,env){return env.NODE.fetch(request);}}',compatibilityDate:'2026-09-01',serviceBindings:{NODE:async request=>{try{return await scripted.handle(request);}catch{return new Response(null,{status:599});}}}};
- const mf=new Miniflare({...convertV4MiniflareOptions({workers:[worker('auth',await bundle('./auth-worker.mjs'),{APP:'app',...(scripted?{SCRIPTED:'scripted'}:{})},AUTH_ORIGIN),worker('app',await bundle('./app-worker.mjs'),{AUTH:'auth'},APP_ORIGIN),...(scripted?[relay]:[])]}),resourcePersistencePath:join(directory,'state')});
+ const authWorker=worker('auth',await bundle('./auth-worker.mjs'),{APP:'app',...(scripted?{SCRIPTED:'scripted'}:{})},AUTH_ORIGIN);
+ const appWorker=worker('app',await bundle('./app-worker.mjs'),{AUTH:'auth'},APP_ORIGIN);
+ if(appSetupToken)appWorker.bindings={APP_SETUP_TOKEN:appSetupToken};
+ const mf=new Miniflare({...convertV4MiniflareOptions({host:'127.0.0.1',https:browser,workers:[authWorker,appWorker,...(scripted?[relay]:[])]}),resourcePersistencePath:join(directory,'state')});
+ const listener=await mf.ready;
  const [authDb,appDb]=[await mf.getD1Database('DB','auth'),await mf.getD1Database('DB','app')];
  await apply(authDb,src,AUTH_SCHEMA);await authDb.exec('CREATE TABLE test_mail(id INTEGER PRIMARY KEY AUTOINCREMENT,message TEXT NOT NULL);');
  await apply(appDb,src,APP_SCHEMA);
@@ -42,7 +46,7 @@ export async function openLink({scripted}={}) {
   return response;
  }
  // The envelope-free shape the passkey and email helpers expect.
- const r={origin:AUTH_ORIGIN,db:authDb,appDb,jar,send,follow,
+ const r={origin:AUTH_ORIGIN,listener,db:authDb,appDb,jar,send,follow,
   async call(path,{method='GET',data,cookie,form,headers={}}={}) {
    const response=await mf.dispatchFetch(AUTH_ORIGIN+path,{method,redirect:'manual',body:form?new URLSearchParams(form).toString():data===undefined?undefined:JSON.stringify(data),headers:{host:new URL(AUTH_ORIGIN).host,'cf-connecting-ip':'192.0.2.10',...(method==='POST'?{origin:AUTH_ORIGIN,'content-type':form?'application/x-www-form-urlencoded':'application/json'}:{}),...(cookie?{cookie}:{}),...headers}});
    const copy=new Headers(response.headers);copy.delete('set-cookie');for(const v of response.headers.getSetCookie())copy.append('set-cookie',v);
