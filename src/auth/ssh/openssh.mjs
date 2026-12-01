@@ -3,6 +3,7 @@ import {seal,unseal} from '../keys.mjs';
 
 const algorithm='Ed25519', keyType='ssh-ed25519', certType=keyType+'-cert-v01@openssh.com';
 const sshsig=utf8.encode('SSHSIG'), namespace='auth-ssh';
+const signatureLength=64;
 const empty=new Uint8Array();
 const b64=bytes=>btoa(String.fromCharCode(...bytes));
 const decode=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
@@ -54,8 +55,11 @@ export async function verifyProof(blob,transaction,armored) {
  if(!match)fail('invalid_ssh_key_proof',403);
  let signature;
  try{signature=decode(match[1].replace(/[\r\n]/g,''));}catch{fail('invalid_ssh_key_proof',403);}
- const prefix=concat(sshsig,uint32(1),field(blob),field(namespace),field(empty),field('sha512'),uint32(83),field(keyType),uint32(64));
- if(signature.length!==prefix.length+64||!startsWith(signature,prefix))fail('invalid_ssh_key_proof',403);
+ const signatureType=field(keyType);
+ const signatureSize=uint32(signatureLength);
+ const prefix=concat(sshsig,uint32(1),field(blob),field(namespace),field(empty),field('sha512'),
+  uint32(signatureType.length+signatureSize.length+signatureLength),signatureType,signatureSize);
+ if(signature.length!==prefix.length+signatureLength||!startsWith(signature,prefix))fail('invalid_ssh_key_proof',403);
  const hash=new Uint8Array(await crypto.subtle.digest('SHA-512',utf8.encode(proofMessage(transaction))));
  const message=concat(sshsig,field(namespace),field(empty),field('sha512'),field(hash));
  const key=await crypto.subtle.importKey('raw',blob.slice(publicPrefix.length),algorithm,false,['verify']);

@@ -7,7 +7,7 @@ function issuance(model: SshModel): string {
   return `<section class="panel stacked" aria-labelledby="ssh-certificate-heading">
     <h2 id="ssh-certificate-heading">Get a certificate</h2>
     <form class="stacked" method="post" action="/api/auth/ssh/options" data-auth-action data-ssh-options>
-      <label class="field">Server group<select name="targetId" required>${targets}</select></label>
+      <div class="field"><label for="ssh-target">Server group</label><select id="ssh-target" name="targetId" required>${targets}</select></div>
       <label class="field">Ed25519 public key<textarea name="publicKey" rows="2" maxlength="1024" spellcheck="false" required></textarea></label>
       <div class="button-row"><button class="primary-button" type="submit">Prepare key verification</button></div>
     </form>
@@ -36,7 +36,7 @@ function management(model: SshModel, confirmed: boolean): string {
     <h2 id="ssh-admin-heading">Manage server groups</h2>
     ${model.caPublicKey ? `<label class="field">SSH certificate authority public key<textarea rows="2" readonly>${escape(model.caPublicKey)}</textarea></label><p>Set <code>TrustedUserCAKeys</code> to the file containing this key. Set <code>AuthorizedPrincipalsFile</code> to a root-owned path such as <code>/etc/ssh/auth-principals/%u</code>. Add each engineer’s listed principal to the file for their own Linux account on the appropriate servers.</p>` : '<p>Auth creates this organization’s SSH certificate authority when you add the first server group.</p>'}
     ${rows ?? ''}
-    ${!confirmed ? '<p><a href="/app/methods#email-confirmation">Confirm your email</a> to change server groups.</p>' : groups ? `<form class="stacked" method="post" action="/api/auth/ssh/create" data-auth-action data-reload="true"><label class="field">Server group name<input name="name" maxlength="80" required></label><label class="field">Auth group<select name="groupId" required>${groups}</select></label><div class="button-row"><button class="secondary-button" type="submit">Add server group</button></div></form>` : '<p><a href="/app/people">Create an Auth group</a> to assign it to a server group.</p>'}
+    ${!confirmed ? '<p><a href="/app/methods#email-confirmation">Confirm your email</a> to change server groups.</p>' : groups ? `<form class="stacked" method="post" action="/api/auth/ssh/create" data-auth-action data-reload="true"><label class="field">Server group name<input name="name" maxlength="80" required></label><div class="field"><label for="ssh-auth-group">Auth group</label><select id="ssh-auth-group" name="groupId" required>${groups}</select></div><div class="button-row"><button class="secondary-button" type="submit">Add server group</button></div></form>` : '<p><a href="/app/people">Create an Auth group</a> to assign it to a server group.</p>'}
   </section>`
 }
 

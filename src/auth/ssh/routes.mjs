@@ -37,15 +37,19 @@ async function assignment(ctx,s,targetId) {
 
 const SESSION_EMAIL='EXISTS(SELECT 1 FROM auth_emails WHERE person_id=? AND verified_at>?)';
 
+function adminGuard(ctx,s) {
+ const guard=authority(ctx,s,['owner','admin']), gate=appAccessGuard(ctx,s);
+ return {clause:`${guard.clause} AND ${gate.clause}`,args:[...guard.args,...gate.args]};
+}
+
 export async function sshAction(ctx,request,action,data) {
  if(!data||typeof data!=='object'||Array.isArray(data))fail('invalid_ssh_request');
  if(action==='/ssh/create'||action==='/ssh/remove') {
   const s=await requireSession(ctx,request,true);
   requireLocalEmail(ctx,s);
-  const guard=authority(ctx,s,['owner','admin']), gate=appAccessGuard(ctx,s);
-  guard.clause+=` AND ${gate.clause}`;guard.args.push(...gate.args);
   if(action==='/ssh/remove') {
    const target=await one(ctx,'SELECT id,name,group_id FROM auth_ssh_targets WHERE id=?',String(data.targetId??''))??fail('ssh_target_not_found',404);
+   const guard=adminGuard(ctx,s);
    guard.clause+=' AND EXISTS(SELECT 1 FROM auth_ssh_targets WHERE id=?)';guard.args.push(target.id);
    await commit(ctx,s,guard,'ssh.target_removed',target.group_id,{target:target.name,groupId:target.group_id},(won,prepare)=>[
     prepare(`DELETE FROM auth_ssh_targets WHERE id=? AND ${won.clause}`,target.id,...won.args),
@@ -59,10 +63,10 @@ export async function sshAction(ctx,request,action,data) {
   const newCA=await caRow(ctx)?null:await generateCA(ctx),id=random();
   // Build the guard after the asynchronous key generation so email freshness
   // and onboarding are checked as of the write.
-  const current=authority(ctx,s,['owner','admin']), live=appAccessGuard(ctx,s);
-  current.clause+=` AND ${live.clause} AND EXISTS(SELECT 1 FROM auth_groups WHERE id=?) AND NOT EXISTS(SELECT 1 FROM auth_ssh_targets WHERE name=?)`;
-  current.args.push(...live.args,groupId,name);
-  await commit(ctx,s,current,'ssh.target_created',groupId,{target:name,groupId},(won,prepare)=>[
+  const guard=adminGuard(ctx,s);
+  guard.clause+=' AND EXISTS(SELECT 1 FROM auth_groups WHERE id=?) AND NOT EXISTS(SELECT 1 FROM auth_ssh_targets WHERE name=?)';
+  guard.args.push(groupId,name);
+  await commit(ctx,s,guard,'ssh.target_created',groupId,{target:name,groupId},(won,prepare)=>[
    ...(newCA?[prepare(`INSERT INTO auth_ssh_ca(id,public_key,sealed_private) SELECT 1,?,? WHERE ${won.clause} ON CONFLICT(id) DO NOTHING`,newCA.publicKey,newCA.sealedPrivate,...won.args)]:[]),
    prepare(`INSERT INTO auth_ssh_targets(id,name,group_id) SELECT ?,?,? WHERE ${won.clause}`,id,name,groupId,...won.args),
   ]);

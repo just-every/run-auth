@@ -176,6 +176,13 @@ jobs:
         run: |
           python3 scripts/install-terraform-tools.py "$RUNNER_TEMP/auth-iac"
           echo "$RUNNER_TEMP/auth-iac" >> "$GITHUB_PATH"
+      - name: Prepare OpenSSH client for the certificate download journey
+        if: matrix.suite == 'ui'
+        run: |
+          if ! command -v ssh-keygen >/dev/null; then
+            apt-get update
+            apt-get install -y openssh-client
+          fi
       - run: pnpm run build
       - run: pnpm run test:browser:${{ matrix.suite }}
   verify:

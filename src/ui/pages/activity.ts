@@ -17,7 +17,7 @@ const detailText = (detail?: string | null): string => {
   const item = (entry: unknown): string => typeof entry === 'string' ? entry
     : entry && typeof entry === 'object' && 'email' in entry ? `${String((entry as { email: unknown }).email)} (${asArray((entry as { reasons?: string[] }).reasons).map(reason => reason.replace(/_/g, ' ')).join(', ')})` : ''
   return Object.entries(parsed(detail)).filter(([key, value]) => key === 'expiresAt' && typeof value === 'number' || (typeof value === 'string' ? value : Array.isArray(value) && value.length))
-    .map(([key, value]) => key === 'expiresAt' && typeof value === 'number' ? `Expires ${new Date(value).toLocaleString()}` : `${activityName(key)}: ${Array.isArray(value) ? value.map(item).join(', ') : String(value)}`).join('. ')
+    .map(([key, value]) => key === 'expiresAt' && typeof value === 'number' ? `Expires ${new Date(value).toLocaleString()}` : `${activityName(key)}: ${Array.isArray(value) ? value.map(item).join(', ') : key === 'principal' ? String(value) : String(value).replace(/_/g, ' ')}`).join('. ')
 }
 const actor = (event: AuthActivity): string => event.service_name ? `Service app ${event.service_name}${event.service_owner_email ? ` · Accountable: ${event.service_owner_email}` : ''}` : event.actor_email ?? event.actorEmail
   ?? event.actor_id ?? (typeof parsed(event.detail).key === 'string' ? `Agent key ${parsed(event.detail).key}` : 'Actor unavailable')

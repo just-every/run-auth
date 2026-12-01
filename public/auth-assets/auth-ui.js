@@ -590,6 +590,12 @@
       }
       const result = await requestJSON(form.action, payload)
       if (form.hasAttribute('data-ssh-options')) {
+        const current = new FormData(form)
+        if (current.get('targetId') !== payload.targetId || current.get('publicKey') !== payload.publicKey) {
+          showStatus('The server group or key changed. Prepare a new verification command.')
+          if (submitter) submitter.disabled = false
+          return
+        }
         const issue = document.querySelector('[data-ssh-issue]')
         issue.reset()
         issue.elements.namedItem('transaction').value = result.transaction
@@ -669,6 +675,14 @@
   })
 
   document.querySelectorAll('[data-mapping-form]').forEach(form => form.addEventListener('input', () => { form.querySelector('[data-mapping-save]').disabled = true }))
+  document.querySelector('[data-ssh-options]')?.addEventListener('input', () => {
+    const issue = document.querySelector('[data-ssh-issue]')
+    if (!issue.hidden) {
+      issue.reset()
+      issue.hidden = true
+      showStatus('The server group or key changed. Prepare a new verification command.')
+    }
+  })
 
   const countdowns = Array.from(document.querySelectorAll('[data-campaign-cutover]'))
   if (countdowns.length) {
