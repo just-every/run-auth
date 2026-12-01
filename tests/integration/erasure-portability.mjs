@@ -63,6 +63,7 @@ export async function erasurePortability(t) {
  await cli(['reset','--yes']);assert.equal(await lstat(join(app.directory,'.dev.vars')).catch(()=>null),null,'local reset removes private configuration');
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
  const refused=await cli(['import','--input','exports/before-erasure.rer','--journal','exports/after-erasure.rer','--yes'],4);assert.match(refused,/erasure_epoch/);
+ assert.equal(await lstat(join(app.directory,'.wrangler/state/v3/d1')).catch(error=>{if(error.code==='ENOENT')return null;throw error;}),null,'an older archive is refused before destination D1 initialization');
  await cli(['import','--input','exports/after-erasure.rer','--yes']);await app.resume();
  const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();

@@ -1136,7 +1136,7 @@
       "executable": false
     },
     "scripts/installer/transfer.mjs": {
-      "sha256": "fc33677186f5a1e3adc06e7b73bdb90e6739351bf699e6f99ba205e02f494c49",
+      "sha256": "89effe9f2bcf4d4a9348dbc8e8d2f74f4f5f648b9555b9bae33eca8bf1c91ab8",
       "executable": false
     },
     "scripts/installer/ui/background.svg": {
@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "007053f148a9a876fbaee3217b2f37c8922e402ec4ca109eaeeb9ef326abd852",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
