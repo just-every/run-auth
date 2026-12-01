@@ -16,24 +16,43 @@ Sign in with a touch: passkeys and email links for your team, and one sign-in ac
 npx -y @runeditrun/rer dev just-every/run-auth
 ```
 
-That one line clones Auth, installs everything, makes you the owner and prints a link that opens Auth signed in. It needs Node 22 or later; without Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth` brings its own. To set it up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. To start it again later, run `cd run-auth && rer dev`. Runs on macOS, Linux or Windows with WSL2, with git; rer brings pnpm.
+That one line clones Auth, installs dependencies and starts an owner trial. It needs Node 22 or later; without Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth` brings its own. To set it up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth --non-interactive --owner-email you@example.com`. To start it again later, run `cd run-auth && pnpm exec rer dev`. Runs on macOS, Linux or Windows with WSL2 and Git.
 
 ## Start locally with your own owner email
 
-The source lives at [just-every/run-auth](https://github.com/just-every/run-auth). The checkout carries its own copy of rer, so after one command to fetch it, the steps run from the checkout without installing rer:
+The source lives at [just-every/run-auth](https://github.com/just-every/run-auth). Use Node 22.20.0 and pnpm 10.12.4. With a fresh checkout, run:
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-auth
+git clone https://github.com/just-every/run-auth.git
 cd run-auth
-rer setup --owner-email you@example.com
-rer dev
+npx -y @runeditrun/rer install
+pnpm exec rer setup --owner-email you@example.com --non-interactive
+pnpm exec rer dev --non-interactive
 ```
 
-Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment; setup never rewrites it silently. Maintained runtimes are Node 22.20.0 and pnpm 10.12.4.
+If you already cloned the repository, start at the install command. `pnpm exec rer` uses the checkout's pinned CLI and works without a global `rer` command. Use `--non-interactive` in a headless shell to run setup with the supplied email and open the dev URL manually.
+
+In a Linux container, use an init process that reaps exited children, such as Docker's `--init`. If setup claims the owner and then reports a cleanup error, see [Auth commands](AUTH-COMMANDS.md).
+
+If the CLI cannot download pnpm but npm can reach your configured registry, install both pinned tools in a user-owned directory and retry from the checkout:
+
+```sh
+npm install --prefix "$HOME/.local/share/auth-toolchain" --no-save node@22.20.0 pnpm@10.12.4
+export PATH="$HOME/.local/share/auth-toolchain/node_modules/.bin:$PATH"
+npx -y @runeditrun/rer install
+```
+
+Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts and saved issuers are preserved. An existing IP issuer needs an explicit host move before passkey enrollment; setup never rewrites it silently.
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-For first enrollment, open `/signin`, request an email link and open the link from the gated local outbox in that same browser. Complete `/setup`, open Sign-in methods, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Setup does not issue a sign-in link bound to a CLI process.
+To exercise first enrollment, open the private `RER_OPEN` URL and wait for Auth to open. Go to `/__dev/outbox` on the same localhost address. Follow **Request an Auth sign-in link in this browser** at the top of the outbox and enter your owner email. Return to the outbox in that same browser. Choose **Read message** on the newest sign-in message, then **Open this link**. Confirm your email, finish `/setup`, then register a passkey in **Sign-in methods**. Subsequent administrator sign-in requires a passkey. The local outbox sends no external mail.
+
+## Adapt Auth to your business
+
+Change the installation brand in [`src/branding.json`](src/branding.json) before setup. `name` is the display name, `primaryColor` is a six-digit hex colour, `tagline` is the short line under the brand and `signInDescription` is the instruction on the sign-in form. Leave the description empty to keep the instruction that names the issuer host. Restart dev after changing branding, and rebuild it into production output. The brand applies to the installation's own sign-in and directory. Isolated employers use the standard Auth brand. Branding is separate from the issuer host and passkey relying-party ID. If you commit an adaptation in your own checkout, stage any new files before running `node scripts/edition-authoring/cli.mjs lock` and `pnpm check:sources`.
+
+In **People**, [define a directory attribute and use it in a group rule](docs/people.md#custom-directory-attributes). The [Kettle & Crumb example](examples/kettle-and-crumb/) walks through branding, adding and exporting a field, and automatically maintaining a wholesale roster.
 
 ## Implemented and pending
 

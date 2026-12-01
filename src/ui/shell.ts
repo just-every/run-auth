@@ -1,4 +1,5 @@
 import type { AuthNotice, AuthPage, AuthPageModel } from './model.js'
+import { brandingFor, brandingStylesheet } from '../auth/branding.mjs'
 import { iconDefinitions } from './icons.js'
 import { actionUnavailable, asArray, csrfField, escape, fullName, hasAdminRole, hostLabel, icon, initials } from './helpers.js'
 
@@ -69,10 +70,10 @@ const modelNotices = (model: AuthPageModel): string => {
 }
 
 // The head every Auth document shares: fonts, the app stylesheet, the mark as favicon and the small client script.
-export const documentHead = (title: string): string => `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title><link rel="icon" href="/brand/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/auth-assets/auth.css"><link rel="stylesheet" href="/auth-assets/shell.css"><link rel="stylesheet" href="/auth-assets/tables.css"><link rel="stylesheet" href="/auth-assets/pages.css"><link rel="stylesheet" href="/auth-assets/signin.css"><link rel="stylesheet" href="/auth-assets/tooltips.css"><script src="/auth-assets/tooltips.js" defer></script><script src="/auth-assets/auth-ui.js" defer></script>`
+export const documentHead = (title: string, brand = brandingFor()): string => `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title><link rel="icon" href="/brand/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/auth-assets/auth.css"><link rel="stylesheet" href="/auth-assets/shell.css"><link rel="stylesheet" href="/auth-assets/tables.css"><link rel="stylesheet" href="/auth-assets/pages.css"><link rel="stylesheet" href="/auth-assets/signin.css"><link rel="stylesheet" href="/auth-assets/tooltips.css">${brandingStylesheet(brand)}<script src="/auth-assets/tooltips.js" defer></script><script src="/auth-assets/auth-ui.js" defer></script>`
 
-export const brandLockup = (tag: 'div' | 'a' = 'div', line = 'Identity for your business'): string =>
-  `<${tag} class="brand"${tag === 'a' ? ' href="/app"' : ''}><img class="brand-mark" src="/brand/mark.svg" alt="" width="32" height="32"><span class="brand-text"><strong>Auth</strong><span class="brand-line">${escape(line)}</span></span></${tag}>`
+export const brandLockup = (tag: 'div' | 'a' = 'div', line = 'Identity for your business', brand = brandingFor()): string =>
+  `<${tag} class="brand"${tag === 'a' ? ' href="/app"' : ''}><img class="brand-mark" src="/brand/mark.svg" alt="" width="32" height="32"><span class="brand-text"><strong>${escape(brand.name)}</strong><span class="brand-line">${escape(brand.tagline && brand.tagline !== 'Identity for your business' ? brand.tagline : line)}</span></span></${tag}>`
 
 const themeToggle = `<button class="icon-button" type="button" data-theme-toggle data-tooltip="Color theme" aria-label="Color theme" aria-pressed="false">${icon('theme')}</button>`
 
@@ -97,8 +98,9 @@ export const renderShell = (model: AuthPageModel, page: AuthPage | 'not-found', 
   const nav = navItems.filter(item => inMenu(model, item.page, item.admin)).map(item =>
     `<a href="${item.href}"${item.page === page || (page === 'move-in' && item.page === 'people') ? ' class="active" aria-current="page"' : ''}>${icon(item.symbol)}<span>${item.label}</span></a>`
   ).join('')
+  const brand = brandingFor(model.organizations?.current.id)
   const accountBadge = user
     ? `<a class="initials account-initials" data-tooltip="My account" href="/app" aria-label="My account">${escape(initials(user.name) || '•')}</a>`
     : ''
-  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — Auth`)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup('a')}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
+  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — ${brand.name}`, brand)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup('a', undefined, brand)}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
 }

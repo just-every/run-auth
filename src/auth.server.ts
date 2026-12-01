@@ -7,8 +7,10 @@ import { operatorMail } from './mail.server.mjs'
 import { createD1DevelopmentOutbox, createDevelopmentOutboxHandler } from './modules/mail/src/development/index.mjs'
 import { createAuthRuntime, type AuthRuntimeOptions } from './auth/index.mjs'
 import { renderAuthPage, renderNotFoundPage, renderSignInPage, type AuthPage } from './ui/index'
+import { brandingFor, brandingStylesheetPath } from './auth/branding.mjs'
+import { brandingCss } from './ui/branding'
 import { pageAvailable } from './ui/shell'
-import { localReturnTo } from './ui/helpers'
+import { escape, localReturnTo } from './ui/helpers'
 import { isDisplayLanguage, previewLanguageCookie, type DisplayLanguage } from './auth/display-language.mjs'
 import { displayCopy } from './ui/display-language'
 import { session } from './auth/core.mjs'
@@ -79,12 +81,14 @@ export async function openSessionResponse(request: Request, original: Bindings, 
  return redirect('/app')
 }
 // Auth's card for a short document (a missing address, the privacy note): a title, one line and the way back.
-const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string, language?: DisplayLanguage) =>
- new Response(method === 'HEAD' ? null : framedPage(`${title} — Auth`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${action.label}</a>`, language), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
+const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string, language?: DisplayLanguage, organizationId?: string) => {
+ const brand = brandingFor(organizationId)
+ return new Response(method === 'HEAD' ? null : framedPage(`${title} — ${escape(brand.name)}`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${escape(action.label)}</a>`, language, brand), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
+}
 // An address outside the app that nothing answers.
 export const notFoundDocument = (request: Request, response: Response): Response =>
  response.status === 404 && ['GET', 'HEAD'].includes(request.method) && response.headers.get('content-type')?.includes('text/html')
-  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: 'Back to Auth' }, 404, request.method)
+  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${branding.name}` }, 404, request.method)
   : response
 const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure', 'ssh'])
 
@@ -118,9 +122,14 @@ export async function authResponse(request: Request, original: Bindings, executi
  // Base claims the owner, but never authorizes Auth administration or enrollment.
  if (['/auth/bootstrap', '/auth/session', '/auth/signout'].includes(path)) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
  const ownsIdentity = path.startsWith('/auth/') || path.startsWith('/oidc/') || path.startsWith('/saml/') || path.startsWith('/api/auth/') || ['/.well-known/openid-configuration', '/.well-known/rer-provider', '/.well-known/rer-dependencies'].includes(path)
- const ownsPage = path === '/' || path === '/signin' || path === '/privacy' || path === '/setup' || path === '/app' || path.startsWith('/app/')
+ const ownsPage = path === brandingStylesheetPath || path === '/' || path === '/signin' || path === '/privacy' || path === '/setup' || path === '/app' || path.startsWith('/app/')
  if (!ownsIdentity && !ownsPage) return null
  if (url.origin !== env.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== url.host.toLowerCase())) return new Response(null, { status: 403, headers: privateHeaders })
+ if (path === brandingStylesheetPath) {
+  if (env.AUTH_ORGANIZATION_ID) return devNotFound()
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
+  return new Response(request.method === 'HEAD' ? null : brandingCss, { headers: { ...privateHeaders, 'content-type': 'text/css; charset=utf-8' } })
+ }
  if (path === OWNER_SIGNIN_PATH) return env.MAIL_PROVIDER === 'none' ? await mailOffOwnerSignIn(request, env, authConfig(env)) : devNotFound()
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))
  if (ownsIdentity) return await auth.fetch(request) ?? devNotFound()
@@ -129,7 +138,7 @@ export async function authResponse(request: Request, original: Bindings, executi
   const { signedIn, language } = await auth.signInLanguage(request)
   if (path === '/privacy') {
    const copy = displayCopy(language)
-   return cardDocument(copy.privacy, copy.privacyNote, { href: '/signin', label: copy.backToSignIn }, 200, request.method, language)
+   return cardDocument(copy.privacy, copy.privacyNote, { href: '/signin', label: copy.backToSignIn }, 200, request.method, language, env.AUTH_ORGANIZATION_ID)
   }
   const { searchParams } = url
   const returnTo = searchParams.get('returnTo') ?? undefined
@@ -147,7 +156,7 @@ export async function authResponse(request: Request, original: Bindings, executi
   const countryStepUp = stepup === 'country'
   const providers = countryStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
   const passwordEnabled = reproof === undefined && (stepup === undefined || stepup === '1' && passwordEntry.enabled) && await auth.passwordSignInEnabled()
-  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo, reproof, stepup, providers, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo, reproof, stepup, providers, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
   if (isDisplayLanguage(requested) && request.method === 'GET') response.headers.append('set-cookie', previewLanguageCookie(auth.context, requested))
   return response
  }
@@ -158,7 +167,7 @@ export async function authResponse(request: Request, original: Bindings, executi
  const model = await auth.model(request, known ? page : 'account')
  if (page === 'methods' && model.user) model.providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
  if (!env.AUTH_ORGANIZATION_ID && !model.user && path === '/setup' && request.method === 'POST') return firstRunResponse(request, env, { getSession: async () => null }, { theme })
-if (!known && !model.user) return cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: 'Back to Auth' }, 404, request.method)
+ if (!known && !model.user) return cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${brandingFor(env.AUTH_ORGANIZATION_ID).name}` }, 404, request.method, undefined, env.AUTH_ORGANIZATION_ID)
  if (!model.user) return redirect(`/signin?returnTo=${encodeURIComponent(path === '/' ? '/setup' : path + url.search)}`)
  // The shared first-run form consumes Auth's real person, never a Base session.
  // It deliberately permits first email enrollment: administrative actions still

@@ -414,6 +414,7 @@ export interface SignInPageModel {
   passwordRecoveryEnabled?: boolean
   passwordRecovery?: boolean
   passwordEmailConfirmed?: boolean
+  organizationId?: string
   issuer?: string
   passwordEnabled?: boolean
   returnTo?: string

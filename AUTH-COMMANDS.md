@@ -6,21 +6,23 @@ Auth's host owns its issuer and passkeys. Choose it before linking; changing it 
 
 Privacy: Auth shares email and name with apps each person uses. Under RER Managed, RER can sign link approvals for the account's Auth install; it receives people's data only as an ordinary linked app (README.md, RER trust).
 
-Start from nothing with `npx -y @runeditrun/rer dev just-every/run-auth` (set up only: `npx -y @runeditrun/rer setup just-every/run-auth`; without Node: `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth`). The commands below run from the checkout it creates:
+Follow [the checkout instructions](README.md#start-locally-with-your-own-owner-email) to install the pinned tools and dependencies. Run these commands from that checkout:
 
 ```sh
-rer setup --owner-email you@example.com
-rer dev
-rer dev --stop
-rer preview
-rer preview --stop
-rer check --profile first-party
-rer verify
+pnpm exec rer setup --owner-email you@example.com --non-interactive
+pnpm exec rer dev --non-interactive
+pnpm exec rer dev --stop
+pnpm exec rer preview --non-interactive
+pnpm exec rer preview --stop
+pnpm exec rer check --profile first-party
+pnpm exec rer verify
 ```
 
 Setup validates `rer-setup.json`, generates private settings, builds the Worker, migrates D1, claims the owner and publishes the initial public signing key. The key must age through the advertised JWKS cache lifetime before authorization can use it. Repeated setup preserves the saved owner and secrets. Setup does not mail a CLI-bound sign-in link.
 
-`dev` runs Vite with real D1 data and prints `RER_OPEN`, which carries the checkout key. Open it only on this computer. The browser becomes the real development owner and can finish `/setup`; passkey administration remains unavailable until the owner proves email and enrolls/signs in with a passkey. `dev --login` disables dev identity. The inherited CLI points to the gated outbox; its Auth link opens `/signin`. Request a link there, then open its outbox message in that same browser. `preview` serves the production build and also requires ordinary Auth sign-in.
+`dev` runs Vite with real D1 data and prints `RER_OPEN`, which carries the checkout key. Open it only on this computer. The browser becomes the development owner. To enroll a passkey, navigate to `/__dev/outbox` on the same localhost address, follow the sign-in link at the top and enter the owner email. Open the resulting outbox message in that same browser. The pinned CLI leaves dev identity on when passed `--login` and the standalone `rer outbox` command is retired. Auth still serves the key-gated browser outbox. `preview` serves the production build.
+
+Use an init process that reaps exited children when running Auth in a Linux container, for example Docker's `--init` option. Without one, setup or `dev --stop` can report a cleanup error after the listener has stopped. If setup reported that it claimed the owner, rerun the same setup command with the same owner email. This checks the existing owner and preserves the configuration and data. After stopping dev, check that the old Auth address no longer answers `/health` before building, verifying or starting another server.
 
 First passkey enrollment begins with an Auth email-link session. An account with an existing passkey must use that passkey to enroll another. Email proof expires after 30 days; a passkey sign-in attempt then requests a new bound-browser email proof. Optional upstream sign-in still requires Auth email proof before first passkey enrollment and does not grant passkey administration.
 
@@ -34,7 +36,7 @@ Recovery invokes local wrangler D1, invalidates unused prior token digests and i
 
 `export` first writes a signed grant map, then exports Auth's data by policy: people, emails, passkey public keys, clients, grants, subjects and history. The archive excludes web password opt-ins and verifiers, sessions, keys and the pairwise key. `import` restores into an empty checkout and refuses app origins that checkout cannot serve and active dev personas. After a restore, an administrator enables web passwords for the intended groups again and eligible workers set new passwords from My account. See LINKING.md. `reset --yes` destructively removes the declared local installation state and private settings; export first to keep it.
 
-`build`, `doctor`, `describe`, `check`, `outbox`, `deploy` and `release` remain on the shared dispatcher. Deploying a hosted issuer, upstream account registration and public release are separate owner operations. Local tests do not establish hosted acceptance or OpenID certification.
+`build`, `doctor`, `describe`, `check`, `deploy` and `release` remain on the shared dispatcher. Deploying a hosted issuer, upstream account registration and public release are separate owner operations. Local tests do not establish hosted acceptance or OpenID certification.
 
 `rer deploy --demo --dry-run` uses `deploy-demo.json` to build the native throwaway demo plan for `demo.run-auth.com` under `.rer/demo-host`, without provider requests or deployment credentials. It does not deploy a hosted issuer. For an owner-account production deployment, replace the placeholder `MAIL_FROM` in `deploy.json` with a verified sender and supply the required private settings. `OWNER_EMAIL` is a deployment secret, never a Wrangler plain variable or public packaging input.
 

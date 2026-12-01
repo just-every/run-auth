@@ -1,3 +1,5 @@
+import {brandingFor} from './branding.mjs';
+import {escapeHtml} from '../modules/operator-auth/http.mjs';
 import {notificationApp} from './notifications/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {invitationAdmitted} from './tenancy/routes.mjs';
@@ -19,7 +21,8 @@ export async function sendProof(ctx, person, bindingHash, amr = ['email'], retur
  const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo),...(countryProof?{countryProof}:{})},900000);
  const link = `${ctx.origin}${ctx.basePath??''}/auth/identity/email/confirm?token=${encodeURIComponent(token)}`;
  if (!ctx.mail) fail('mail_not_configured',503);
- await ctx.mail({to:person.email,subject:'Your Auth sign-in link',text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to Auth</a></p>`});
+ const branding=brandingFor(ctx.organizationId);
+ await ctx.mail({to:person.email,subject:`Your ${branding.name} sign-in link`,text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to ${escapeHtml(branding.name)}</a></p>`});
 }
 function mailLimited(seconds) {
  return Object.assign(new AuthError('email_rate_limited',429),{retryAfter:seconds});
@@ -116,11 +119,12 @@ async function continuingClient(ctx,token) {
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));
  const {language}=await signInLanguage(ctx,request),copy=displayCopy[language];
- return new Response(framedPage(copy.emailConfirmTitle,`<h1>${copy.emailConfirmHeading}</h1><form method="post"><button class="primary-button">${copy.continueAuth}</button></form>`,language),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
+ const brand=brandingFor(ctx.organizationId);
+ return new Response(framedPage(copy.emailConfirmTitle.replace('Auth',()=>escapeHtml(brand.name)),`<h1>${copy.emailConfirmHeading}</h1><form method="post"><button class="primary-button">${copy.continueAuth.replace('Auth',()=>escapeHtml(brand.name))}</button></form>`,language,brand),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
 export async function confirmationError(ctx,request,error) {
  const {language}=await signInLanguage(ctx,request),copy=displayCopy[language];
  const message=error.message==='invalid_challenge'?copy.invalidEmailLink:copy.emailError;
- return new Response(framedPage(copy.emailErrorTitle,`<h1>${copy.emailErrorTitle}</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">${copy.newEmailLink}</a>`,language),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
+ return new Response(framedPage(copy.emailErrorTitle,`<h1>${copy.emailErrorTitle}</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">${copy.newEmailLink}</a>`,language,brandingFor(ctx.organizationId)),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
 }
