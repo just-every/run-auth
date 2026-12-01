@@ -2,6 +2,7 @@ import {notificationApp} from './notifications/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {invitationAdmitted} from './tenancy/routes.mjs';
 import {invokeHooks} from './hooks/index.mjs';
+import {genericClient} from './oidc-apps/clients.mjs';
 import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
 import {emit} from './events/store.mjs';
@@ -93,9 +94,15 @@ async function continuingClient(ctx,token) {
  const proof=token&&await one(ctx,'SELECT payload FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>?',await hash(token),'email',ctx.now());
  const next=proof&&new URL(JSON.parse(proof.payload).returnTo,ctx.origin),transaction=next?.pathname==='/oidc/authorize/resume'&&next.searchParams.get('transaction');
  const login=transaction&&await one(ctx,'SELECT payload FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>?',await hash(transaction),'authorize-login',ctx.now());
- const clientId=login&&new URL(JSON.parse(login.payload).path,ctx.origin).searchParams.get('client_id');
+ if(!login)return null;
+ const authorize=new URL(JSON.parse(login.payload).path,ctx.origin);
+ const clientId=authorize.searchParams.get('client_id');
  const client=clientId&&await one(ctx,'SELECT origin FROM auth_clients WHERE id=? AND disabled_at IS NULL',clientId);
- return client?.origin??null;
+ if(client)return client.origin;
+ const oidc=await genericClient(ctx,clientId),callback=authorize.searchParams.get('redirect_uri');
+ if(!oidc?.redirectUris.includes(callback))return null;
+ const redirect=new URL(callback);
+ return ['https:','http:'].includes(redirect.protocol)?redirect.origin:null;
 }
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));

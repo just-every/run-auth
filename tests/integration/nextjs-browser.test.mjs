@@ -151,21 +151,27 @@ test('the Next.js quickstart refuses a wrong callback state, signs in an assigne
       appId: client.id, principalType: 'person', principalId: employee.id,
     }, 200);
 
+    // Stop at Auth's real redirect so the browser sends only the altered callback.
+    // Page requests share the browser's transaction and Auth session cookies.
+    const started = await page.request.get(next.origin + '/auth/signin', { maxRedirects: 0 });
+    assert.equal(started.status(), 303);
+    const authorize = new URL(started.headers().location);
+    assert.equal(authorize.origin, app.origin);
+    const authorized = await page.request.get(authorize.href, { maxRedirects: 0 });
+    assert.equal(authorized.status(), 302);
+    const callback = new URL(authorized.headers().location);
+    assert.equal(callback.origin, next.origin);
+    assert.equal(callback.pathname, '/auth/callback');
+    assert.ok(callback.searchParams.has('code') && callback.searchParams.has('state'), 'Auth issued a real callback');
+    callback.searchParams.set('state', 'wrong-state');
+    await page.goto(callback.href);
+    await expect(page.getByRole('status')).toContainText('Sign-in refused.');
+    await requireSignIn();
+
     if (useAfter > Date.now()) {
       t.diagnostic('Waiting for the fresh Auth signing keys to mature');
       await delay(useAfter - Date.now(), undefined, { signal: t.signal });
     }
-    const callback = next.origin + '/auth/callback?*';
-    await page.route(callback, async route => {
-      const url = new URL(route.request().url());
-      assert.ok(url.searchParams.has('code') && url.searchParams.has('state'), 'Auth issued a real callback');
-      url.searchParams.set('state', 'wrong-state');
-      await route.continue({ url: url.href });
-    }, { times: 1 });
-    await signIn();
-    await expect(page.getByRole('status')).toContainText('Sign-in refused.');
-    await requireSignIn();
-
     await signIn();
     await expect(page).toHaveURL(next.origin + '/protected');
     await expect(page.getByRole('heading', { name: 'Employee page' })).toBeVisible();

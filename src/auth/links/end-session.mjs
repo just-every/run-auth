@@ -12,7 +12,8 @@ import {genericClient} from '../oidc-apps/clients.mjs';
 import {endGenericSessions} from '../oidc-apps/session.mjs';
 
 export const END_SESSION='/oidc/logout';
-const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`};
+const policy=target=>`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${target?' '+target.origin:''}; frame-ancestors 'none'; base-uri 'none'`;
+const headers={'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':policy()};
 const escape=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const page=(title,body,status=200,extra={})=>new Response(framedPage(title,`<h1>${title}</h1>${body}`),{status,headers:{...headers,...extra}});
 
@@ -57,7 +58,8 @@ export async function endSession(ctx,request) {
  const matches=s&&claims&&claims.sid===s.id;
  if(s&&!matches&&!confirmed) {
   const fields=Object.entries(params).filter(([k])=>['id_token_hint','post_logout_redirect_uri','state','client_id'].includes(k)).map(([k,v])=>`<input type="hidden" name="${k}" value="${escape(v)}">`).join('');
-  return page('Sign out of Auth?',`<p>Signed in as ${escape(s.email)}.</p><form method="post" action="${END_SESSION}">${fields}<input type="hidden" name="confirm" value="yes"><button type="submit">Sign out</button></form>`);
+  // The confirmation POST needs Origin without sending the logout URL as the referrer.
+  return page('Sign out of Auth?',`<p>Signed in as ${escape(s.email)}.</p><form method="post" action="${END_SESSION}">${fields}<input type="hidden" name="confirm" value="yes"><button type="submit">Sign out</button></form>`,200,{'content-security-policy':policy(target),'referrer-policy':'strict-origin'});
  }
  const clear={'set-cookie':cookie(ctx,cookieName(ctx),'',0)};
  const frames=s?await finish(ctx,s):[];

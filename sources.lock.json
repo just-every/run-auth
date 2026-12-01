@@ -796,7 +796,7 @@
       "executable": false
     },
     "packages/session-sdk/examples/nextjs/next.config.mjs": {
-      "sha256": "b271093780413f3aaa443869cb9840c820ee0f4db40b1e59d7bdf90ac975feb3",
+      "sha256": "d20a8c25ddb6f1b82232772e229f0d3001f2203e25f8a196cb7b72f16ffb234f",
       "executable": false
     },
     "packages/session-sdk/examples/nextjs/package-lock.json": {
@@ -1596,7 +1596,7 @@
       "executable": false
     },
     "src/auth/email.mjs": {
-      "sha256": "ec9931ba7bdeb89914dcebb24d0c4e63520ee4ae16365a24926d2de9b1622fc3",
+      "sha256": "d67f70d15220feaceeac3fb6d072f614c5e64b4c17141fb09f255a8dca85b646",
       "executable": false
     },
     "src/auth/erasure/agent-custody.mjs": {
@@ -1868,7 +1868,7 @@
       "executable": false
     },
     "src/auth/links/end-session.mjs": {
-      "sha256": "7eaffb50bff7d8fbdd086bf770045ec5e5eaad5bbc52aadee528c66b5e031ee4",
+      "sha256": "1f179aa5a1a7926700658114c38e660156133f846d7d58cc89e021372e1443be",
       "executable": false
     },
     "src/auth/links/grant-map.mjs": {
@@ -4448,7 +4448,7 @@
       "executable": false
     },
     "tests/integration/nextjs-browser.test.mjs": {
-      "sha256": "4f24d40fe8ba606978b6dbdf32a5e50245475a32a555228f15a574c775ef72c0",
+      "sha256": "af2858e40372ac54acb29f21e4d8bf9d51659ddc5483165418094ae67e954748",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

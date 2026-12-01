@@ -11,6 +11,10 @@ export default {
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'X-Frame-Options', value: 'DENY' },
       ],
+    }, {
+      // Preserve Origin on the logout form's POST without sending a page URL.
+      source: '/protected',
+      headers: [{ key: 'Referrer-Policy', value: 'strict-origin' }],
     }];
   },
 };
