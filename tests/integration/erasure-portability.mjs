@@ -35,6 +35,14 @@ export async function erasurePortability(t) {
  // service is a test edge. Neither the old nor replacement secret is portable.
  const {scimServer}=await import('../auth/scim-server.mjs'),edge=await scimServer(t,'synthetic-auth-20');
  const company=await command('company-apps/create',{name:'Archive credential custody',entityId:'https://archive.example.com',acsUrl:'https://archive.example.com/acs'},201);
+ const oidc=await command('oidc-apps/create',{name:'Portable device policy',authMethod:'none',redirectUris:app.origin+'/callback'},201);
+ await command('devices/policy',{appId:oidc.id,enabled:true,maxAgeSeconds:125});
+ const {issuer,pairing}=await command('devices/pair/start',{});
+ const connector=join(root,'public/auth-assets/linux-device.mjs');
+ const {stdout}=await execute(process.execPath,[connector,'pair',issuer,pairing],{
+  env:{...commandEnv,XDG_STATE_HOME:join(app.directory,'device-state')},
+ });
+ await command('devices/pair/finish',{label:'Local archive test laptop',pairing,response:stdout.trim()},201);
  await command('provisioning/connect',{appId:company.id,baseUrl:edge.url+'/scim/v2',token:'synthetic-auth-20'},201);
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
@@ -57,6 +65,8 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
+ assert.ok(after.excludedTables.includes('auth_linux_devices'),'the archive reports its local pairing exclusion');
+ assert.deepEqual(archived.filter(item=>item.table==='auth_oidc_device_policies').map(item=>item.row),[{app_id:oidc.id,max_age_seconds:125}]);
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -68,6 +78,10 @@ export async function erasurePortability(t) {
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
+ const restoredApps=await (await app.get('/api/auth/company-apps',{cookie:cookieOf(confirmed)})).json();
+ assert.equal(restoredApps.companyApps.find(app=>app.id===oidc.id).oidc.deviceMaxAgeSeconds,125);
+ const restoredDevices=await (await app.get('/api/auth/devices',{cookie:cookieOf(confirmed)})).json();
+ assert.deepEqual(restoredDevices.devices,[],'device trust requires re-enrollment after import');
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or

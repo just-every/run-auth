@@ -1,6 +1,8 @@
 import {all,AuthError,b64,challenge,consumeChallenge,fail,hash,json,one,requireSession,run,unb64,utf8} from '../core.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 import {appAccessGuard,requireAppAccess} from '../onboarding/gate.mjs';
+import {lowerAccountRank,requireAccountRank} from '../ranks.mjs';
+import {roleState} from '../roles/state.mjs';
 import {DEFAULT_DEVICE_MAX_AGE} from './trust.mjs';
 
 export const DEVICES='/api/auth/devices';
@@ -11,11 +13,15 @@ const issuer=ctx=>ctx.issuer??ctx.origin;
 
 export async function devicesModel(ctx,s) {
  const admin=ROLES.includes(s.role)&&JSON.parse(s.amr).includes('hwk');
- const devices=await all(ctx,`SELECT d.id,d.label,d.paired_at,d.checked_at,d.revoked_at,p.email,
-  d.person_id=? AS own, (d.session_id IS NOT NULL AND d.session_id=?) AS current_session
+ const devices=await all(ctx,`SELECT d.id,d.person_id,d.label,d.paired_at,d.checked_at,d.revoked_at,p.email,
+  d.person_id=? AS own, (d.session_id IS NOT NULL AND d.session_id=?) AS current_session,
+  CASE WHEN d.person_id=? AND d.session_id=? THEN d.pairing_id END AS pairing_id
   FROM auth_linux_devices d JOIN oa_operators p ON p.id=d.person_id
-  WHERE d.person_id=? OR ?=1 ORDER BY d.paired_at DESC,d.id`,s.person_id,s.id,s.person_id,admin?1:0);
- return {issuer:issuer(ctx),devices};
+  WHERE d.person_id=? OR ?=1 ORDER BY d.paired_at DESC,d.id`,s.person_id,s.id,s.person_id,s.id,s.person_id,admin?1:0);
+ const roles=admin&&devices.some(device=>!device.own&&!device.revoked_at)?await roleState(ctx,s):null;
+ return {issuer:issuer(ctx),devices:devices.map(({person_id,...device})=>({
+  ...device,can_revoke:Boolean(roles&&!device.revoked_at&&lowerAccountRank(roles,person_id)),
+ }))};
 }
 
 export async function devicesRead(ctx,request) {
@@ -100,11 +106,16 @@ async function revoke(ctx,s,data,admin) {
  if(!idValue(data.id))fail('device_not_found',404);
  if(!JSON.parse(s.amr).includes('hwk'))fail('device_passkey_required',403);
  requireLocalEmail(ctx,s);
- const guard=authority(ctx,s,admin?ROLES:null),now=ctx.now(),event=admin?'linux_device_revoked':'linux_device_removed';
+ const device=await one(ctx,`SELECT person_id FROM auth_linux_devices
+  WHERE id=? AND revoked_at IS NULL AND (?=1 OR person_id=?)`,data.id,admin?1:0,s.person_id);
+ if(!device)fail('device_not_found',404);
+ const local=authority(ctx,s,admin?ROLES:null);
+ const guard=admin?await requireAccountRank(ctx,s,device.person_id,local):local;
+ const now=ctx.now(),event=admin?'linux_device_revoked':'linux_device_removed';
  const [revoked]=await ctx.db.batch([
   ctx.db.prepare(`UPDATE auth_linux_devices SET revoked_at=?,session_id=NULL,pairing_id=NULL WHERE id=?
-   AND revoked_at IS NULL AND (?=1 OR person_id=?) AND ${guard.clause}`)
-   .bind(now,data.id,admin?1:0,s.person_id,...guard.args),
+   AND revoked_at IS NULL AND person_id=? AND ${guard.clause}`)
+   .bind(now,data.id,device.person_id,...guard.args),
   ctx.db.prepare('INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,?,?,? WHERE changes()=1')
    .bind(s.person_id,event,data.id,now),
  ]);

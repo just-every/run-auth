@@ -25,7 +25,7 @@ export async function consentView(ctx,s,id) {
  const row=await one(ctx,'SELECT * FROM auth_refresh_consents WHERE id=? AND person_id=? AND session_id=? AND expires_at>? AND decided_at IS NULL',id,s.person_id,s.id,ctx.now());
  if(!row)return null;
  const profile=await profileFor(ctx,row.client_id),client=await genericClient(ctx,row.client_id);
- if(!profile||!client)return null;
+ if(!profile||!client||profile.app_version!==row.app_version||await devicePolicy(ctx,client.app_id))return null;
  return {id:row.id,appName:client.name,deviceName:row.device_name,audience:profile.audience,scopes:JSON.parse(row.api_scopes),identityScopes:JSON.parse(row.scopes),idleMs:profile.idle_ms,absoluteMs:profile.absolute_ms};
 }
 export async function decideConsent(ctx,request,data) {

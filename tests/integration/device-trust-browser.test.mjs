@@ -70,6 +70,9 @@ async function relyingParty(t,authOrigin) {
     pending.delete(state);
     const tokens=await oidc.authorizationCodeGrant(config,url,{pkceCodeVerifier:flow.verifier,expectedNonce:flow.nonce,expectedState:state});
     assert.equal(tokens.claims().email,employeeEmail);
+    const profile=await oidc.fetchUserInfo(config,tokens.access_token,tokens.claims().sub);
+    assert.equal(profile.email,employeeEmail);
+    rp.accessToken=tokens.access_token;
     res.writeHead(200,{'content-type':'text/html'});
     return res.end('<h1>Signed in to the company app</h1>');
    }
@@ -86,7 +89,7 @@ async function relyingParty(t,authOrigin) {
  return rp;
 }
 
-test('Linux connector pairs with an employee passkey and Auth refuses unpaired, stale and revoked sessions at a protected OIDC app',async t=>{
+for(const width of [1440,390])test(`Linux connector pairs with an employee passkey and Auth refuses unpaired, stale and revoked OIDC sessions at ${width}px`,async t=>{
  const app=await openApp();
  t.after(()=>app.close());
  await app.claim();
@@ -94,7 +97,8 @@ test('Linux connector pairs with an employee passkey and Auth refuses unpaired, 
  const rp=await relyingParty(t,app.origin);
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  t.after(()=>browser.close());
- const owner=await browser.newContext(),admin=await owner.newPage(),employee=await browser.newContext(),worker=await employee.newPage();
+ const viewport={width,height:900};
+ const owner=await browser.newContext({viewport}),admin=await owner.newPage(),employee=await browser.newContext({viewport}),worker=await employee.newPage();
  await emailSignIn(app,owner,app.vars.OWNER_EMAIL);
  await admin.goto(app.origin+'/setup');
  await admin.getByRole('checkbox').check();
@@ -125,31 +129,53 @@ test('Linux connector pairs with an employee passkey and Auth refuses unpaired, 
  const directory=app.directory,script=join(directory,'linux-device.mjs');
  await (await downloading).saveAs(script);
  const connector=(...args)=>exec(process.execPath,[script,...args],{cwd:directory,env:{...process.env,XDG_STATE_HOME:join(directory,'device-state')}});
- await panel.getByRole('button',{name:'Start Linux enrollment'}).click();
  const command=worker.locator('[data-device-command]');
- await expect(command).toContainText('linux-device.mjs pair');
- const [, ,action,issuer,pairing]=(await command.textContent()).split(' ');
- assert.equal(action,'pair');
- assert.equal(issuer,app.origin);
- const {stdout}=await connector(action,issuer,pairing);
- await panel.getByLabel('Device name').fill('Linux laptop');
- await panel.getByLabel('Pairing response').fill(stdout.trim());
- await panel.getByRole('button',{name:'Pair Linux device'}).click();
- await expect(panel.getByText('Paired to this sign-in',{exact:true})).toBeVisible();
+ const startPairing=async()=>{
+  const response=worker.waitForResponse(response=>response.url().endsWith('/devices/pair/start'));
+  await panel.getByRole('button',{name:'Start Linux enrollment'}).click();
+  assert.equal((await response).status(),200);
+  await expect(command).toContainText('linux-device.mjs pair');
+  const [, ,action,issuer,pairing]=(await command.textContent()).split(' ');
+  assert.equal(action,'pair');
+  assert.equal(issuer,app.origin);
+  return (await connector(action,issuer,pairing)).stdout.trim();
+ };
+ const finishPairing=async response=>{
+  await panel.getByLabel('Device name').fill('Linux laptop');
+  await panel.getByLabel('Pairing response').fill(response);
+  await Promise.all([
+   worker.waitForEvent('load',{timeout:10000}),
+   panel.getByRole('button',{name:'Pair Linux device'}).click(),
+  ]);
+  await expect(panel.getByText('Paired to this sign-in',{exact:true})).toBeVisible();
+  const command=await panel.getByText(/^node \.\/linux-device\.mjs watch /).textContent();
+  return command.split(' ').slice(3);
+ };
+ const original=await finishPairing(await startPairing());
 
  const launch=async()=>worker.goto(rp.origin+'/start');
  await launch();
  await expect(worker.getByRole('heading',{name:'Auth refused this sign-in'})).toBeVisible();
- const unpaired=await browser.newContext();
+ await worker.goto(app.origin+'/app/methods');
+ const replacement=await startPairing();
+ // Starting a replacement must leave the original pairing usable until Auth
+ // accepts the replacement, including for connectors without an explicit ID.
+ await connector('check-in',app.origin);
+ const current=await finishPairing(replacement);
+ assert.ok(current.join(' ')!==original.join(' '),'a completed re-pairing gets its own check-in command');
+ await assert.rejects(connector('check-in',...original),/HTTP 403/);
+ const unpaired=await browser.newContext({viewport});
  await emailSignIn(app,unpaired,employeeEmail);
  const other=await unpaired.newPage();
- await connector('check-in',issuer);
+ await connector('check-in',...current);
  await worker.goto(app.origin+'/app/account');
  await worker.locator('[data-launcher-tile]',{hasText:'Protected Wiki'}).getByRole('link',{name:'Open',exact:true}).click();
  await expect(worker.getByRole('heading',{name:'Signed in to the company app'})).toBeVisible();
  await other.goto(rp.origin+'/start');
  await expect(other.getByRole('heading',{name:'Auth refused this sign-in'})).toBeVisible();
  await delay(maxAgeSeconds*1000);
+ const userinfo=()=>app.get('/oidc/userinfo',{authorization:'Bearer '+rp.accessToken});
+ assert.equal((await userinfo()).status,401);
  await launch();
  await expect(worker.getByRole('heading',{name:'Auth refused this sign-in'})).toBeVisible();
  await worker.goto(app.origin+'/app/account');
@@ -161,7 +187,8 @@ test('Linux connector pairs with an employee passkey and Auth refuses unpaired, 
  await admin.goto(app.origin+'/app/methods');
  const row=admin.locator('.data-row',{hasText:'Linux laptop'});
  await expect(row).toContainText(employeeEmail);
- await connector('check-in',issuer);
+ await connector('check-in',...current);
+ assert.equal((await userinfo()).status,200);
  const start=await employee.request.get(rp.origin+'/start',{maxRedirects:0});
  const authorization=await employee.request.get(start.headers().location,{maxRedirects:0});
  const callback=authorization.headers().location;
@@ -173,7 +200,8 @@ test('Linux connector pairs with an employee passkey and Auth refuses unpaired, 
  await expect(worker.getByRole('heading',{name:'Code exchange refused'})).toBeVisible();
  await launch();
  await expect(worker.getByRole('heading',{name:'Auth refused this sign-in'})).toBeVisible();
- await assert.rejects(connector('check-in',issuer),/HTTP 403/);
+ assert.equal((await userinfo()).status,401);
+ await assert.rejects(connector('check-in',...current),/HTTP 403/);
  const events=await (await owner.request.get(app.origin+'/api/auth/audit')).json();
  assert.ok(events.events.some(event=>event.event==='linux_device_revoked'));
 });
