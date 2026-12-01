@@ -39,7 +39,16 @@ async function enrollOwner(app,page) {
 
 const outbox=async app=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
 
-test('Okta User Accounts CSV uploads and admits a reviewed person without sending mail',async t=>{
+test("Move people in reviews Google, SAP and both Okta exports through the browser",async t=>{
+ t.diagnostic("Okta User Accounts CSV uploads and admits a reviewed person without sending mail");
+ await reviewOktaCsvBrowser(t);
+ t.diagnostic("move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes");
+ await reviewGoogleAndSapBrowser(t);
+ t.diagnostic("Okta migration bundle previews group and app mappings at desktop and mobile");
+ await reviewOktaBundleBrowser(t);
+});
+
+async function reviewOktaCsvBrowser(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  const {context,page}=await ownerBrowser(t);await enrollOwner(app,page);
  await page.goto(app.origin+'/app/people');
@@ -67,9 +76,9 @@ test('Okta User Accounts CSV uploads and admits a reviewed person without sendin
  const oktaPeople=await(await context.request.get(app.origin+'/api/auth/people')).json();
  assert.ok(oktaPeople.some(person=>person.email==='silvia.moreno@northwind.example.com'&&person.role==='member'&&person.status==='invited'));
  assert.equal(await outbox(app),oktaMail,'Okta CSV admission sends no mail');
-});
+}
 
-test('move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes',async t=>{
+async function reviewGoogleAndSapBrowser(t) {
  const edge=await hookServer(t),providerEdge=await campaignProviderEdge(edge.fetch),sourceEdge=sourceFreshnessEdge(providerEdge.fetch),app=await openApp({upstreamProviders:[providerEdge.provider],outboundService:sourceEdge.fetch});t.after(()=>app.close());await app.claim();
  const {browser,context,page}=await ownerBrowser(t);await page.clock.install({time:new Date()});
  const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
@@ -166,9 +175,9 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  const measured={owner_actions:actions,owner_action_count:actions.length,screens:[...screens],people_admitted:22,invitations_sent:22};
  await writeFile(join(directory,'move-in-measurement.json'),JSON.stringify(measured,null,1)+'\n');
  console.log('Move-in journey:',JSON.stringify(measured));
-});
+}
 
-test('Okta migration bundle previews group and app mappings at desktop and mobile',async t=>{
+async function reviewOktaBundleBrowser(t) {
  const app=await openApp();t.after(()=>app.close());
  await app.claim();
  const {context,page}=await ownerBrowser(t);
@@ -211,4 +220,4 @@ test('Okta migration bundle previews group and app mappings at desktop and mobil
  }
  assert.equal(await outbox(app),mailBefore,'Okta staging sends no mail');
  assert.deepEqual(errors,[],'no browser runtime errors');
-});
+}

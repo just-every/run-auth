@@ -27,13 +27,26 @@ async function expectSource({r,cookie},files,expected) {
 const orgUnits={all:['Org unit /Engineering','Org unit /Engineering','Org unit /Sales']};
 const department='Department Engineering',sales='Department Sales';
 
-test('Google Workspace JSON export stages through the route',async t=>expectSource(await ownerInstall(t),['google-users.json'],{system:'google',
- ids:['104550000000000000001','104550000000000000002','104550000000000000003'],contexts:orgUnits,disabled:{all:[false,true,true]}}));
-test('Auth0 CSV and NDJSON exports stage through the route',async t=>expectSource(await ownerInstall(t),['auth0-users.csv','auth0-users.ndjson'],{system:'auth0',
- disabled:{'auth0-users.csv':[false,true,false],'auth0-users.ndjson':[false,true,null]},
- ids:['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3']}));
+test("Incumbent directory exports stage with their documented fields",async t=>{
+ t.diagnostic("Google Workspace JSON export stages through the route");
+ await stageGoogleJson(t);
+ t.diagnostic("Auth0 CSV and NDJSON exports stage through the route");
+ await stageAuth0(t);
+ t.diagnostic("Entra, Okta, JumpCloud and Google Workspace exports stage through the same route");
+ await stageOtherIncumbents(t);
+});
 
-test('Entra, Okta, JumpCloud and Google Workspace exports stage through the same route',async t=>{
+async function stageGoogleJson(t) {
+ return expectSource(await ownerInstall(t),['google-users.json'],{system:'google',
+ ids:['104550000000000000001','104550000000000000002','104550000000000000003'],contexts:orgUnits,disabled:{all:[false,true,true]}});
+}
+async function stageAuth0(t) {
+ return expectSource(await ownerInstall(t),['auth0-users.csv','auth0-users.ndjson'],{system:'auth0',
+ disabled:{'auth0-users.csv':[false,true,false],'auth0-users.ndjson':[false,true,null]},
+ ids:['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3']});
+}
+
+async function stageOtherIncumbents(t) {
  const install=await ownerInstall(t);
  const disabled={all:[false,true,false]};
  const sources=[
@@ -50,8 +63,15 @@ test('Entra, Okta, JumpCloud and Google Workspace exports stage through the same
    disabled:{all:[null,null,null]},verify:rows=>assert.ok(!byEmail(rows,GRACE).reasons.includes('disabled_at_source'))}],
  ];
  for(const [files,expected] of sources)await expectSource(install,files,expected);
+}
+test("Okta User Accounts CSV stages reviewed fields and admits each source ID once",async t=>{
+ t.diagnostic("Okta User Accounts CSV maps reviewed rows and repeated imports create one invitation per person");
+ await reviewOktaCsv(t);
+ t.diagnostic("Okta source IDs cannot admit different addresses in one file or across refreshed exports");
+ await admitOktaIdOnce(t);
 });
-test('Okta User Accounts CSV maps reviewed rows and repeated imports create one invitation per person',async t=>{
+
+async function reviewOktaCsv(t) {
  const {r,cookie}=await ownerInstall(t);
  const file='okta-user-accounts.csv',exportDate='2026-11-30';
  const text='\uFEFF'+(await fixture(file)).replaceAll('\n','\r\n');
@@ -93,9 +113,9 @@ test('Okta User Accounts CSV maps reviewed rows and repeated imports create one 
  assert.deepEqual(await repeatedAdmission.json(),{admitted:0,skipped:[]});
  assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_rows'),15);
  assert.deepEqual(await table(r,'oa_operators'),people);
-});
+}
 
-test('Okta source IDs cannot admit different addresses in one file or across refreshed exports',async t=>{
+async function admitOktaIdOnce(t) {
  const {r,cookie}=await ownerInstall(t);
  const sourceId='00u1nw10000000000001',file='okta-user-accounts.csv';
  const header='user.Id,user.email,user.fullName,user.status\n';
@@ -121,10 +141,19 @@ test('Okta source IDs cannot admit different addresses in one file or across ref
  const [unadmitted]=await review(r,cookie,[first,second][rejected]);
  assert.deepEqual([unadmitted.admittable,unadmitted.selected,unadmitted.reasons],[false,false,['existing_source_id']]);
  assert.equal(await count(r,"SELECT count(*) AS n FROM oa_operators WHERE status='invited'"),1);
+}
+
+
+test("Move-in staging holds unsafe rows and keeps unadmitted records apart from live people",async t=>{
+ t.diagnostic("hostile files: formula cells, bad addresses, duplicates, lookalike domains, oversize and unknown files");
+ await rejectHostileExports(t);
+ t.diagnostic("staging is separate from people: no person, grant, session or mail, one activity entry, and a repeat upload adds nothing");
+ await keepStagingSeparate(t);
+ t.diagnostic("review flags every conflict class; disabled-at-source rows start unselected and groups stay context");
+ await reviewConflictingRows(t);
 });
 
-
-test('hostile files: formula cells, bad addresses, duplicates, lookalike domains, oversize and unknown files',async t=>{
+async function rejectHostileExports(t) {
  const {r,cookie}=await ownerInstall(t),rows=await review(r,cookie,await staged(r,cookie,'hostile-entra.csv'));
  const reasons=Object.fromEntries(rows.map(row=>[row.sourceId.slice(-2),row.reasons]));
  assert.deepEqual(reasons['01'],['formula_text'],'formula name is flagged and starts unselected');
@@ -145,9 +174,9 @@ test('hostile files: formula cells, bad addresses, duplicates, lookalike domains
  assert.equal(wide.status,400);assert.equal((await wide.json()).error,'too_many_columns','a file far wider than any export is refused before its rows are read');
  assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_batches'),batches,'refused files stage nothing');
  assert.deepEqual(await table(r,'oa_operators'),people);
-});
+}
 
-test('staging is separate from people: no person, grant, session or mail, one activity entry, and a repeat upload adds nothing',async t=>{
+async function keepStagingSeparate(t) {
  const {r,cookie}=await ownerInstall(t);
  const before={people:await table(r,'oa_operators'),grants:await table(r,'auth_grants'),sessions:await table(r,'auth_sessions'),mail:(await r.mails()).length,activity:await table(r,'auth_activity')};
  const first=await stage(r,cookie,'google-30.json');assert.equal(first.status,201);const {batchId}=await first.json();
@@ -162,9 +191,9 @@ test('staging is separate from people: no person, grant, session or mail, one ac
  const mail=(await r.mails()).length;
  const requested=await r.call('/auth/identity/email/request',post({email:'amara.okafor@northwind.example.com'}));assert.equal(requested.status,202);
  assert.equal((await r.mails()).length,mail);assert.deepEqual(await table(r,'oa_operators'),before.people);
-});
+}
 
-test('review flags every conflict class; disabled-at-source rows start unselected and groups stay context',async t=>{
+async function reviewConflictingRows(t) {
  const {r,cookie}=await ownerInstall(t);
  await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('existing','existing@northwind.example.com','Esme','member','active',1,?)").bind(r.now).run();
  const rows=await review(r,cookie,await staged(r,cookie,'google-30.json'));
@@ -178,9 +207,16 @@ test('review flags every conflict class; disabled-at-source rows start unselecte
  assert.deepEqual(rows.find(row=>row.displayName==='No Address').reasons,['invalid_email']);
  assert.equal(rows.filter(row=>row.reasons.length===0).length,22);
  assert.deepEqual(of('chen.wei@northwind.example.com').groups,['Org unit /Engineering']);
+}
+
+test("Okta migration preview preserves assignments, erasure boundaries and employer scope",async t=>{
+ t.diagnostic("Okta bundle previews every source assignment without changing live access");
+ await reviewOktaAssignments(t);
+ t.diagnostic("Okta preview batches are private to each company");
+ await isolateOktaPreview(t);
 });
 
-test('Okta bundle previews every source assignment without changing live access',async t=>{
+async function reviewOktaAssignments(t) {
  const {r,cookie}=await ownerInstall(t);
  await r.person('existing','existing@northwind.example.com');
  await r.db.prepare("INSERT INTO auth_groups(id,name,created_by,created_at) VALUES('live','Engineering <review>','owner',?)").bind(r.now).run();
@@ -271,9 +307,9 @@ test('Okta bundle previews every source assignment without changing live access'
  assert.equal((await readBatch()).oktaPreview,null);
  assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_okta WHERE batch_id=?',separateId),1);
  assert.equal(await count(r,"SELECT count(*) AS n FROM oa_operators WHERE id='replacement'"),1);
-});
+}
 
-test('Okta preview batches are private to each company',async t=>{
+async function isolateOktaPreview(t) {
  const {r,cookie}=await ownerInstall(t);
  const created=await r.call('/api/auth/organizations/create',post({name:'Isolated employer'},cookie));
  assert.equal(created.status,201);
@@ -295,4 +331,4 @@ test('Okta preview batches are private to each company',async t=>{
   assert.equal(hidden.batch,null);
   assert.equal(hidden.oktaPreview,undefined);
  }
-});
+}

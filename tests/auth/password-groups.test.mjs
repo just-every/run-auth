@@ -26,7 +26,14 @@ async function fixture(t) {
  return {r,admin,employee,emailOnly,command,groupId:group.id};
 }
 
-test('password enrollment uses current employer group membership and committing passkey and email authority',async t=>{
+test("Group password opt-in enforces enrollment authority, session revocation and durable password lockout",async t=>{
+ t.diagnostic("password enrollment uses current employer group membership and committing passkey and email authority");
+ await checkPasswordGroupEligibility(t);
+ t.diagnostic("password failures accumulate atomically, survive restart, and only lock the password");
+ await checkPasswordLockout(t);
+});
+
+async function checkPasswordGroupEligibility(t) {
  const {r,admin,employee,emailOnly,groupId}=await fixture(t);
  const enable={groupId,enabled:true};
  assert.equal((await r.call(set,post(newPassword(),employee.cookie))).status,403,'opt-in is off on a fresh group');
@@ -106,9 +113,9 @@ test('password enrollment uses current employer group membership and committing 
  assert.equal((await r.call('/api/auth/me',{cookie:employee.cookie})).status,200,'passkey sessions remain active');
  await read(await r.call('/api/auth/groups/delete',post({id:groupId},freshAdmin)));
  assert.equal((await r.db.prepare('SELECT COUNT(*) AS n FROM auth_password_groups').first()).n,0);
-});
+}
 
-test('password failures accumulate atomically, survive restart, and only lock the password',async t=>{
+async function checkPasswordLockout(t) {
  const {r,employee,command,groupId}=await fixture(t);
  await read(await command('factors/password/group',{groupId,enabled:true}));
  await read(await r.call(set,post(newPassword(),employee.cookie)));
@@ -145,4 +152,4 @@ test('password failures accumulate atomically, survive restart, and only lock th
  assert.equal((await r.call('/api/auth/me',{cookie:confirmed})).status,200);
  assert.equal((await login(r)).status,403);
  assert.equal((await login(r,member,replacement)).status,200);
-});
+}

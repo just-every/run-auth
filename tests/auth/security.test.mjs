@@ -27,7 +27,14 @@ test('email mail limits suppress delivery without changing public responses',asy
  const delivered=(await r.mails()).length;assert.ok(delivered>0&&delivered<8);
  assert.equal((await r.call('/auth/identity/email/request',{...post({email:'owner@example.com'}),headers:{origin:'https://elsewhere.example'}})).status,403);
 });
-test('admitted dev identity needs an Auth email link before first passkey enrollment',async t=>{
+test("First passkey enrollment requires Auth email proof for both dev and upstream identities",async t=>{
+ t.diagnostic("admitted dev identity needs an Auth email link before first passkey enrollment");
+ await checkDevEnrollment(t);
+ t.diagnostic("upstream identity needs an Auth email link before first passkey enrollment");
+ await checkUpstreamEnrollment(t);
+});
+
+async function checkDevEnrollment(t) {
  const r=await fixture(t);r.local=true;r.origin='http://localhost:8787';
  const dev=await createSession({db:r.db,local:true,now:()=>r.now},'owner',['dev']),devCookie=dev.header.split(';')[0];
  assert.equal((await r.call('/api/auth/me',{cookie:devCookie})).status,401);
@@ -39,8 +46,8 @@ test('admitted dev identity needs an Auth email link before first passkey enroll
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${emailCookie}; ${bound}`))).status,200);
  r.local=false;r.origin='https://auth.example.com';
  assert.equal((await r.call('/api/auth/me',{cookie:devCookie.replace('auth_session=','__Host-auth_session='),allowDevSession:true})).status,401);
-});
-test('upstream identity needs an Auth email link before first passkey enrollment',async t=>{
+}
+async function checkUpstreamEnrollment(t) {
  const r=await fixture(t),issuer='https://accounts.google.com',keys=await generateKeyPair('RS256');
  r.upstreamProviders=[{id:'google',preset:'google',clientId:'auth-upstream',tokenAuthMethod:'client_secret_basic',clientSecret:'test-edge-only'}];
  r.upstream={discovery:{issuer,authorization_endpoint:issuer+'/authorize',token_endpoint:issuer+'/token',jwks_uri:issuer+'/keys',response_types_supported:['code'],id_token_signing_alg_values_supported:['RS256'],token_endpoint_auth_methods_supported:['client_secret_basic'],authorization_response_iss_parameter_supported:true},jwks:{keys:[{...await exportJWK(keys.publicKey),kid:'upstream',alg:'RS256',use:'sig'}]}};
@@ -54,7 +61,7 @@ test('upstream identity needs an Auth email link before first passkey enrollment
  const tx=await offered.json(),data={transaction:tx.transaction,response:authenticator(r.origin).register(tx.options)},bound=cookieOf(offered);
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${upstreamCookie}; ${bound}`))).status,403);
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${emailCookie}; ${bound}`))).status,200);
-});
+}
 test('real passkey proof grants admin; later email session cannot administer or enroll another key',async t=>{
  const r=await fixture(t),emailCookie=await emailSession(r,'owner@example.com');
  const offered=await r.call('/auth/passkeys/register/options',post({},emailCookie));assert.equal(offered.status,200);const tx=await offered.json();
@@ -85,7 +92,14 @@ test('passkey verifies host, challenge and signature; stale email proof asks onl
  assert.equal((await r.call('/auth/identity/email/confirm',post({token}))).status,400);
  const finished=await r.call('/auth/identity/email/confirm',post({token},attempt.binding));assert.equal(finished.status,200);assert.equal((await r.call('/api/auth/people',{cookie:cookieOf(finished)})).status,200);
 });
-test('recovery waits 72 hours, notifies every session, supports cancellation and distinct admin approval',async t=>{
+test("Recovery preserves the owner-only boundary, delay and one-use proof",async t=>{
+ t.diagnostic("recovery waits 72 hours, notifies every session, supports cancellation and distinct admin approval");
+ await checkRecoveryApprovals(t);
+ t.diagnostic("wrangler-installed recovery token is owner-only and one use");
+ await checkOwnerRecoveryToken(t);
+});
+
+async function checkRecoveryApprovals(t) {
  await helpdeskRecoveryFlow(t);
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com')),emailCookie=await emailSession(r,'owner@example.com');
  let result=await r.call('/api/auth/recovery/start',post({},emailCookie)),rec=await result.json();assert.equal(result.status,201);
@@ -130,8 +144,8 @@ test('recovery waits 72 hours, notifies every session, supports cancellation and
  assert.equal((await r.call('/api/auth/directory/edit',post({personId:'peer',state:'active'},admin.cookie))).status,403,'suspension does not remove administrator protection');
  assert.equal((await r.call('/api/auth/directory/edit',post({personId:'peer',state:'active'},ownerAgain.cookie))).status,200,'owner can restore a lower administrator');
  assert.equal((await r.call('/api/auth/me',{cookie:peer.cookie})).status,401,'completed recovery ended the original hardware session');
-});
-test('wrangler-installed recovery token is owner-only and one use',async t=>{
+}
+async function checkOwnerRecoveryToken(t) {
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com')),emailCookie=await emailSession(r,'owner@example.com'),raw='R'.repeat(43);
  const pending=await r.call('/auth/identity/email/request',post({email:'owner@example.com'}));
  const pendingToken=new URL((await r.mails()).at(-1).text.match(/https?:\/\/\S+$/)[0]).searchParams.get('token');
@@ -143,7 +157,7 @@ test('wrangler-installed recovery token is owner-only and one use',async t=>{
  assert.equal((await r.call('/api/auth/people',{cookie:emailCookie})).status,403);
  assert.equal((await r.call('/api/auth/me',{cookie:owner.cookie})).status,401);
  const replacement=await register(r,emailCookie);assert.equal((await r.call('/api/auth/people',{cookie:replacement.cookie})).status,200);
-});
+}
 
 test('organizations isolate every existing HTTP family, admit expiring memberships and switch only between proven sessions',async t=>{
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com'));

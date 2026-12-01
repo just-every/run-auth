@@ -10,7 +10,14 @@ import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
 import {readTheme} from '@runeditrun/rer/internal/onboarding/theme.mjs';
 
-test('real Auth pages: browser email, first setup, hardware passkey, people and account at desktop/mobile in both themes',async t=>{
+test("Real Auth pages support browser email, passkeys and saved display language at desktop and mobile",async t=>{
+ t.diagnostic("real Auth pages: browser email, first setup, hardware passkey, people and account at desktop/mobile in both themes");
+ await exerciseAuthPages(t);
+ t.diagnostic("web display language: Arabic passkey sign-in at 390 and Spanish preference across sessions");
+ await exerciseDisplayLanguages(t);
+});
+
+async function exerciseAuthPages(t) {
  const dnsRecords=new Map();
  const app=await openApp({outboundService:async request=>{
   const url=new URL(request.url);
@@ -215,11 +222,11 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
  }
  assert.deepEqual(errors,[],'no browser runtime errors');
  console.log('Auth journey: 20 real private-page screenshots; 1440/390 light/dark; axe serious/critical 0; browser email, setup, virtual hardware passkey, people, recovery cancellation');
-});
+}
 
 test('docs pages support keyboard code scrolling and remain readable at desktop and mobile',docsJourney);
 
-test('web display language: Arabic passkey sign-in at 390 and Spanish preference across sessions', {timeout:90000}, async t=>{
+async function exerciseDisplayLanguages(t) {
  const app=await openApp();let browser;
  t.after(async()=>{await browser?.close();await app.close();});
  await app.claim();
@@ -358,4 +365,4 @@ test('web display language: Arabic passkey sign-in at 390 and Spanish preference
  const {retryAfter}=await limit.json();
  const wait=new Intl.NumberFormat('es',{style:'unit',unit:'second',unitDisplay:'long'}).format(retryAfter);
  await expect(page.getByRole('alert')).toContainText('Inténtalo de nuevo en '+wait);
-});
+}

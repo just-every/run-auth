@@ -47,7 +47,14 @@ async function signIn(r,config,{redirect,cookie=r.ada,extra={}}) {
 const tokenRequest=(r,form,headers={})=>{r.tick();return r.call('/oidc/token',{method:'POST',form,headers});};
 const basicAuth=(id,secret)=>({authorization:'Basic '+Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')});
 
-test('SaaS clients sign in with client_secret_basic, client_secret_post and private_key_jwt, and a native app with none and PKCE; RP-initiated logout reaches front- and back-channel apps',async t=>{
+test("OIDC client authentication and sign-out enforce callback, grant, code and assignment boundaries",async t=>{
+ t.diagnostic("SaaS clients sign in with client_secret_basic, client_secret_post and private_key_jwt, and a native app with none and PKCE; RP-initiated logout reaches front- and back-channel apps");
+ await exerciseOidcClientMethods(t);
+ t.diagnostic("wrong, mismatched and rotated-out secrets, substituted redirects and codes, replays and unsupported grants are refused; legacy flows only where opted in; unassigned people get no tokens");
+ await refuseInvalidOidcRequests(t);
+});
+
+async function exerciseOidcClientMethods(t) {
  const r=await samlInstall(t),received=await logoutReceiver(t,r);await ready(r);
  const discovery=await (await r.call('/.well-known/openid-configuration')).json();
  for(const method of ['client_secret_basic','client_secret_post','private_key_jwt','none'])assert.ok(discovery.token_endpoint_auth_methods_supported.includes(method));
@@ -96,9 +103,9 @@ test('SaaS clients sign in with client_secret_basic, client_secret_post and priv
   assert.equal(payload.aud,path==='/bc'?basic.clientId:post.clientId);assert.equal(payload.nonce,undefined);
  }
  await assert.rejects(oidc.fetchUserInfo(basic.config,basic.tokens.access_token,decodeJwt(basic.tokens.id_token).sub));
-});
+}
 
-test('wrong, mismatched and rotated-out secrets, substituted redirects and codes, replays and unsupported grants are refused; legacy flows only where opted in; unassigned people get no tokens',async t=>{
+async function refuseInvalidOidcRequests(t) {
  const r=await samlInstall(t);await ready(r);
  const a=await register(r,{name:'Ledger',authMethod:'client_secret_basic',redirectUris:`${RP}/a`});
  const b=await register(r,{name:'Board',authMethod:'client_secret_post',redirectUris:`${RP}/b`});
@@ -164,7 +171,7 @@ test('wrong, mismatched and rotated-out secrets, substituted redirects and codes
  assert.deepEqual(model.filter(x=>x.protocol==='oidc').map(x=>[x.name,x.oidc.authMethod,x.oidc.legacyFlows]).sort(),[['Board','client_secret_post',false],['Ledger','client_secret_basic',false],['Old portal','client_secret_post',true]]);
  // Inside the overlap both secrets are live, and the page says until when.
  const ledger=model.find(x=>x.name==='Ledger').oidc;assert.equal(ledger.liveSecrets,2);assert.equal(ledger.previousSecretUntil,rotated.previousValidUntil);
-});
+}
 
 test('inline hooks add only approved token and SAML fields, deny registration and imports, enforce signed minimal payloads and timeout choices, and refuse private DNS and protected identity changes',async t=>{
  const r=await samlInstall(t),edge=await hookServer(t);r.edges=edge.edges;await ready(r);
@@ -288,9 +295,16 @@ test('resource APIs use live app roles and tenant resources for employees and di
 });
 
 import {refreshLifecycle} from './refresh-flow.mjs';
-test('native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal',refreshLifecycle);
+test("OIDC conditional access enforces country, network and offline consent decisions through issuance",async t=>{
+ t.diagnostic("native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal");
+ await refreshLifecycle(t);
+ t.diagnostic("OIDC country policy allows known locations, requires a fresh WebAuthn assertion for new countries and applies the missing-country setting");
+ await checkOidcCountryPolicy(t);
+ t.diagnostic("a company OIDC app allows verified zones and retires outstanding codes when its administrator publishes a new rule");
+ await checkOidcNetworkZone(t);
+});
 
-test('OIDC country policy allows known locations, requires a fresh WebAuthn assertion for new countries and applies the missing-country setting',async t=>{
+async function checkOidcCountryPolicy(t) {
  const r=await samlInstall(t);
  const redirect=RP+'/country-callback',app=await register(r,{name:'Country check',authMethod:'client_secret_basic',redirectUris:redirect,assign:['ada','bob']});
  const ada=await registerPasskey(r,r.ada),bob=await registerPasskey(r,r.bob);
@@ -409,9 +423,9 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
  const lostEmail=await r.call('/api/auth/factors/country-policy',{method:'POST',cookie:r.owner.cookie,data:{mode:'off',missing:'allow'},factorRace:"UPDATE auth_sessions SET local_email_verified_at=0 WHERE person_id='owner'"});
  assert.equal(lostEmail.status,403);
  error(await launch(undefined),'access_denied');
-});
+}
 
-test('a company OIDC app allows verified zones and retires outstanding codes when its administrator publishes a new rule',async t=>{
+async function checkOidcNetworkZone(t) {
  const r=await samlInstall(t);await ready(r);
  const uri=RP+'/network-zone',app=await register(r,{name:'Network payroll',authMethod:'client_secret_basic',redirectUris:uri,legacyFlows:true});
  const otherUri=RP+'/unrestricted',other=await register(r,{name:'Other app',authMethod:'client_secret_basic',redirectUris:otherUri});
@@ -529,4 +543,4 @@ test('a company OIDC app allows verified zones and retires outstanding codes whe
  r.now+=11*60000;
  const staleProof=await r.call('/api/auth/'+zone+'/publish',{method:'POST',data:{...draft,digest:preview.digest},cookie:r.owner.cookie});
  assert.equal((await staleProof.json()).error,'local_email_step_up_required');
-});
+}

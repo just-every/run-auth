@@ -67,7 +67,14 @@ function sign(key,proof,message=proof.message) {
  return {transaction:proof.transaction,signature:keygen(['-Y','sign','-f',key,'-n','auth-ssh'],message)};
 }
 
-test('assigned passkey engineers get ten-minute OpenSSH certificates that sshd accepts until expiry',async t=>{
+test("SSH certificates require current group membership and stay scoped to the employer CA",async t=>{
+ t.diagnostic("assigned passkey engineers get ten-minute OpenSSH certificates that sshd accepts until expiry");
+ await checkSshCertificates(t);
+ t.diagnostic("SSH server groups and CAs stay scoped to the selected organization");
+ await isolateSshCas(t);
+});
+
+async function checkSshCertificates(t) {
  // Keep OpenSSH StrictModes enabled for the principals file. A shared
  // temporary directory is writable by other users even with the sticky bit.
  const dir=await mkdtemp(join(homedir(),'.auth-ssh-'));
@@ -148,9 +155,9 @@ test('assigned passkey engineers get ten-minute OpenSSH certificates that sshd a
  await command(r,'ssh/remove',{targetId:otherTarget},admin.cookie);
  await command(r,'groups/delete',{id:groupId},admin.cookie);
  assert.deepEqual((await (await r.call('/api/auth/ssh',{cookie:admin.cookie})).json()).managed,[]);
-});
+}
 
-test('SSH server groups and CAs stay scoped to the selected organization',async t=>{
+async function isolateSshCas(t) {
  const r=await openRuntime();t.after(()=>r.close());
  const owner=await passkeyPerson(r,'ssh-owner','owner@example.com','owner');
  const {id:orgId}=await command(r,'organizations/create',{name:'SSH tenant'},owner.cookie,201);
@@ -171,4 +178,4 @@ test('SSH server groups and CAs stay scoped to the selected organization',async 
  await command(other,'ssh/options',{targetId:rootTarget},tenantOwner.cookie,403);
  await command(other,'ssh/remove',{targetId:rootTarget},tenantOwner.cookie,404);
  await command(other,'ssh/options',{targetId:otherTarget},owner.cookie,401);
-});
+}

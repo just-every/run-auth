@@ -62,7 +62,14 @@ async function relyingParty(t,authOrigin) {
  return rp;
 }
 
-test('company apps journey: the owner adds a SAML app from its metadata, an OpenID Connect app, a group and assignments; an employee signs in through Auth, and loses both when removed, at desktop/mobile in both themes',async t=>{
+test("Company apps enforce SAML, OIDC and password-worker assignments at desktop and mobile",async t=>{
+ t.diagnostic("company apps journey: the owner adds a SAML app from its metadata, an OpenID Connect app, a group and assignments; an employee signs in through Auth, and loses both when removed, at desktop/mobile in both themes");
+ await checkCompanyAppLaunches(t);
+ t.diagnostic("workforce web password: a group member opens an assigned app, keeps passkey access during lockout, and password proof cannot administer");
+ await checkPasswordWorkerLaunch(t);
+});
+
+async function checkCompanyAppLaunches(t) {
  const edge=await hookServer(t),app=await openApp({outboundService:edge.fetch});t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
@@ -276,9 +283,9 @@ test('company apps journey: the owner adds a SAML app from its metadata, an Open
  await employeePage.goto(rp.origin+'/start');await expect(employeePage.getByRole('heading',{name:'Refused: access_denied'})).toBeVisible();
  await employee.close();
  assert.deepEqual(errors,[],'no browser runtime errors');
-});
+}
 
-test('workforce web password: a group member opens an assigned app, keeps passkey access during lockout, and password proof cannot administer',async t=>{
+async function checkPasswordWorkerLaunch(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  t.after(()=>browser.close());
@@ -398,4 +405,4 @@ test('workforce web password: a group member opens an assigned app, keeps passke
  const blocked=await post(signedOut,'/api/auth/factors/password/group',{groupId:pilot.id,enabled:false});
  assert.equal((await read(blocked,403)).error,'passkey_admin_required');
  assert.equal((await owner.context.request.get(app.origin+'/api/auth/people')).status(),200);
-});
+}

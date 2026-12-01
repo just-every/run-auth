@@ -298,9 +298,18 @@ test('attack protection settings persist, explain refusal and preserve proved re
 });
 
 import {factorsJourney} from './helpers/factors-journey.mjs';
-test('native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation',factorsJourney);
+test("Hosted sign-in settings verify factors, country step-up, branding and published password rules",async t=>{
+ t.diagnostic("native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation");
+ await factorsJourney(t);
+ t.diagnostic("new-country settings persist and an unavailable country prompts for a passkey before the OIDC callback");
+ await checkCountryInBrowser(t);
+ t.diagnostic("employer sign-in branding stays private until published and rolls back within its employer");
+ await checkBrandingInBrowser(t);
+ t.diagnostic("password policies preview and publish from Sign-in methods and enable employee web sign-in");
+ await checkPasswordPolicyInBrowser(t);
+});
 
-test('new-country settings persist and an unavailable country prompts for a passkey before the OIDC callback',async t=>{
+async function checkCountryInBrowser(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
  const context=await browser.newContext({viewport:{width:390,height:900}}),page=await context.newPage(),cdp=await context.newCDPSession(page);
@@ -334,9 +343,9 @@ test('new-country settings persist and an unavailable country prompts for a pass
  const callback=new URL(page.url());assert.ok(callback.searchParams.get('code'));assert.equal(callback.searchParams.get('state'),'country-browser');
  await page.goto(app.origin+'/app/activity?event=oidc_country_decision');
  await expect(page.getByRole('region',{name:'Activity table'}).getByText(/passkey verified/i)).toBeVisible();
-});
+}
 
-test('employer sign-in branding stays private until published and rolls back within its employer',async t=>{
+async function checkBrandingInBrowser(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  t.after(()=>browser.close());
@@ -420,9 +429,9 @@ test('employer sign-in branding stays private until published and rolls back wit
  await successfulAction(page,actionPath(prefix,'rollback'),panel.getByRole('button',{name:'Roll back branding'}));
  await signedOut(prefix,'Northwind','Welcome to Northwind.','Northwind &amp; Partners');
  await signedOut('','Contoso','Welcome to the Contoso team.');
-});
+}
 
-test('password policies preview and publish from Sign-in methods and enable employee web sign-in',async t=>{
+async function checkPasswordPolicyInBrowser(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  t.after(()=>browser.close());
@@ -505,4 +514,4 @@ test('password policies preview and publish from Sign-in methods and enable empl
  await expect(worker.page.getByRole('alert')).toHaveText(/Password sign-in failed/);
  await successfulAction(worker.page,'/auth/identity/passkeys/authenticate/verify',worker.page.getByRole('button',{name:'Continue with a passkey'}));
  await expect(worker.page.getByRole('region',{name:'Password',exact:true})).toContainText('Password sign-in is locked until');
-});
+}

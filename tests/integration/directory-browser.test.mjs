@@ -19,7 +19,14 @@ async function registerFirstPasskey(page) {
  await expect(page.getByText('Passkey 1',{exact:true})).toBeVisible();
 }
 
-test('help desk uses People to end sessions inside its employer scope',{timeout:90000},async t=>{
+test("Organization and authority journeys enforce scoped help-desk session resets and employer isolation",{timeout:420000},async t=>{
+ t.diagnostic("help desk uses People to end sessions inside its employer scope");
+ await checkHelpDeskBrowser(t);
+ t.diagnostic("organization and authority journey: switch employers, delegate a scoped reset, authorize a service and erase a worker at desktop/mobile");
+ await checkOrganizationAuthorityBrowser(t);
+});
+
+async function checkHelpDeskBrowser(t) {
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  async function enroll(address,setup=false) {
@@ -83,7 +90,7 @@ test('help desk uses People to end sessions inside its employer scope',{timeout:
  await Promise.all([helper.page.waitForEvent('load'),row.getByRole('button',{name:'End all sessions'}).click()]);
  assert.equal((await ended).status(),200);
  assert.equal((await employee.context.request.get(app.origin+'/api/auth/me')).status(),401);
-});
+}
 
 test('directory journey: an administrator onboards a worker, edits and bulk-moves people with a preview, sets a group rule, terminates and rehires, at desktop/mobile in both themes',{timeout:180000},async t=>{
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
@@ -267,7 +274,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  assert.deepEqual(errors,[]);
 });
 
-test('organization and authority journey: switch employers, delegate a scoped reset, authorize a service and erase a worker at desktop/mobile',{timeout:300000},async t=>{
+async function checkOrganizationAuthorityBrowser(t) {
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
@@ -527,7 +534,7 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const retried=(await (await context.request.get(app.origin+'/api/auth/erasure/receipts')).json()).receipts.find(receipt=>receipt.id===retainedModel.id).remote.find(work=>work.id===workId);assert.equal(retried.kind,'partner-delete');assert.equal(retried.state,'blocked');
  const abandoned=page.locator('article').filter({has:page.getByRole('heading',{name:'organization erasure · remote_unfinished'})});await abandoned.getByText('Abandon unfinished remote work',{exact:true}).click();const abandon=abandoned.locator('[data-erasure-abandon]');await abandon.locator('[name=workIds]').check();await abandon.getByLabel('Type ABANDON').fill('ABANDON');await saved(()=>abandon.getByRole('button',{name:'Abandon selected remote work'}).click());await expect(page.getByRole('heading',{name:'organization erasure · remote_abandoned'})).toBeVisible();await shoot('remote-abandoned');
  assert.ok(!(await (await context.request.get(app.origin+'/api/auth/people')).json()).some(p=>p.email==='erin@northwind.example.com'));assert.deepEqual(errors,[]);
-});
+}
 
 import {accessReviewJourney} from './helpers/access-review-journey.mjs';
 test('access decision and review journey: ordinary manager proof, request approval, immutable certification and unfinished removal, and retention controls at 1440 and 390',{timeout:300000},accessReviewJourney);

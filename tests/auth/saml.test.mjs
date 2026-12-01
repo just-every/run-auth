@@ -8,7 +8,16 @@ import {samlInstall,spCredentials,idpCertificates,serviceProvider,metadataOf,add
 
 const FORMAT={persistent:'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent',emailAddress:'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',unspecified:'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified',transient:'urn:oasis:names:tc:SAML:2.0:nameid-format:transient'};
 
-test('an assigned employee signs in to a SAML app over both request bindings, with each NameID format, signature placement and algorithm',async t=>{
+test("SAML signs assigned sessions over both bindings and rejects malformed or replayed assertions",async t=>{
+ t.diagnostic("an assigned employee signs in to a SAML app over both request bindings, with each NameID format, signature placement and algorithm");
+ await exerciseSamlBindings(t);
+ t.diagnostic("encrypted assertions open at the app with AES-256-GCM and AES-128-CBC; a Redirect-bound response is signed in its query; IdP-initiated launch only where the app permits it");
+ await verifyEncryptedSamlAssertions(t);
+ t.diagnostic("forged, SHA-1, replayed, stale and misaddressed requests are refused before any assertion; an app cannot use another app's assertion");
+ await refuseInvalidSamlRequests(t);
+});
+
+async function exerciseSamlBindings(t) {
  const r=await samlInstall(t),idpCerts=await idpCertificates(r),sp=await spCredentials('sp.example.com');
  const cases=[['persistent','response','sha256','HTTP-Redirect'],['emailAddress','assertion','sha512','HTTP-POST'],['unspecified','both','sha256','HTTP-POST'],['transient','both','sha512','HTTP-Redirect'],['persistent','response','sha512','HTTP-POST'],['emailAddress','assertion','sha256','HTTP-Redirect']];
  const seen={};
@@ -36,9 +45,9 @@ test('an assigned employee signs in to a SAML app over both request bindings, wi
  const saml=serviceProvider(r,{entity:'https://sp-0-persistent.example.com',idpCerts,sp,format:FORMAT.persistent,assertion:false});
  const waiting=await signIn(r,saml,undefined);assert.equal(waiting.status,404);
  const issued=(await r.db.prepare("SELECT COUNT(*) AS n FROM auth_activity WHERE event='saml_assertion_issued'").first()).n;assert.equal(issued,12);
-});
+}
 
-test('encrypted assertions open at the app with AES-256-GCM and AES-128-CBC; a Redirect-bound response is signed in its query; IdP-initiated launch only where the app permits it',async t=>{
+async function verifyEncryptedSamlAssertions(t) {
  const r=await samlInstall(t),idpCerts=await idpCertificates(r),sp=await spCredentials('sp.example.com'),decryption=await spCredentials('sp.example.com encryption');
  for(const encryption of ['aes256-gcm','aes128-cbc']) {
   const entity=`https://sp-${encryption}.example.com`,options={entity,idpCerts,sp,decryption,format:FORMAT.persistent,response:true,assertion:true};
@@ -71,9 +80,9 @@ test('encrypted assertions open at the app with AES-256-GCM and AES-128-CBC; a R
  const idp=serviceProvider(r,{entity:'https://sp-idp.example.com',idpCerts,response:true,assertion:false});idp.options.validateInResponseTo='ifPresent';
  assert.equal((await idp.validatePostResponseAsync({SAMLResponse:launched.SAMLResponse})).profile.email,'ada@example.com');
  assert.equal((await browse(r,`/saml/launch/${permitted.id}`,{cookie:r.bob})).status,403);
-});
+}
 
-test('forged, SHA-1, replayed, stale and misaddressed requests are refused before any assertion; an app cannot use another app\'s assertion',async t=>{
+async function refuseInvalidSamlRequests(t) {
  const r=await samlInstall(t),idpCerts=await idpCertificates(r),sp=await spCredentials('sp.example.com'),other=await spCredentials('attacker.example.com');
  const entity='https://sp-checks.example.com',saml=serviceProvider(r,{entity,idpCerts,sp,format:FORMAT.persistent});
  await addApp(r,{metadata:metadataOf(saml,sp),wantRequestsSigned:true});
@@ -104,7 +113,7 @@ test('forged, SHA-1, replayed, stale and misaddressed requests are refused befor
  // A signature-wrapped response (assertion moved, content changed) fails at the app.
  const tampered=Buffer.from(xmlOf(out.SAMLResponse).replace('ada@example.com','eve@example.com')).toString('base64');
  await assert.rejects(serviceProvider(r,{entity,idpCerts,sp,format:FORMAT.persistent}).validatePostResponseAsync({SAMLResponse:tampered}));
-});
+}
 
 test('single logout from the app and from Auth over both bindings ends the Auth session and every app; signing certificates roll over with overlap',async t=>{
  const r=await samlInstall(t),sp=await spCredentials('sp.example.com');let idpCerts=await idpCertificates(r);

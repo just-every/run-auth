@@ -74,19 +74,28 @@ test('installation branding and custom attributes stay within the installation d
  assert.equal((await rootPeople.json()).attributes.find(item=>item.key==='x.installation_field').label,'Installation field');
 });
 
-test('owner erasure fences a pre-erasure rer archive with its later journal, restores anonymous evidence and resets the local installation',async t=>{
+test("Auth archives preserve scoped erasure, approval state and country Activity",async t=>{
+ t.diagnostic("owner erasure fences a pre-erasure rer archive with its later journal, restores anonymous evidence and resets the local installation");
+ await checkErasureArchive(t);
+ t.diagnostic("two-step access request policies and approvals survive rer export and import");
+ await checkApprovalArchive(t);
+ t.diagnostic("OIDC country Activity survives a rer archive round trip and the restored country policy starts off");
+ await checkCountryArchive(t);
+});
+
+async function checkErasureArchive(t) {
  const {erasurePortability,passwordPolicyPortability}=await import('./erasure-portability.mjs');
  await erasurePortability(t);
  await passwordPolicyPortability(t);
-});
+}
 
-test('two-step access request policies and approvals survive rer export and import',async t=>{
+async function checkApprovalArchive(t) {
  const {requestPortability}=await import('./erasure-portability.mjs');await requestPortability(t);
-});
+}
 
-test('OIDC country Activity survives a rer archive round trip and the restored country policy starts off',async t=>{
+async function checkCountryArchive(t) {
  const {countryPortability}=await import('./erasure-portability.mjs');await countryPortability(t);
-});
+}
 
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);

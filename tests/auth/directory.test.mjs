@@ -211,7 +211,14 @@ test('directory doors need a passkey administrator with fresh email proof; attri
 });
 
 
-test('an older sponsored help-desk grant keeps its authority without gaining session reset from a sponsor who lacks it',async t=>{
+test("Help desk authority follows its current resource scope, grant rank and sponsoring permissions",async t=>{
+ t.diagnostic("an older sponsored help-desk grant keeps its authority without gaining session reset from a sponsor who lacks it");
+ await checkSponsoredHelpDesk(t);
+ t.diagnostic("scoped help desk separates view and edit, refuses privileged and out-of-group people, and follows live membership");
+ await checkScopedHelpDesk(t);
+});
+
+async function checkSponsoredHelpDesk(t) {
  const r=await samlInstall(t);
  const {passkeyPerson}=await import('./agents-helpers.mjs');
  const sponsor=await passkeyPerson(r,'sponsor','sponsor@example.com','member');
@@ -236,9 +243,9 @@ test('an older sponsored help-desk grant keeps its authority without gaining ses
  const revoke=await post(sponsor.cookie,'preview',{kind:'revoke',grantId:'old-desk'});assert.equal(revoke.status,200);
  assert.equal((await post(sponsor.cookie,'apply',{previewId:(await revoke.json()).previewId})).status,200);
  assert.equal((await r.call('/api/auth/roles/people',{cookie:desk.cookie})).status,403);
-});
+}
 
-test('scoped help desk separates view and edit, refuses privileged and out-of-group people, and follows live membership',async t=>{
+async function checkScopedHelpDesk(t) {
  const r=await samlInstall(t);
  const {register}=await import('./webauthn.mjs'),{emailSession}=await import('./runtime.mjs');
  await r.person('helper','helper@example.com');const helper=await register(r,await emailSession(r,'helper@example.com'));
@@ -325,14 +332,21 @@ test('scoped help desk separates view and edit, refuses privileged and out-of-gr
  }
  const exported=await r.call('/api/auth/roles/export?personId=junior-reviewer',{cookie:bob.cookie});assert.equal(exported.status,200);assert.deepEqual((await exported.json()).people.map(p=>p.id),['junior-reviewer']);
  assert.equal((await r.call('/api/auth/roles/export?personId=peer-auditor',{cookie:bob.cookie})).status,403,'auditor cannot export an equal administrator');
-});
+}
 
 import {accessDecisionsFlow,requestDecisionsFlow,twoStepRequestFlow,employerRequestFlow,accessReviewsFlow} from './access-decisions-flow.mjs';
 import {retentionFlow} from './retention-flow.mjs';
 test('group owners confirm exact ordinary decisions without email and lose stale or privileged authority',accessDecisionsFlow);
-test('independent request decisions bind the current approver and temporary access expires without claiming remote removal',requestDecisionsFlow);
-test('two-step app requests bind the current manager and independent app approver, and only the final approval grants expiring access',twoStepRequestFlow);
-test('two-step app requests and follow-up work in an existing employer and refuse installation identities',employerRequestFlow);
+test("App access request routing preserves current decision authority, temporary expiry and employer scope",async t=>{
+ t.diagnostic("independent request decisions bind the current approver and temporary access expires without claiming remote removal");
+ await requestDecisionsFlow(t);
+ t.diagnostic("two-step app requests bind the current manager and independent app approver, and only the final approval grants expiring access");
+ await twoStepRequestFlow(t);
+ t.diagnostic("two-step app requests and follow-up work in an existing employer and refuse installation identities");
+ await employerRequestFlow(t);
+});
+
+
 test('quarterly access snapshots retain delegation, drift, overdue escalation and verified remediation',accessReviewsFlow);
 test('retention previews export before expiry and preserve held classes and unfinished work across restart',retentionFlow);
 
@@ -348,14 +362,24 @@ test('native administration reviews preserve scoped grant evidence and enforce t
 import {reviewScopeFlow} from './review-scope-flow.mjs';
 test('scoped review coordinators schedule only editable resources and cannot hide excluded evidence in exports',reviewScopeFlow);
 
-test('native MFA reports reconcile every scoped directory row and keep no-factor workers noncompliant while separate export rights and audit gates apply',mfaReportFlow);
-test('the administrators report follows a live published custom role grant and its revocation',administratorsReportFlow);
-test('the dormant report distinguishes an aged successful sign-in from recent activity and explicit unknown history',dormantReportFlow);
-test('terminated reports retain held app names and verified remote outcomes while connector failures and unmeasured timing stay explicit',terminatedReportFlow);
+test("Directory reports reconcile MFA, administrators, dormant workers and verified terminations",async t=>{
+ t.diagnostic("native MFA reports reconcile every scoped directory row and keep no-factor workers noncompliant while separate export rights and audit gates apply");
+ await mfaReportFlow(t);
+ t.diagnostic("the administrators report follows a live published custom role grant and its revocation");
+ await administratorsReportFlow(t);
+ t.diagnostic("the dormant report distinguishes an aged successful sign-in from recent activity and explicit unknown history");
+ await dormantReportFlow(t);
+ t.diagnostic("terminated reports retain held app names and verified remote outcomes while connector failures and unmeasured timing stay explicit");
+ await terminatedReportFlow(t);
+});
 
-test('saved HR file mappings hold destructive, empty and malformed deliveries, preview current and future rows, and retain one stale-feed follow-up across restart',hrFilePreviewFlow);
+
+test("Directory sources and reviewed HR approvals apply immutable hires, moves and leavers once",async t=>{
+ t.diagnostic("saved HR file mappings hold destructive, empty and malformed deliveries, preview current and future rows, and retain one stale-feed follow-up across restart");
+ await hrFilePreviewFlow(t);
+ t.diagnostic("an explicitly approved HR file applies current and dated hires, moves and leavers once, resolves managers and resumes interruptions while preserving enrollment and authority refusals");
+ await hrFileApplyFlow(t);
+ t.diagnostic("inbound directories and scoped SCIM stage immutable users and groups, require exact approval, retain incomplete feeds and fence reviewed leavers");
+ await directorySourceFlow(t);
+});
 test('a real SFTP listener verifies the employer key, applies reviewed hires, moves and leavers, refuses traversal and shells, and ends ingress after disabling',sftpIngressFlow);
-
-test('an explicitly approved HR file applies current and dated hires, moves and leavers once, resolves managers and resumes interruptions while preserving enrollment and authority refusals',hrFileApplyFlow);
-
-test('inbound directories and scoped SCIM stage immutable users and groups, require exact approval, retain incomplete feeds and fence reviewed leavers',directorySourceFlow);

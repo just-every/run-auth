@@ -13,7 +13,14 @@ import {RECIPES} from '../../src/auth/catalog/recipes.mjs';
 
 // The run site (run-auth.com) through its public door: `rer build --site` builds the
 // homepage, /run, /catalog and every docs page site.json lists.
-test('rer build --site writes the homepage, Run, app catalog and every listed docs page',async t=>{
+test("The built public site includes every listed page and shares current recipe verification with Company Apps",async t=>{
+ t.diagnostic("rer build --site writes the homepage, Run, app catalog and every listed docs page");
+ await checkBuiltRunSite(t);
+ t.diagnostic("the public catalog and Company Apps setup show the same verification dates and statuses");
+ await checkCatalogVerification(t);
+});
+
+async function checkBuiltRunSite(t) {
  const root=join(import.meta.dirname,'..','..');
  const built=spawnSync(process.execPath,__rerTestEntryArgs([__rerTestEntry,'build','--site','--non-interactive']),{cwd:root,encoding:'utf8'});
  assert.equal(built.status,0,built.stderr+built.stdout);
@@ -49,9 +56,9 @@ test('rer build --site writes the homepage, Run, app catalog and every listed do
   assert.ok(index.includes(`href="/docs/${slug}"`),slug);
   assert.ok((await page(`docs/${slug}.html`)).includes(`<h1>${title}</h1>`),slug);
  }
-});
+}
 
-test('the public catalog and Company Apps setup show the same verification dates and statuses',async t=>{
+async function checkCatalogVerification(t) {
  const vite=await createServer({configFile:'vite.site.config.mjs',server:{middlewareMode:true,watch:null,ws:false},appType:'custom'});
  t.after(()=>vite.close());
  const {RECIPES,catalog}=await vite.ssrLoadModule('/src/auth/catalog/recipes.mjs');
@@ -103,4 +110,4 @@ test('the public catalog and Company Apps setup show the same verification dates
   clearTimeout(){},setTimeout(){assert.fail('An expired status should not schedule a refresh');},
  });
  assert.equal(cachedStatus.textContent,'Stale');
-});
+}

@@ -89,7 +89,14 @@ async function relyingParty(t,authOrigin) {
  return rp;
 }
 
-for(const width of [1440,390])test(`Linux connector pairs with an employee passkey and Auth refuses unpaired, stale and revoked OIDC sessions at ${width}px`,async t=>{
+test('Linux connector pairing and OIDC device trust work on desktop and mobile',async t=>{
+ for(const width of [1440,390]) {
+  t.diagnostic(`Device trust at ${width}px`);
+  await checkDeviceBrowser(t,width);
+ }
+});
+
+async function checkDeviceBrowser(t,width) {
  const app=await openApp();
  t.after(()=>app.close());
  await app.claim();
@@ -204,4 +211,4 @@ for(const width of [1440,390])test(`Linux connector pairs with an employee passk
  await assert.rejects(connector('check-in',...current),/HTTP 403/);
  const events=await (await owner.request.get(app.origin+'/api/auth/audit')).json();
  assert.ok(events.events.some(event=>event.event==='linux_device_revoked'));
-});
+}

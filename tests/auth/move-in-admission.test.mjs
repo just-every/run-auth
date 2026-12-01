@@ -11,7 +11,16 @@ import {ownerInstall,stage,staged,review,byEmail,admit,count,table,post} from '.
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 const person=(r,email)=>r.db.prepare('SELECT * FROM oa_operators WHERE email=?').bind(email).first();
 
-test('admission is the ordinary invitation: administrators only, no proof, right, session or mail, and existing people never rebound',async t=>{
+test("Move-in sends ordinary invitations, protects the owner and undoes untouched admissions",async t=>{
+ t.diagnostic("admission is the ordinary invitation: administrators only, no proof, right, session or mail, and existing people never rebound");
+ await admitOrdinaryInvitations(t);
+ t.diagnostic("importing the owner's own address changes nothing");
+ await protectOwnerAddress(t);
+ t.diagnostic("undo removes only the untouched person it admitted and records who was kept");
+ await undoUntouchedAdmissions(t);
+});
+
+async function admitOrdinaryInvitations(t) {
  const {r,cookie}=await ownerInstall(t);
  // An existing person with a passkey and an upstream link whose address the export repeats.
  await r.person('ada',ADA,'member');
@@ -57,9 +66,9 @@ test('admission is the ordinary invitation: administrators only, no proof, right
  const sent=await r.call('/api/auth/move-in/invite',post({batchId:batch},owner));assert.equal(sent.status,200);assert.equal((await sent.json()).invited,1);
  assert.deepEqual((await r.mails()).slice(-1).map(m=>[m.to,m.subject]),[[GRACE,'You are invited to Auth']]);
  const again=await r.call('/api/auth/move-in/invite',post({batchId:batch},owner));assert.equal((await again.json()).invited,0);
-});
+}
 
-test("importing the owner's own address changes nothing",async t=>{
+async function protectOwnerAddress(t) {
  const {r,cookie}=await ownerInstall(t),batch=await staged(r,cookie,'google-30.json');
  const rows=await review(r,cookie,batch),own=byEmail(rows,'owner@example.com');
  const before={owner:await table(r,'oa_operators'),passkeys:await table(r,'auth_passkeys'),sessions:await table(r,'auth_sessions')};
@@ -67,9 +76,9 @@ test("importing the owner's own address changes nothing",async t=>{
  assert.deepEqual(await response.json(),{admitted:0,skipped:[{email:'owner@example.com',reasons:['owner_address']}]});
  assert.deepEqual({owner:await table(r,'oa_operators'),passkeys:await table(r,'auth_passkeys'),sessions:await table(r,'auth_sessions')},before);
  assert.equal((await review(r,cookie,batch)).find(row=>row.idx===own.idx).status,'staged');
-});
+}
 
-test('undo removes only the untouched person it admitted and records who was kept',async t=>{
+async function undoUntouchedAdmissions(t) {
  const {r,cookie}=await ownerInstall(t),batch=await staged(r,cookie,'auth0-users.csv');
  assert.equal((await (await admit(r,cookie,batch,[0,1,2])).json()).admitted,3);
  await emailSession(r,GRACE);
@@ -89,9 +98,16 @@ test('undo removes only the untouched person it admitted and records who was kep
  const restaged=await stage(r,cookie,'auth0-users.csv');assert.equal(restaged.status,201,'the undone file stages again as a new batch');
  const again=(await restaged.json()).batchId;assert.notEqual(again,batch);
  assert.equal((await (await admit(r,cookie,again,[0])).json()).admitted,1,'and the person undo removed can be admitted from it');
+}
+
+test("Former subjects support reviewed migration and confer no protocol authority",async t=>{
+ t.diagnostic("a former Auth0 subject is data for app owners only: never accepted by a protocol endpoint, never the pairwise subject, and never exported for unadmitted rows");
+ await rejectFormerAuth0Authority(t);
+ t.diagnostic("reviewed custom-directory workers migrate at first legacy login with protected history, exact subject mapping, inherited hooks and permanent bridge shutdown");
+ await legacyBridgeFlow(t);
 });
 
-test('a former Auth0 subject is data for app owners only: never accepted by a protocol endpoint, never the pairwise subject, and never exported for unadmitted rows',async t=>{
+async function rejectFormerAuth0Authority(t) {
  const {r,cookie}=await ownerInstall(t),batch=await staged(r,cookie,'auth0-users.csv');
  assert.equal((await (await admit(r,cookie,batch,[0,2])).json()).admitted,2);
  const app=await issueClient(r);
@@ -116,8 +132,7 @@ test('a former Auth0 subject is data for app owners only: never accepted by a pr
  const hinted=await r.call('/oidc/authorize?'+new URLSearchParams({client_id:'policy-app',redirect_uri:'https://app.example.com/callback',response_type:'code',scope:'openid',state:'s',nonce:'n',code_challenge:'a'.repeat(43),code_challenge_method:'S256',prompt:'none',login_hint:former,id_token_hint:former}));
  assert.equal(new URL(hinted.headers.get('location')).searchParams.get('error'),'login_required','a former subject never signs anyone in');
  assert.equal(await count(r,"SELECT count(*) AS n FROM auth_subjects WHERE subject=?",former),0);
-});
+}
 
-test('reviewed custom-directory workers migrate at first legacy login with protected history, exact subject mapping, inherited hooks and permanent bridge shutdown',legacyBridgeFlow);
 
 test('an immutable-subject campaign enrolls twenty staged workers, counts down, reminds managers once and refuses MFA, window and administrator bypasses',campaignFlow);

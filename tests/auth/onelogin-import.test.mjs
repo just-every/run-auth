@@ -8,7 +8,18 @@ import {register} from './webauthn.mjs';
 const file = 'onelogin-user-details.csv';
 const email = 'ines@riverstone.example.com';
 
-test('OneLogin accepts title-cased headings with optional report columns omitted', () => {
+test("OneLogin User Details stages supported fields, admits each source ID once and preserves employer scope",async t=>{
+ t.diagnostic("OneLogin accepts title-cased headings with optional report columns omitted");
+ await parseOneLoginHeadings(t);
+ t.diagnostic("OneLogin User Details stages documented fields, flags awkward rows and admits once");
+ await admitReviewedOneLoginRows(t);
+ t.diagnostic("OneLogin IDs with conflicting emails require a corrected export and admit only once across uploads");
+ await admitOneLoginIdOnce(t);
+ t.diagnostic("OneLogin batches and admissions stay in the employer that staged them");
+ await isolateOneLoginAdmissions(t);
+});
+
+function parseOneLoginHeadings() {
  const {rows: [row]} = parseExport({
   fileName: file,
   exportDate: '2026-10-11',
@@ -18,9 +29,9 @@ test('OneLogin accepts title-cased headings with optional report columns omitted
   [row.sourceSystem, row.sourceId, row.email, row.displayName, row.disabled],
   ['onelogin', '1047617', 'jo@example.com', 'Jo Park', false]
  );
-});
+}
 
-test('OneLogin User Details stages documented fields, flags awkward rows and admits once', async t => {
+async function admitReviewedOneLoginRows(t) {
  const {r, cookie} = await ownerInstall(t);
  const beforeMail = (await r.mails()).length;
  const batchId = await staged(r, cookie, file);
@@ -76,9 +87,9 @@ test('OneLogin User Details stages documented fields, flags awkward rows and adm
  assert.equal(await count(r, 'SELECT count(*) AS n FROM auth_import_rows'), 16);
  assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
  assert.equal((await r.mails()).length, beforeMail);
-});
+}
 
-test('OneLogin IDs with conflicting emails require a corrected export and admit only once across uploads', async t => {
+async function admitOneLoginIdOnce(t) {
  const {r, cookie} = await ownerInstall(t);
  const original = 'jo@example.com';
  const updated = 'jo.park@example.com';
@@ -109,9 +120,9 @@ test('OneLogin IDs with conflicting emails require a corrected export and admit 
  assert.deepEqual(row.reasons, ['existing_source_id']);
  assert.equal(row.admittable, false);
  assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
-});
+}
 
-test('OneLogin batches and admissions stay in the employer that staged them', async t => {
+async function isolateOneLoginAdmissions(t) {
  const {r, cookie} = await ownerInstall(t);
  async function employer(name) {
   const created = await r.call('/api/auth/organizations/create', post({name}, cookie));
@@ -146,4 +157,4 @@ test('OneLogin batches and admissions stay in the employer that staged them', as
  const admittedB = await admit(b.client, b.cookie, batchB, [0]);
  assert.equal(admittedB.status, 200);
  assert.equal((await admittedB.json()).admitted, 1);
-});
+}

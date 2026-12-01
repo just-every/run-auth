@@ -102,7 +102,18 @@ test('a provider answering 429 and 503, or losing a response, is retried until i
  assert.equal(model.provisioning.lastError,'http_503');assert.equal(model.obligations.find(o=>o.subject_id==='carol').overdue,true);
 });
 
-test('directory termination keeps a per-worker SCIM plan pending across restart until remote removal is read back',async t=>{
+test("SCIM offboarding resumes after failure and verifies both account and group removal",async t=>{
+ t.diagnostic("directory termination keeps a per-worker SCIM plan pending across restart until remote removal is read back");
+ await retryOffboardingAfterRestart(t);
+ t.diagnostic("the scheduled worker resumes SCIM offboarding after interruption immediately after the directory commit");
+ await recoverAfterDirectoryCommit(t);
+ t.diagnostic("SCIM offboarding checks the stable identity when its stored remote ID disappears");
+ await verifyReplacementRemoteIdentity(t);
+ t.diagnostic("SCIM group membership is removed after restart even when the leaver account still needs verification");
+ await finishGroupRemoval(t);
+});
+
+async function retryOffboardingAfterRestart(t) {
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
  const healthy=await scimServer(t);
  r.edges={'https://healthy-scim.example.com':healthy.url};
@@ -158,9 +169,9 @@ test('directory termination keeps a per-worker SCIM plan pending across restart 
  await cmd('provisioning/sync',{appId:other.id});
  assert.equal(remote(healthy,'ada'),undefined,'delete policy also removes inactive remote accounts');
  assert.ok((await state(other.id)).verifiedAt>verifiedDelete.verifiedAt);
-});
+}
 
-test('the scheduled worker resumes SCIM offboarding after interruption immediately after the directory commit',async t=>{
+async function recoverAfterDirectoryCommit(t) {
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
  await connect();
  // The remote create reached the app without returning a resource ID to Auth.
@@ -194,9 +205,9 @@ test('the scheduled worker resumes SCIM offboarding after interruption immediate
  assert.equal(remote(scim,'ada').active,false);
  assert.equal((await rootPlan()).apps[0].status,'verified');
  assert.equal(scim.writes().filter(w=>w.method==='POST').length,1);
-});
+}
 
-test('SCIM offboarding checks the stable identity when its stored remote ID disappears',async t=>{
+async function verifyReplacementRemoteIdentity(t) {
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
  await connect();
  await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'});
@@ -219,9 +230,9 @@ test('SCIM offboarding checks the stable identity when its stored remote ID disa
   [['ada','verified','deactivate'],['bob','verified','none']]);
  assert.equal(replacement.active,false);
  assert.ok(scim.log.some(({method,path})=>method==='GET'&&path==='/scim/v2/Users/replacement-user'));
-});
+}
 
-test('SCIM group membership is removed after restart even when the leaver account still needs verification',async t=>{
+async function finishGroupRemoval(t) {
  const {r,scim,app,connect}=await provisioned(t);
  await connect();
  const group=await (await r.admin('groups/create',{name:'Sales'})).json();
@@ -240,9 +251,16 @@ test('SCIM group membership is removed after restart even when the leaver accoun
  assert.deepEqual(remoteGroup.members.map(member=>member.value),[remote(scim,'bob').id]);
  const directory=await r.call('/api/auth/directory?state=terminated',{cookie:r.owner.cookie});
  assert.equal((await directory.json()).people[0].offboarding.apps[0].status,'pending');
+}
+
+test("Erasure protects active holds and removes app and employer state within their own boundaries",async t=>{
+ t.diagnostic("owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible");
+ await checkPersonErasure(t);
+ t.diagnostic("app erasure removes connector custody and protected organization reset retains only installation-owner anonymous outcomes and credential-free pending work");
+ await checkAppAndEmployerErasure(t);
 });
 
-test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{
+async function checkPersonErasure(t) {
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});await connect('synthetic-auth-1');scim.token='synthetic-auth-1';
  const {register,authenticate}=await import('./webauthn.mjs'),{signInAgain,preparer}=await import('./agents-helpers.mjs');const first=await register(r,r.ada);let second=await register(r,first.cookie);
  const command=async(path,data,status=200)=>{const response=await r.admin(path,data);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
@@ -329,9 +347,9 @@ test('owner erasure previews every store, honors legal holds, anonymizes decisio
  const abandoned=(await (await r.call('/api/auth/erasure/receipts',{cookie:r.owner.cookie})).json()).receipts.find(x=>x.id===erased.id);assert.equal(abandoned.status,'remote_abandoned');assert.ok(abandoned.remote.some(x=>x.state==='abandoned'));assert.ok(abandoned.remote.filter(x=>x.state==='abandoned').every(x=>/owner|partner/i.test(x.instruction)&&/not claimed/i.test(x.instruction)),'abandonment retains partner instructions and never claims external completion');assert.ok((await r.db.prepare('SELECT sealed_work FROM auth_erasure_remote WHERE receipt_id=?').bind(erased.id).all()).results.every(x=>x.sealed_work===null));
  const integrityPath='/api/auth/erasure/integrity?receiptId='+erased.id;let verified=await (await r.call(integrityPath,{cookie:r.owner.cookie})).json();assert.equal(verified.valid,true);assert.ok(verified.checked>0);
  const committedEvent=await r.db.prepare('SELECT id FROM auth_activity ORDER BY id LIMIT 1').first();await r.db.prepare("UPDATE auth_activity SET event='tampered' WHERE id=?").bind(committedEvent.id).run();verified=await (await r.call(integrityPath,{cookie:r.owner.cookie})).json();assert.equal(verified.valid,false);assert.ok(verified.changed>0);
-});
+}
 
-test('app erasure removes connector custody and protected organization reset retains only installation-owner anonymous outcomes and credential-free pending work',async t=>{
+async function checkAppAndEmployerErasure(t) {
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});await connect();
  const {register}=await import('./webauthn.mjs'),{emailSession}=await import('./runtime.mjs');
  const {passkeyPerson,signInAgain,preparer}=await import('./agents-helpers.mjs'),{unseal}=await import('../../src/auth/keys.mjs');
@@ -479,7 +497,7 @@ test('app erasure removes connector custody and protected organization reset ret
  const audit=(await r.db.prepare("SELECT event,subject_id FROM auth_activity WHERE event LIKE 'erasure_custody_%'").all()).results;
  for(const kind of ['view','retry','connection','abandon'])assert.ok(audit.some(x=>x.event==='erasure_custody_'+kind),'installation audit records custody '+kind);
  assert.equal((await selected.call('/.well-known/openid-configuration')).status,404,'root custody and a same-named replacement never revive the erased issuer');
-});
+}
 
 test('durable follow-up dispatches on the employer business calendar across DST and restart, escalates unresolved revocation and stops on source completion, cancellation and expiry',async t=>{
  const {followupFlow}=await import('./followup-flow.mjs');await followupFlow(t);

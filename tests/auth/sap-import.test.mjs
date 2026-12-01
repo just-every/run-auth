@@ -8,7 +8,20 @@ import {register} from './webauthn.mjs';
 const file = 'sap-export-users.csv';
 const email = 'ines@meridian.example.com';
 
-test('SAP accepts the default export columns without optional names or SCIM IDs', () => {
+test("SAP Export Users stages supported fields, applies primary address and admission rules, and preserves employer scope",async t=>{
+ t.diagnostic("SAP accepts the default export columns without optional names or SCIM IDs");
+ await parseDefaultSapColumns(t);
+ t.diagnostic("SAP picks an exported primary address or the first populated index");
+ await selectSapAddress(t);
+ t.diagnostic("SAP exports stage reviewable rows and admit each selected address once");
+ await admitReviewedSapRows(t);
+ t.diagnostic("SAP blocks conflicting and concurrent admissions for the same SCIM ID");
+ await admitSapIdOnce(t);
+ t.diagnostic("SAP batches and admissions stay in the employer that owns them");
+ await isolateSapAdmissions(t);
+});
+
+function parseDefaultSapColumns() {
  const result = parseExport({
   fileName: 'users.csv',
   exportDate: '2026-10-11',
@@ -19,9 +32,9 @@ test('SAP accepts the default export columns without optional names or SCIM IDs'
  assert.equal(result.sourceSystem, 'sap');
  assert.equal(result.format, 'csv');
  assert.deepEqual([row.email, row.displayName, row.sourceId, row.disabled], ['jo@example.com', null, null, true]);
-});
+}
 
-test('SAP picks an exported primary address or the first populated index', () => {
+function selectSapAddress() {
  const {rows} = parseExport({
   fileName: 'users.csv',
   exportDate: '2026-10-11',
@@ -33,9 +46,9 @@ test('SAP picks an exported primary address or the first populated index', () =>
  assert.deepEqual(rows.map(row => [row.email, row.emailProblem]), [
   ['primary@example.com', null], ['fallback@example.com', null], ['invalid-primary', 'invalid_email'],
  ]);
-});
+}
 
-test('SAP exports stage reviewable rows and admit each selected address once', async t => {
+async function admitReviewedSapRows(t) {
  const {r, cookie} = await ownerInstall(t);
  const initialMail = (await r.mails()).length;
  const batchId = await staged(r, cookie, file);
@@ -85,9 +98,9 @@ test('SAP exports stage reviewable rows and admit each selected address once', a
  assert.equal(await count(r, 'SELECT count(*) AS n FROM auth_import_rows'), rows.length);
  assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
  assert.equal((await r.mails()).length, initialMail);
-});
+}
 
-test('SAP blocks conflicting and concurrent admissions for the same SCIM ID', async t => {
+async function admitSapIdOnce(t) {
  const {r, cookie} = await ownerInstall(t);
  const sourceId = '34d86a18-9187-41bd-9e0b-cc7f34f00831';
  const firstRow = `TRUE,EID00831,first@example.com,${sourceId}`;
@@ -117,9 +130,9 @@ test('SAP blocks conflicting and concurrent admissions for the same SCIM ID', as
  assert.deepEqual(outcomes.find(outcome => outcome.admitted === 0).skipped[0].reasons, ['existing_source_id']);
  assert.deepEqual((await review(r, cookie, losingBatch))[0].reasons, ['existing_source_id']);
  assert.equal(await count(r, 'SELECT count(*) AS n FROM oa_operators'), 2);
-});
+}
 
-test('SAP batches and admissions stay in the employer that owns them', async t => {
+async function isolateSapAdmissions(t) {
  const {r, cookie} = await ownerInstall(t);
  async function employer(name) {
   const response = await r.call('/api/auth/organizations/create', post({name}, cookie));
@@ -153,4 +166,4 @@ test('SAP batches and admissions stay in the employer that owns them', async t =
  const juniperAdmission = await admit(juniper.client, juniper.cookie, juniperBatch, [0]);
  assert.equal(juniperAdmission.status, 200);
  assert.equal((await juniperAdmission.json()).admitted, 1);
-});
+}
