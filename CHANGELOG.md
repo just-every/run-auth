@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 (1 Dec 2026)
+
+Auth's own browser checks pass on a company agent's machine. No migrations; an installation's sign-in is unchanged.
+
+- The real-pages, onboarding and temporary-pass browser journeys no longer reload People while the invitation form's own refresh is still navigating (walk g aborted there); they wait for the refreshed person, the registered passkey and the enrollment page itself. The tooltip checks wait for a tooltip to show on hover instead of timing its delay.
+- `@runeditrun/rer` is pinned to 0.2.161, which runs build, install and deploy inside an agent's sandbox without reading other processes.
+
 ## 0.1.4 (1 Dec 2026)
 
 Sign-in mail through a Business relay. No migrations; an installation's sign-in is unchanged.

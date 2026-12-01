@@ -164,7 +164,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "012547cab9ed18b41d59c02ec289a05746cd6505a615de3402feb309288a0e8e",
+      "sha256": "c0f1ff6f3219d95b360a6f7f59b16584fc5839fcb7e7d98d570aff8a5c65f04d",
       "executable": false
     },
     "COMPANY-APPS.md": {
@@ -712,7 +712,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "cccf282c73786d10c82bdc3201af5d522d3c744b9ebc111ea9bb610450faea26",
+      "sha256": "20853dbe5dcc22fbf334427bd15d487f675a3f79c6b200305ec6817f4d2c1a7c",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -812,7 +812,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "7f7f41587786cabd758e9fb28d4a8e31429407edebc7f85a97f2e8ed7c7acb71",
+      "sha256": "2a5cc821de01ce40aa0bdf0d1142db25e0b436c74558f353546db74a6afad216",
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
@@ -956,7 +956,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "1fdcdbdf9fe4d82913ab34575d9c2d2384489e10d3bd01d82f57028553c60a3e",
+      "sha256": "85d15fb1cda25cb14a38575dcec7add36621e9e35101e3823f789b70c3ad85b0",
       "executable": false
     },
     "rer-project.json": {
@@ -1172,7 +1172,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "cb7fac294dc96aa383200b34acb02154138e1c424e8352accb55a56cef004568",
+      "sha256": "798a9510923af23aedfdb63288b504b27ec06bd67857a36177069f20305025e9",
       "executable": false
     },
     "src/agent-door/business.ts": {
