@@ -4004,7 +4004,7 @@
       "executable": false
     },
     "tests/auth/link/runtime.mjs": {
-      "sha256": "d8b292e9b552a7808f8f2272a49674cec846632fc2e986bdf1612adf4fcda761",
+      "sha256": "486a197d866032b45bd1724c83db3c6bed1156717e1bd86de0c78a41594fa421",
       "executable": false
     },
     "tests/auth/link/schema.mjs": {
@@ -4120,7 +4120,7 @@
       "executable": false
     },
     "tests/auth/runtime.mjs": {
-      "sha256": "258e21d0eb8ea7355ee5856f216b08514aa3dfd6f69b2c841483dfa453202f4b",
+      "sha256": "c3348f2f1306c2433848e2f7e392a5485e070e1445f3685baa37c74331a9d41f",
       "executable": false
     },
     "tests/auth/saml-helpers.mjs": {
