@@ -190,6 +190,31 @@ test('the scheduled worker resumes SCIM offboarding after interruption immediate
  assert.equal(scim.writes().filter(w=>w.method==='POST').length,1);
 });
 
+test('SCIM offboarding checks the stable identity when its stored remote ID disappears',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'});
+ const original=remote(scim,'ada');
+ assert.ok(original);
+ const replacement={...original,id:'replacement-user'};
+ scim.users.delete(original.id);
+ scim.users.set(replacement.id,replacement);
+ scim.fail(1,503);
+ await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'bob'});
+ assert.equal(remote(scim,'bob'),undefined);
+ for(const personId of ['ada','bob']) {
+  const response=await r.admin('directory/edit',{personId,state:'terminated'});
+  assert.equal(response.status,200);
+ }
+ const response=await r.call('/api/auth/directory?state=terminated',{cookie:r.owner.cookie});
+ assert.equal(response.status,200);
+ const {people}=await response.json();
+ assert.deepEqual(people.map(({id,offboarding})=>[id,offboarding.apps[0].status,offboarding.apps[0].operation]),
+  [['ada','verified','deactivate'],['bob','verified','none']]);
+ assert.equal(replacement.active,false);
+ assert.ok(scim.log.some(({method,path})=>method==='GET'&&path==='/scim/v2/Users/replacement-user'));
+});
+
 test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{
  const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});await connect('synthetic-auth-1');scim.token='synthetic-auth-1';
  const {register,authenticate}=await import('./webauthn.mjs'),{signInAgain,preparer}=await import('./agents-helpers.mjs');const first=await register(r,r.ada);let second=await register(r,first.cookie);

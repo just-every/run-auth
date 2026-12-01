@@ -128,20 +128,28 @@ async function removeLeaver(ctx,connector,ob,held,wrote) {
  const id=ob.subject_id,appId=connector.app_id,operation=connector.deprovision;
  const unavailable=response=>retryable(response)||response.status===408?{retry:response}:{fail:response};
  let remoteId=held?.state==='deleted'?null:held?.remote_id;
- if(!remoteId) {
-  // A create may have reached the app just before Auth lost its response.
+ let before=remoteId?await scim(ctx,connector,'GET',userPath(remoteId)):null;
+ if(!before||before.status===404) {
+  // A create may have reached the app without a response, or the stored
+  // resource ID may have disappeared while the same worker still has access.
   const response=await searchResources(ctx,connector,'Users','externalId',id);
   if(!ok(response))return unavailable(response);
   const {Resources:users,totalResults}=response.body??{};
   if(Number.isInteger(totalResults)&&totalResults>1)return {block:'ambiguous_remote_identity'};
-  if(!Array.isArray(users)||totalResults!==users.length)return {retry:response,error:'invalid_remote_user_list'};
-  if(!users.length)return {verified:true,operation:'none'};
-  if(users[0]?.externalId!==id||typeof users[0].id!=='string'||!users[0].id)return {block:'ambiguous_remote_identity'};
-  remoteId=users[0].id;
+  // SCIM permits omitting Resources when totalResults is zero.
+  if(totalResults===0&&(users===undefined||Array.isArray(users)&&!users.length)) {
+   if(remoteId)await saveAccount(ctx,appId,'person',id,remoteId,'deleted');
+   return {verified:true,operation:remoteId?operation:'none'};
+  }
+  if(totalResults!==1||!Array.isArray(users)||users.length!==1)return {retry:response,error:'invalid_remote_user_list'};
+  const [user]=users;
+  if(user?.externalId!==id||typeof user.id!=='string'||!user.id)return {block:'ambiguous_remote_identity'};
+  if(await one(ctx,"SELECT 1 FROM auth_scim_accounts WHERE app_id=? AND subject_type='person' AND remote_id=? AND subject_id!=? AND state!='deleted'",appId,user.id,id))return {block:'ambiguous_remote_identity'};
+  remoteId=user.id;
   await saveAccount(ctx,appId,'person',id,remoteId,'active');
+  before=await scim(ctx,connector,'GET',userPath(remoteId));
  }
  const path=userPath(remoteId),removed=read=>read.status===404||(operation==='deactivate'&&ok(read)&&read.body?.id===remoteId&&read.body.active===false);
- const before=await scim(ctx,connector,'GET',path);
  let read=before;
  if(!removed(before)) {
   if(!ok(before))return unavailable(before);
