@@ -6,7 +6,8 @@ const PROOF='oidc-country-passkey';
 const CONSENT='oidc-country-consent';
 const FEED='cloudflare_request_cf';
 
-export function trustedCountry(request) {
+export function trustedCountry(ctx,request) {
+ if(ctx.local)return null;
  const country=request.cf?.country;
  // Cloudflare uses XX for unknown and T1 for Tor. Neither is a country.
  return typeof country==='string'&&/^[A-Z]{2}$/.test(country)&&country!=='XX'?country:null;
@@ -61,7 +62,7 @@ export const countryDecisionAudit=(ctx,s,appId,decision)=>auditDetail(ctx,s.pers
 
 export function countryHistoryWrite(ctx,s,decision,condition='1',args=[]) {
  if(!decision.detail||JSON.parse(s.amr).every(method=>method==='dev'))return [];
- return [ctx.db.prepare(`INSERT INTO auth_oidc_country_history(person_id,session_id,country) SELECT ?,?,? WHERE ${condition} ON CONFLICT(person_id,session_id,country) DO NOTHING`).bind(s.person_id,s.id,decision.stepUp.country??'',...args)];
+ return [ctx.db.prepare(`INSERT INTO auth_oidc_country_history(person_id,session_id,country) SELECT ?,?,? WHERE ${condition} ON CONFLICT(person_id,session_id,country) DO UPDATE SET country=excluded.country`).bind(s.person_id,s.id,decision.stepUp.country??'',...args)];
 }
 
 export function countryProofWrite(ctx,sessionId,proof) {
@@ -78,7 +79,11 @@ export function countryConsentWrite(ctx,id,s,login) {
 export async function countryConsentDecision(ctx,id,s) {
  const row=await one(ctx,'SELECT payload FROM auth_challenges WHERE id=? AND purpose=? AND person_id=? AND binding_hash=? AND expires_at>?',id,CONSENT,s.person_id,s.id,ctx.now());
  const saved=row?JSON.parse(row.payload):null;
- const decision=await countryDecision(ctx,s,saved&&saved.country===(ctx.requestCountry??null)?saved.login:null);
- if(decision.detail&&(!saved||saved.country!==(ctx.requestCountry??null)))fail('consent_authority_changed',409);
+ const sameCountry=saved&&saved.country===(ctx.requestCountry??null);
+ const decision=await countryDecision(ctx,s,sameCountry?saved.login:null);
+ if(decision.detail&&!sameCountry){
+  decision.result='restart_required';
+  decision.detail.result=decision.result;
+ }
  return decision;
 }

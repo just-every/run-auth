@@ -61,10 +61,10 @@ export async function registrationVerify(ctx,request,data) {
 export async function authenticationOptions(ctx,request,data={}) {
  const current=await session(ctx,request);
  const raw=random(), options=await generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required'});
- const login=await pendingAuthorizationLogin(ctx,request,data.returnTo);
+ const returnTo=returnPath(data.returnTo),login=await pendingAuthorizationLogin(ctx,request,returnTo);
  const countryStepUp=login?.countryStepUp;
- const token=await challenge(ctx,'authenticate',countryStepUp?.personId??null,await hash(raw),{challenge:options.challenge,returnTo:returnPath(data.returnTo),upstreamProofId:current?.upstream_proof_id||null,localEmailSessionId:freshLocalEmail(ctx,current)?current.id:null,
-  ...(countryStepUp?{countryStepUp:{...countryStepUp,expiresAt:login.startedAt+900000}}:{})});
+ const token=await challenge(ctx,'authenticate',countryStepUp?.personId??null,await hash(raw),{challenge:options.challenge,returnTo,upstreamProofId:current?.upstream_proof_id||null,localEmailSessionId:freshLocalEmail(ctx,current)?current.id:null,
+  ...(countryStepUp?{countryStepUp:{...countryStepUp,expiresAt:login.expiresAt}}:{})});
  return json({options,transaction:token},200,{'set-cookie':cookie(ctx,bindingName(ctx),raw,600)});
 }
 export async function authenticationVerify(ctx,request,data) {

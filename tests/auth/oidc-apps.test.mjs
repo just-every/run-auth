@@ -7,7 +7,7 @@ import {createServer} from 'node:http';
 import * as oidc from 'openid-client';
 import {generateKeyPair,exportJWK,jwtVerify,createLocalJWKSet,decodeJwt} from 'jose';
 import {samlInstall,browse} from './saml-helpers.mjs';
-import {cookieOf} from './runtime.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
 import {register as registerPasskey} from './webauthn.mjs';
 
 const RP='https://rp.example.com';
@@ -334,6 +334,21 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
  hasCode(await launch('GB')); // Off by default, and does not add to history.
  assert.equal((await configure('deny',ada.cookie)).status,403);
  assert.equal((await configure('deny')).status,200);
+ const org=await (await r.admin('organizations/create',{name:'Another employer'})).json();assert.ok(org.id);
+ const isolated={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+org.id+path,options)};
+ const orgOwner=await registerPasskey(isolated,await emailSession(isolated,'owner@example.com'));
+ const orgFactors=await (await isolated.call('/api/auth/factors',{cookie:orgOwner.cookie})).json();
+ assert.equal(orgFactors.countryPolicy.mode,'off');
+ isolated.admin=(path,data)=>isolated.call('/api/auth/'+path,{method:'POST',data,cookie:orgOwner.cookie});
+ assert.equal((await isolated.admin('factors/country-policy',{mode:'passkey',missing:'allow'})).status,200);
+ const orgPeople=await (await isolated.call('/api/auth/people',{cookie:orgOwner.cookie})).json();
+ const orgPerson=orgPeople.find(person=>person.email==='owner@example.com');
+ const orgApp=await register(isolated,{name:'Isolated app',authMethod:'client_secret_basic',redirectUris:redirect,assign:[orgPerson.id]});
+ const orgPath=path.replace(app.clientId,orgApp.clientId);
+ hasCode(await isolated.call(orgPath,{cookie:orgOwner.cookie}));
+ const orgChallenge=await isolated.call(orgPath,{cookie:orgOwner.cookie,edgeCountry:'US'});
+ assert.equal(orgChallenge.status,303);
+ assert.equal(target(orgChallenge).pathname,`/org/${org.id}/signin`);
  await complete(await launch('US'),'US');
  hasCode(await launch('US',r.ada)); // A known country only needs the employee's existing sign-in.
  error(await r.call(path+'&prompt=none',{edgeCountry:'CA',cookie:ada.cookie}),'interaction_required');
@@ -363,4 +378,10 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
  for(const [value,country,result] of [['known','US','allow'],['new','CA','passkey'],['new','CA','passkey_verified'],['unavailable','unavailable','deny'],['unavailable','unavailable','allow'],['unavailable','unavailable','passkey_verified']]) {
   assert.ok(decisions.some(entry=>entry.signal==='new_country'&&entry.value===value&&entry.country===country&&entry.result===result&&entry.source==='cloudflare_request_cf'&&entry.policyRevision));
  }
+ assert.equal((await configure('allow')).status,200);
+ const changedPolicy="UPDATE auth_settings SET value=json_set(value,'$.missing','deny','$.revision','concurrent') WHERE key='oidc_country_policy'";
+ error(await launch(undefined,ada.cookie,{factorRace:changedPolicy}),'access_denied');
+ const lostEmail=await r.call('/api/auth/factors/country-policy',{method:'POST',cookie:r.owner.cookie,data:{mode:'off',missing:'allow'},factorRace:"UPDATE auth_sessions SET local_email_verified_at=0 WHERE person_id='owner'"});
+ assert.equal(lostEmail.status,403);
+ error(await launch(undefined),'access_denied');
 });

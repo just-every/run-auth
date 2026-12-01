@@ -1,19 +1,20 @@
 import {scopedCookieName,random,hash,cookies,cookie,challenge,consumeChallenge,one,fail} from './core.mjs';
 
+const LOGIN_SECONDS=900;
 const loginCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_oidc_login':'__Host-auth_oidc_login');
 
 // The original request stays server-side. A return URL alone cannot waive
 // prompt=login or max_age=0, and email/passkey binding cookies remain independent.
 export async function beginAuthorizationLogin(ctx,request,previousSession,reauthenticate=false,countryStepUp=null) {
- const browser=random(),url=new URL(request.url);
+ const browser=random(),url=new URL(request.url),startedAt=ctx.now();
  const transaction=await challenge(ctx,'authorize-login',countryStepUp?.personId??null,await hash(browser),{
-  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt:ctx.now(),reauthenticate,
-  ...(countryStepUp?{countryStepUp:{...countryStepUp,proofId:random()}}:{}),
- },900000);
+  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt,reauthenticate,
+  ...(countryStepUp?{countryStepUp:{...countryStepUp,proofId:random()},expiresAt:startedAt+LOGIN_SECONDS*1000}:{}),
+ },LOGIN_SECONDS*1000);
  const returnTo=`/oidc/authorize/resume?transaction=${encodeURIComponent(transaction)}`;
  return new Response(null,{status:303,headers:{
   location:`/signin?${countryStepUp?'stepup=country&':''}returnTo=${encodeURIComponent(returnTo)}`,
-  'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),
+  'set-cookie':cookie(ctx,loginCookie(ctx),browser,LOGIN_SECONDS),
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});
 }

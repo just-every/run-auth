@@ -236,7 +236,7 @@
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey.' : passkeyError(error), 'error')
+      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey.' + (button.hasAttribute('data-country-passkey') ? '' : ' You can also request an email link.') : passkeyError(error), 'error')
       button.disabled = false
     }
   }

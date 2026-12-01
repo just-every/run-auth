@@ -90,20 +90,22 @@ export async function genericAuthorize(ctx,request,login,client) {
   return beginAuthorizationLogin(ctx,request,s,false,country.stepUp);
  }
  if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
- if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client,login,country.guard);
+ if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client,login,country);
  let code;
  if(type.includes('code')) {
   code=random();
   const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);
   const insert=ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${country.guard.clause}`).bind(await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...country.guard.args);
-  const [inserted]=await ctx.db.batch([insert,...(front?[]:countryHistoryWrite(ctx,s,country,'changes()=1'))]);
+  const history=front?[]:countryHistoryWrite(ctx,s,country,'changes()=1');
+  const inserted=history.length?(await ctx.db.batch([insert,...history]))[0]:await insert.run();
   if(!inserted.meta.changes)return error('access_denied');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
  if(front) {
-  if(!(await one(ctx,`SELECT ${country.guard.clause} AS held`,...country.guard.args)).held)return error('access_denied');
-  for(const statement of countryHistoryWrite(ctx,s,country,country.guard.clause,country.guard.args))await statement.run();
+  const [record]=countryHistoryWrite(ctx,s,country,country.guard.clause,country.guard.args);
+  const held=record?(await record.run()).meta.changes:(await one(ctx,`SELECT ${country.guard.clause} AS held`,...country.guard.args)).held;
+  if(!held)return error('access_denied');
  }
  if(country.detail)await countryDecisionAudit(ctx,s,client.app_id,country);
  await audit(ctx,s.person_id,'oidc_authorized',client.app_id);

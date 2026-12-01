@@ -29,6 +29,12 @@ Register an app with its redirect URIs and client authentication: `client_secret
 - **Keys:** ID tokens are RS256 by default (ES256 per app), signed with keys published in `/oidc/jwks` before use and retained until issued tokens expire.
 - The implicit and hybrid flows are available only to an app registered with them allowed, for legacy software that needs them.
 
+### New-country passkey check
+
+Under **Sign-in methods**, an administrator can save a **New-country passkey check** for the company’s OpenID Connect apps. Confirm your email in the same browser first. The rule starts off. Once enabled, it looks at the employee’s last 20 successful app sign-ins under the rule, counting a session once per country. An unfamiliar country requires a fresh passkey for that app request. If there is no history yet, the first sign-in from a reported country requires a passkey.
+
+Auth uses the country Cloudflare attaches to the browser request. For a request with no country, choose **Require a fresh passkey**, **Allow**, or **Deny**. This setting also applies on local installations without country metadata. Find the signal, country, source, and result in **Activity** by filtering for `oidc_country_decision`.
+
 ## SCIM 2.0 provisioning
 
 Connect an app's SCIM base URL and bearer token (sealed in Auth, never shown again; replace it with **Replace token**). Auth then creates, updates (name, email, app role), deactivates or deletes, and reactivates accounts as assignments, group membership and people change, and pushes assigned groups if asked. Each change is sent when it happens and read back; the app's page shows every obligation with its event, sent and verified times, and flags anything unverified after 15 minutes. Auth adopts only accounts carrying its own external ID: an existing account with the same user name is held until an administrator binds it. Rate limits (429 with Retry-After) and outages are retried; **Reconcile now** (and a daily run) reads every page of remote users and repairs drift. **Preview changes** lists what a sync would do, marking deactivations and deletions.
@@ -40,9 +46,3 @@ Google Workspace, Microsoft 365, Slack, GitHub Enterprise Cloud, AWS IAM Identit
 ## Lifecycle events
 
 **Event subscriptions** send each lifecycle event to an HTTPS endpoint as it happens: people invited, activated, suspended, restored or given a new role; group membership; app assignments and removals; provisioning verified or failed; recovery requested, approved, cancelled or completed; and domain policy. Each event has a stable ID (`evt_…`), a version, an ordering number (`seq`), a subject and data, and never carries a secret, link or token. Deliveries follow the Standard Webhooks scheme: `webhook-id`, `webhook-timestamp` and `webhook-signature` (`v1,` and a base64 HMAC-SHA256 over `id.timestamp.body` with the `whsec_` secret). A 2xx answer means received, nothing more; 429 (with Retry-After), timeouts and 5xx are retried with backoff for three days, other 4xx answers stop that delivery. **Make a new secret** signs with both secrets for 24 hours. A subscriber that missed events reads `GET /api/auth/events?after=<seq>&limit=<n>` with `Authorization: Bearer <read key>`; the read key opens nothing else. Endpoints must be public HTTPS host names: IP addresses and private or internal names are refused.
-
-### New-country passkey check
-
-Under **Sign-in methods**, an administrator can save a **New-country passkey check** for the company’s OpenID Connect apps. Confirm your email in the same browser first. The rule starts off. Once enabled, it looks at the employee’s last 20 successful app sign-ins under the rule, counting a session once per country. An unfamiliar country requires a fresh passkey for that app request. If there is no history yet, the first sign-in from a reported country requires a passkey.
-
-Auth uses the country Cloudflare attaches to the browser request. For a request with no country, choose **Require a fresh passkey**, **Allow**, or **Deny**. This setting also applies on local installations without country metadata. Find the signal, country, source, and result in **Activity** by filtering for `oidc_country_decision`.

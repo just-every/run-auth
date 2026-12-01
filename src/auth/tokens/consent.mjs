@@ -9,7 +9,7 @@ export async function permittedScopes(ctx,profile,personId,scopes) {
  const snapshot=await decisionSnapshot(ctx,profile.api_id,personId),resources=JSON.parse(profile.policy).resources;
  return scopes.every(action=>resources.some(resource=>evaluate(ctx,snapshot,{apiId:profile.api_id,action,resource:resource.id}).allowed));
 }
-export async function offlineAuthorization(ctx,request,s,client,login,countryGuard) {
+export async function offlineAuthorization(ctx,request,s,client,login,country) {
  const q=new URL(request.url).searchParams,profile=await profileFor(ctx,client.client_id);
  const refused=error=>{const u=new URL(q.get('redirect_uri'));u.searchParams.set('error',error);if(q.has('state'))u.searchParams.set('state',q.get('state'));u.searchParams.set('iss',ctx.issuer??ctx.origin);return new Response(null,{status:302,headers:{location:u.href,'cache-control':'no-store'}});};
  const scopes=[...new Set((q.get('scope')||'').split(' ').filter(Boolean))],apiScopes=scopes.filter(scope=>!SCOPES.includes(scope)&&scope!=='offline_access');
@@ -19,8 +19,8 @@ export async function offlineAuthorization(ctx,request,s,client,login,countryGua
  const name=String(q.get('device_name')||'').trim();if(!name||name.length>120)return refused('invalid_request');
  const id=random();
  const [created]=await ctx.db.batch([
-  ctx.db.prepare(`INSERT INTO auth_refresh_consents(id,client_id,person_id,session_id,person_version,profile_revision,api_revision,app_version,redirect_uri,challenge,nonce,state,scopes,api_scopes,jkt,device_name,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${countryGuard.clause}`).bind(id,client.client_id,s.person_id,s.id,s.person_version,profile.revision,profile.api_revision,profile.app_version,q.get('redirect_uri'),q.get('code_challenge'),q.get('nonce'),q.get('state'),JSON.stringify(scopes.filter(scope=>SCOPES.includes(scope))),JSON.stringify(apiScopes),q.get('dpop_jkt'),name,ctx.now(),ctx.now()+600000,...countryGuard.args),
-  countryConsentWrite(ctx,id,s,login),
+  ctx.db.prepare(`INSERT INTO auth_refresh_consents(id,client_id,person_id,session_id,person_version,profile_revision,api_revision,app_version,redirect_uri,challenge,nonce,state,scopes,api_scopes,jkt,device_name,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${country.guard.clause}`).bind(id,client.client_id,s.person_id,s.id,s.person_version,profile.revision,profile.api_revision,profile.app_version,q.get('redirect_uri'),q.get('code_challenge'),q.get('nonce'),q.get('state'),JSON.stringify(scopes.filter(scope=>SCOPES.includes(scope))),JSON.stringify(apiScopes),q.get('dpop_jkt'),name,ctx.now(),ctx.now()+600000,...country.guard.args),
+  ...(country.detail?[countryConsentWrite(ctx,id,s,login)]:[]),
  ]);
  if(!created.meta.changes)return refused('access_denied');
  return new Response(null,{status:302,headers:{location:`${ctx.basePath??''}/app/account?refreshConsent=${id}`,'cache-control':'no-store','referrer-policy':'no-referrer'}});
@@ -39,7 +39,7 @@ export async function decideConsent(ctx,request,data) {
  if(!profile||!client||profile.revision!==row.profile_revision||profile.api_revision!==row.api_revision||profile.app_version!==row.app_version||row.person_version!==s.person_version||!await assignment(ctx,client.app_id,s.person_id)||!await permittedScopes(ctx,profile,s.person_id,JSON.parse(row.api_scopes)))fail('consent_authority_changed',409);
  const code=random(),approved=data.decision==='approve',now=ctx.now();
  const country=approved?await countryConsentDecision(ctx,row.id,s):null;
- if(country&&['passkey','deny'].includes(country.result)) {
+ if(country&&['passkey','deny','restart_required'].includes(country.result)) {
   await countryDecisionAudit(ctx,s,client.app_id,country);
   fail('consent_authority_changed',409);
  }
