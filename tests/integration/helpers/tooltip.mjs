@@ -23,7 +23,7 @@ export async function expectDelayedHover(page,control,minimumDelay=150) {
     observer.disconnect();
    });
    observer.observe(tip,{attributes:true,attributeFilter:['hidden']});
-  },{once:true});
+  },{capture:true,once:true});
  });
  await control.hover();
  await expect(tooltip).toBeVisible();

@@ -4696,7 +4696,7 @@
       "executable": false
     },
     "tests/integration/helpers/tooltip.mjs": {
-      "sha256": "aed75a391267bb05a72db6e504837b0da1d0ec865bd3b958aac47b65a065a701",
+      "sha256": "b5fd603e1057c29e0711772014304d33c20381820f6402e6168e98b44c5083ef",
       "executable": false
     },
     "tests/integration/http.test.mjs": {
