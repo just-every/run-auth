@@ -276,7 +276,7 @@ export interface AuthPageModel {
   delegationApps?: Array<{id:string;name:string}>
   roles?: { canDesignRoles:boolean; rank:number; permissions:Record<string,string>; roles:Array<{id:string;name:string;rank:number;permissions:string[]}>; ownGrants:Array<{id:string;roleId:string;permissions:string[]}>; grants:Array<{id:string;person_id:string;role_id:string;active:boolean}>; groups:Array<{id:string;name:string}>; apps:Array<{id:string;name:string}>; cases:Array<{id:string;person_id:string;state:string}> }
   temporaryPasses?: {people:Array<{personId:string;email:string;name:string;canRequest:boolean;canIssue:boolean}>,requests:Array<{id:string;personId:string;createdAt:number;issuedAt:number|null}>,passes:Array<{id:string;personId:string;expiresAt:number;revokedAt:number|null;completedAt:number|null}>}
-  recoveryCases?: {cases:Array<{id:string;personId:string;email:string;state:string;canAttest:boolean;canReset:boolean;enrollmentIssued:boolean;canClose:boolean}>}
+  recoveryCases?: {cases:Array<{id:string;personId:string;email:string;state:string;canAttest:boolean;canReset:boolean;enrollmentIssued:boolean;passRevoked:boolean;canRevokePass:boolean;canClose:boolean}>}
   recoveryPassRequired?: boolean
   rolePeople?: Array<{id:string;email:string;name:string;canResetFactors:boolean}>
   roleError?: string

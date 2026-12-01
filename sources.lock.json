@@ -2096,7 +2096,7 @@
       "executable": false
     },
     "src/auth/recovery-cases/index.mjs": {
-      "sha256": "93741687a0fc9493dfd1a27ebec7d49c583c4e2cc0c34bed16776c9cedeff904",
+      "sha256": "092e6a9debe8efe6b1b90ca8e35032b2faf42d0ece99f3cc06f7615aacdd28fc",
       "executable": false
     },
     "src/auth/recovery-cases/pass-state.mjs": {
@@ -3660,7 +3660,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "8cea14f4875e1bd001d0b8007be8e304e250b4a2546931a6eaf75585d1a722df",
+      "sha256": "e7a630fecc434e4a167509968dd1570b95eb1e982842baace061219b4fed80aa",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3792,7 +3792,7 @@
       "executable": false
     },
     "src/ui/pages/recovery-cases.ts": {
-      "sha256": "32a01167e8f077235d8ca8346e5b4207a32606999e2758a7d40485f65a373b05",
+      "sha256": "dd7493a31a02ca5d0b494048e747ff349685f321c4c62da78ca2f79811a96d5b",
       "executable": false
     },
     "src/ui/pages/refresh-grants.ts": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/auth/temporary-passes.test.mjs": {
-      "sha256": "42e6b65ea4427ff08a2215298091e31fae87ee24e8aef485de91e2738e8b985e",
+      "sha256": "4482ff1d288ca53a918d98239bf111bc9b2e7c9dd0a847519fb345f3cd694fed",
       "executable": false
     },
     "tests/auth/terraform-provider.test.mjs": {

@@ -154,10 +154,13 @@ test('case pass issuance is atomic with factor reset and follows current recover
  await call('/auth/identity/temporary-pass',{pass:issued.pass},null,403);
  await call('/api/auth/groups/add',{groupId:group.id,personId});
  const restricted=cookieOf(await call('/auth/identity/temporary-pass',{pass:issued.pass},null));
- await call('/api/auth/roles/recovery-case',{caseAction:'close',caseId:passCase},actors.helper.cookie);
+ const self=await emailSession(r,address);
+ await call('/api/auth/recovery/case-cancel',{caseId:passCase},self);
  assert.equal((await r.call('/api/auth/me',{cookie:restricted})).status,401);
  await call('/auth/identity/temporary-pass',{pass:issued.pass},null,403);
 
+ await call('/auth/passkeys/register/options',{},self,403);
+ await call('/api/auth/roles/recovery-case',{caseAction:'close',caseId:passCase},actors.helper.cookie);
  const expiring=await (await call('/api/auth/temporary-passes/issue',{...data,caseId:await open()},actors.helper.cookie,201)).json();
  r.now=expiring.expiresAt;
  await call('/auth/identity/temporary-pass',{pass:expiring.pass},null,403);

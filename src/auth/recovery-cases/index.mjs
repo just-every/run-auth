@@ -37,10 +37,15 @@ export async function recoveryCasesModel(ctx,s) {
  const visible=state.cases.filter(c=>c.person_id===s.person_id||hardware&&(managerOf(state,c.person_id)===s.person_id||permitted(state,'cases.view',{caseId:c.id})));
  return {cases:await Promise.all(visible.map(async c=>{
   const canReset=hardware&&c.state==='verified'&&canResetCase(state,c);
-  const enrollment=canReset?await one(ctx,`SELECT case_id FROM auth_recovery_enrollments WHERE case_id=? UNION ALL SELECT case_id FROM auth_recovery_case_passes WHERE case_id=?`,c.id,c.id):null;
+  const self=c.person_id===s.person_id;
+  const enrollment=c.state==='verified'&&(canReset||self)?await one(ctx,`
+   SELECT 'link' AS method,cancelled_at AS revoked_at FROM auth_recovery_enrollments WHERE case_id=?
+   UNION ALL SELECT 'pass',t.revoked_at FROM auth_recovery_case_passes b JOIN auth_temporary_passes t ON t.request_id=b.request_id WHERE b.case_id=?`,c.id,c.id):null;
   return {id:c.id,personId:c.person_id,email:state.dir.people.get(c.person_id)?.email,state:c.state,
    canAttest:hardware&&c.state==='open'&&managerOf(state,c.person_id)===s.person_id&&c.person_id!==s.person_id,
-   canReset:canReset&&!enrollment,enrollmentIssued:Boolean(enrollment),canClose:c.person_id===s.person_id||hardware&&permitted(state,'cases.verify',{caseId:c.id,write:true})};
+   canReset:canReset&&!enrollment,enrollmentIssued:Boolean(enrollment),passRevoked:enrollment?.method==='pass'&&enrollment.revoked_at!==null,
+   canRevokePass:self&&enrollment?.method==='pass'&&enrollment.revoked_at===null,
+   canClose:self?enrollment?.method!=='pass':hardware&&permitted(state,'cases.verify',{caseId:c.id,write:true})};
  }))};
 }
 export async function cancelCase(ctx,request,data) {
@@ -48,10 +53,15 @@ export async function cancelCase(ctx,request,data) {
  const state=await roleState(ctx,s),review=state.cases.find(c=>c.id===data.caseId);
  if(!review||review.person_id!==s.person_id)fail('case_unavailable',404);
  const guard=roleGuard(ctx,s,state);
+ const pass=await one(ctx,`SELECT t.id FROM auth_temporary_passes t JOIN auth_recovery_case_passes b ON b.request_id=t.request_id WHERE b.case_id=? AND t.completed_at IS NULL`,review.id);
+ if(pass) {
+  // The employee can stop an issued pass. Help desk must resolve the reset.
+  await commit(ctx,s,guard,'temporary_pass.revoked',pass.id,{personId:s.person_id,caseId:review.id},(g,q)=>[revokeCasePass(ctx,review.id,g,q)]);
+  return json({ok:true});
+ }
  await commit(ctx,s,guard,'recovery.case.cancelled',review.id,{personId:s.person_id},(g,q)=>[
   q(`UPDATE auth_role_cases SET state='closed',updated_at=? WHERE id=? AND ${g.clause}`,ctx.now(),review.id,...g.args),
   q(`UPDATE auth_recovery_enrollments SET cancelled_at=COALESCE(cancelled_at,?) WHERE case_id=? AND completed_at IS NULL AND ${g.clause}`,ctx.now(),review.id,...g.args),
-  revokeCasePass(ctx,review.id,g,q),
  ]);
  return json({ok:true});
 }
