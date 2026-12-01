@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from '../runtime.mjs';
+import {checkTooltips} from './capture-views.mjs';
 
 export async function accessReviewJourney(t) {
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
@@ -24,9 +25,7 @@ export async function accessReviewJourney(t) {
  };
  const shoot=async(name,page,panels,prepare=async()=>{})=>{for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await page.reload();await prepare();await expect(page.locator('h1')).toBeVisible();
-  for(const control of await page.locator('[data-tooltip]:visible').all()){
-   await page.mouse.move(0,0);await control.blur();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
-  }
+  await checkTooltips(page);
   await page.screenshot({path:join(directory,`access-${name}-${width}.png`),fullPage:true});
   const layout=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,overflow:[...document.querySelectorAll('main *')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible').slice(-6).map(e=>({tag:e.tagName,classes:e.className,text:e.textContent.slice(0,100),width:e.clientWidth,scroll:e.scrollWidth}))}));
   assert.ok(layout.fits,name+' fits '+width+' '+JSON.stringify(layout));

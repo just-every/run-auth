@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
-import {captureViews} from './helpers/capture-views.mjs';
+import {captureViews,checkTooltips} from './helpers/capture-views.mjs';
 import {requestRefreshSignIn} from './helpers/refresh-signin.mjs';
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
@@ -100,7 +100,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
   const results=await new AxeBuilder({page}).analyze();
   assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],`${width} ${theme} ${name}`);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}px`);
-  for(const control of await page.locator('[data-tooltip]:visible').all()){await page.mouse.move(0,0);await control.blur();await expect(page.getByRole('tooltip')).toBeHidden();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();}
+  await checkTooltips(page);
   await page.screenshot({path:join(directory,`directory-${name}-${width}-${theme}.png`),fullPage:true});
  }});
  const row=name=>page.locator('[data-person-row]',{hasText:name});
@@ -321,46 +321,6 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const helpdeskGrant=await post('/api/auth/roles/preview',{kind:'grant',personId:helper.id,roleId:'help-desk',resources:scope});await post('/api/auth/roles/apply',{previewId:helpdeskGrant.previewId});
  await page.goto(app.origin+'/app/account');
  await saved(()=>page.getByRole('button',{name:'Attest employee identity',exact:true}).click());
- async function checkTooltips(target) {
-  // These journeys drive several tabs and resize between checks. Measure
-  // pointer entry on the active page after fonts and layout have settled.
-  await target.bringToFront();
-  await target.evaluate(async()=>{
-   await document.fonts.ready;
-   document.body.getBoundingClientRect();
-   await Promise.all(document.getAnimations().filter(animation=>animation.effect?.getTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));
-  });
-  const tip=target.locator('#auth-tooltip');
-  await tip.waitFor({state:'attached'});
-  for(const control of await target.locator('[data-tooltip]:visible').all()) {
-   await control.scrollIntoViewIfNeeded();
-   await target.mouse.move(0,0);
-   await control.blur();
-   await target.keyboard.press('Escape');
-   await expect(tip).toBeHidden();
-   await control.evaluate(el=>{
-    const tooltip=document.getElementById('auth-tooltip');
-    delete el.dataset.hoverDelay;
-    let enteredAt;
-    el.addEventListener('mouseenter',()=>{enteredAt=performance.now();},{once:true});
-    const observer=new MutationObserver(()=>{
-     if(tooltip.hidden)return;
-     el.dataset.hoverDelay=String(performance.now()-enteredAt);
-     observer.disconnect();
-    });
-    observer.observe(tooltip,{attributes:true,attributeFilter:['hidden']});
-   });
-   await control.hover();
-   await expect(target.getByRole('tooltip')).toHaveText(await control.getAttribute('data-tooltip'));
-   assert.ok(Number(await control.getAttribute('data-hover-delay'))>=250,'tooltip waits about 300 ms after pointer entry');
-   await target.mouse.move(0,0);
-   await control.focus();
-   await expect(target.getByRole('tooltip')).toBeVisible();
-   await target.keyboard.press('Escape');
-   await expect(tip).toBeHidden();
-   await control.blur();
-  }
- }
  const proof=async(name,target)=>{
   await target.setViewportSize({width:1440,height:1000});
   await expect(target.locator('h1')).toBeVisible();
