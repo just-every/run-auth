@@ -16,7 +16,7 @@ const groups = {
   'auth_erasure_receipts', 'auth_events', 'auth_former_subjects', 'auth_grant_maps',
   'auth_grants', 'auth_group_exclusions', 'auth_group_members', 'auth_group_owners',
   'auth_groups', 'auth_import_batches', 'auth_mapping_versions', 'auth_oidc_clients',
-  'auth_org_invitations', 'auth_organizations', 'auth_origins_seen', 'auth_passkeys',
+  'auth_org_invitations', 'auth_organizations', 'auth_origins_seen', 'auth_passkeys', 'auth_pass_recovery_requirements',
   'auth_people', 'auth_person_fields', 'auth_person_sources', 'auth_provider_states',
   'auth_rer_withdrawals', 'auth_resource_apis', 'auth_role_cases', 'auth_role_events',
   'auth_role_grants', 'auth_role_operations', 'auth_roles', 'auth_scim_accounts',

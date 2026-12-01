@@ -28,7 +28,7 @@ export function renderMethodsPage(model: AuthPageModel): string {
   const canEnroll = !model.recoveryPassRequired && (amr.includes('hwk') || (passkeys.length === 0 && amr.includes('email')))
   const temporaryNotice = amr.includes('tap')
     ? '<p>You are using a temporary access pass. Confirm your work email, then register a passkey. This session cannot open apps and ends when enrollment completes.</p>'
-    : model.recoveryPassRequired ? '<p>Recovery is in progress. Use the temporary pass from help desk at <a href="/signin">Sign in</a> to register a replacement passkey.</p>' : ''
+    : model.recoveryPassRequired ? '<p>Recovery is in progress. Use the temporary pass from help desk at <a href="/signin">Sign in</a>, or open the recovery enrollment link they sent. If it has expired or been revoked, contact help desk for a new recovery case.</p>' : ''
   const enrollment = canEnroll
     ? '<button class="primary-button" type="button" data-passkey-enroll>Register a passkey</button>'
     : passkeys.length ? '<p>Sign in with your existing passkey to register another.</p><a class="primary-button" href="/signin?stepup=1&returnTo=%2Fapp%2Fmethods">Sign in with your passkey</a>' : ''

@@ -12,7 +12,7 @@ export function recoveryCasesPanel(model:AuthPageModel):string {
   const reset=c.canReset?form('/roles/reset-factors',c.id,'Reset verified factors',`<input type="hidden" name="personId" value="${escape(c.personId)}"><label class="field">Reset reason<input name="reason" required maxlength="500"></label>`):''
   const cancel=c.canClose&&c.state!=='closed'?form(c.personId===(model.user??model.me)?.id?'/recovery/case-cancel':'/roles/recovery-case',c.id,'Cancel recovery','<input type="hidden" name="caseAction" value="close">'):''
   const revoke=c.canRevokePass?form('/recovery/case-cancel',c.id,'Revoke temporary pass'):''
-  const enrollment=c.passRevoked?' · Pass revoked':c.enrollmentIssued?' · Enrollment issued':''
+  const enrollment=c.passRevoked?' · Pass revoked':c.passExpired?' · Pass expired':c.enrollmentIssued?' · Enrollment issued':''
   return `<div class="data-row"><div><strong class="issuer-host">${escape(c.email)}</strong><p class="issuer-host">Case ${escape(c.id)} · ${escape(c.state)}${enrollment}</p></div>${attest}${issue}${reset}${cancel}${revoke}</div>`
  }).join('')
  const enroll=model.page==='account'?`<form class="directory-form" method="post" action="/api/auth/recovery/enroll" data-auth-action data-redirect="/app/methods" data-recovery-enrollment>${csrfField(model.csrf)}<label class="field">Recovery case<input name="caseId" required autocomplete="off"></label><label class="field">Enrollment token<input name="token" type="password" required autocomplete="off"></label><button class="secondary-button" type="submit">Use enrollment link</button></form>`:''

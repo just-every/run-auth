@@ -342,6 +342,7 @@ test('lost-device recovery: a manager-verified case issues a scoped pass for bro
  const restrictedCookies=await replacement.context.cookies();
  await enroll(replacement);
  assert.ok((await authorize(replacement)).has('code'),'app access resumes after replacement enrollment');
+ assert.equal((await mailOnly.context.request.get(app.origin+'/api/auth/me')).status(),401,'other email sessions created during recovery end at completion');
  await mailOnly.context.clearCookies();await mailOnly.context.addCookies(restrictedCookies);
  assert.equal((await mailOnly.context.request.get(app.origin+'/api/auth/me')).status(),401,'enrollment ends the temporary session');
  assert.equal((await post(mailOnly,'/auth/identity/temporary-pass',{pass})).status(),403,'a completed pass cannot be replayed');

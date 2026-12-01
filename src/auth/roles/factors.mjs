@@ -1,5 +1,6 @@
 import {requireRecoveryEmployee} from '../recovery-cases/eligibility.mjs';
 import {canResetCase,verificationGuard,HOUR} from '../recovery-cases/index.mjs';
+import {hasPendingPassRecovery,pendingPassRecovery} from '../recovery-cases/pass-state.mjs';
 import {prepareRecoveryPass} from '../temporary-passes/recovery.mjs';
 import {notifySecurity} from '../notifications/index.mjs';
 import {audit,json,fail,random,hash} from '../core.mjs';
@@ -17,6 +18,10 @@ export async function resetFactors(ctx,s,data,{temporaryPass=false}={}) {
  const reason=String(data.reason??'').trim();
  if(!reason||reason.length>500)fail('reset_reason_required');
  if(!data.caseId&&(temporaryPass||!state.legacy))fail('verified_recovery_case_required',403);
+ if(!data.caseId) {
+  if(await hasPendingPassRecovery(ctx,personId))fail('verified_recovery_case_required',403);
+  guard.clause+=` AND NOT EXISTS(${pendingPassRecovery})`;guard.args.push(personId);
+ }
  let review=null;
  if(data.caseId) {
   review=state.cases.find(c=>c.id===data.caseId&&c.person_id===personId);
@@ -44,6 +49,7 @@ export async function resetFactors(ctx,s,data,{temporaryPass=false}={}) {
   ]:[]),
   ...(recoveryPass?[
    ...recoveryPass.statements(g,q),
+   q(`INSERT OR IGNORE INTO auth_pass_recovery_requirements(person_id) SELECT ? WHERE ${g.clause}`,personId,...g.args),
    q(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'temporary_pass.issued',?,? WHERE ${g.clause}`,s.person_id,recoveryPass.passId,ctx.now(),...g.args),
   ]:review?[
    q(`INSERT INTO auth_recovery_enrollments(case_id,person_id,person_version,issuer_id,issuer_session_id,token_hash,created_at,expires_at) SELECT ?,?,version,?,?,?,?,? FROM oa_operators WHERE id=? AND ${g.clause}`,review.id,personId,s.person_id,s.id,tokenHash,ctx.now(),ctx.now()+HOUR,personId,...g.args),

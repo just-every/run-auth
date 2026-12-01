@@ -161,9 +161,30 @@ test('case pass issuance is atomic with factor reset and follows current recover
 
  await call('/auth/passkeys/register/options',{},self,403);
  await call('/api/auth/roles/recovery-case',{caseAction:'close',caseId:passCase},actors.helper.cookie);
+ await call('/auth/passkeys/register/options',{},self,403);
+ assert.ok(await r.db.prepare('SELECT 1 FROM auth_pass_recovery_requirements WHERE person_id=?').bind(personId).first());
  const expiring=await (await call('/api/auth/temporary-passes/issue',{...data,caseId:await open()},actors.helper.cookie,201)).json();
  r.now=expiring.expiresAt;
  await call('/auth/identity/temporary-pass',{pass:expiring.pass},null,403);
  const mailOnly=await emailSession(r,address);
  await call('/auth/passkeys/register/options',{},mailOnly,403);
+
+ // A new verified case can finish the reset with the existing link path.
+ for(const role of ['owner','manager','helper']) {
+  const {cookie}=actors[role],email=`synthetic-auth-${role}@example.com`;
+  const requested=await call('/auth/identity/email/request',{email},cookie,202);
+  const proof=(await r.mails()).findLast(message=>message.to===email&&message.subject==='Your Auth sign-in link');
+  const token=new URL(proof.text.match(/https?:\/\/\S+$/)[0]).searchParams.get('token');
+  actors[role].cookie=cookieOf(await call('/auth/identity/email/confirm',{token},`${cookie}; ${cookieOf(requested)}`));
+ }
+ const linkCase=await open();
+ await call('/api/auth/roles/reset-factors',{caseId:linkCase,personId,reason:data.reason},actors.helper.cookie);
+ const linkMail=(await r.mails()).findLast(message=>message.to===address&&message.subject==='Auth recovery enrollment link');
+ const link=new URL(linkMail.text.split('\n').at(-1));
+ const enrollment=await emailSession(r,address),separate=await emailSession(r,address);
+ await call('/api/auth/recovery/enroll',Object.fromEntries(new URLSearchParams(link.hash.slice(1))),enrollment);
+ const replacement=await register(r,enrollment);
+ assert.equal((await r.call('/api/auth/me',{cookie:replacement.cookie})).status,200);
+ assert.equal((await r.call('/api/auth/me',{cookie:separate})).status,401);
+ assert.equal(await r.db.prepare('SELECT 1 FROM auth_pass_recovery_requirements WHERE person_id=?').bind(personId).first(),null);
 });

@@ -1,5 +1,6 @@
 import {enrollmentGuard as temporaryEnrollmentGuard,completeEnrollment as completeTemporaryEnrollment} from './temporary-passes/enrollment.mjs';
 import {enrollmentGuard,completeEnrollment} from './recovery-cases/index.mjs';
+import {finishPassRecovery} from './recovery-cases/pass-state.mjs';
 import {notifySecurity,notificationApp} from './notifications/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {requirePolicy,upstreamProof} from './domain-policy.mjs';
@@ -49,6 +50,7 @@ export async function registrationVerify(ctx,request,data) {
   ...(JSON.parse(s.amr).includes('recovery_code')?[ctx.db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE id=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)').bind(established.now,s.id,established.id)]:[]),
   ...completeEnrollment(ctx,s,established.id),
   ...completeTemporaryEnrollment(ctx,s,established.id),
+  ...finishPassRecovery(ctx,s,established.id),
   ctx.db.prepare('INSERT INTO auth_passkeys(id,person_id,public_key,counter,transports,created_at) SELECT ?,person_id,?,?,?,? FROM auth_sessions WHERE id=?').bind(c.id,b64(c.publicKey),c.counter,JSON.stringify(c.transports||[]),established.now,established.id),
   ctx.db.prepare("INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT person_id,'passkey_registered',?,? FROM auth_sessions WHERE id=?").bind(c.id,established.now,established.id),
  ]);

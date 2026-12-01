@@ -3,7 +3,7 @@ import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
 import {automationsModel} from './automations/routes.mjs';
 import {recoveryCasesModel} from './recovery-cases/index.mjs';
-import {hasPendingPassRecovery} from './recovery-cases/pass-state.mjs';
+import {hasBoundRecoveryLink,hasPendingPassRecovery} from './recovery-cases/pass-state.mjs';
 import {abuseModel} from './abuse/index.mjs';
 import {auditPage} from './audit/query.mjs';
 import {deliveryModel} from './delivery/routes.mjs';
@@ -89,7 +89,7 @@ export async function model(ctx,request,page='account') {
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
  if(page==='methods') {
   result.factors=await factorsModel(ctx,s);
-  result.recoveryPassRequired=!amr.includes('tap')&&Boolean(await hasPendingPassRecovery(ctx,s.person_id));
+  result.recoveryPassRequired=!amr.includes('tap')&&Boolean(await hasPendingPassRecovery(ctx,s.person_id))&&!await hasBoundRecoveryLink(ctx,s);
  }
  if(page==='methods'&&result.isAdmin){result.delivery=await deliveryModel(ctx);result.abuse=await abuseModel(ctx);}
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);

@@ -492,6 +492,12 @@
       "name": "0082_auth_recovery_case_passes.sql",
       "sha256": "d7af90c352d3bc1bcb86ea3f742fb295784fb79fdc5935f0f83fc1dc4e88b5ae",
       "sql": "-- A verified case can issue one temporary pass, using the same local custody as onboarding.\nCREATE TABLE auth_recovery_case_passes (\n case_id TEXT PRIMARY KEY REFERENCES auth_role_cases(id) ON DELETE CASCADE,\n request_id TEXT NOT NULL UNIQUE REFERENCES auth_temporary_pass_requests(id) ON DELETE CASCADE\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0083_auth_pass_recovery_requirements.sql",
+      "sha256": "809f19c2403799c1edd9fd554d035b176918be5ed99afa9a084286d181c678f4",
+      "sql": "-- The replacement requirement survives loss of an installation-local pass.\nCREATE TABLE auth_pass_recovery_requirements (\n person_id TEXT PRIMARY KEY NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE\n);\nINSERT OR IGNORE INTO auth_pass_recovery_requirements(person_id)\n SELECT t.person_id FROM auth_temporary_passes t\n JOIN auth_recovery_case_passes b ON b.request_id=t.request_id\n JOIN auth_role_cases c ON c.id=b.case_id AND c.person_id=t.person_id\n WHERE c.state='verified' AND t.completed_at IS NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

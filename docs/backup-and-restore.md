@@ -11,6 +11,8 @@ rer export --output exports/auth.rer
 
 The archive holds people and their emails, passkey public keys, linked apps, the identifiers each app knows people by, and history, with a signed map of which app may sign in whom. It leaves out sessions, private keys and secrets, so keep it private but know that it cannot sign anyone in by itself. The `exports/` folder is never published or served.
 
+If help desk reset an employee's sign-in methods and the employee still needs a replacement passkey, that requirement travels with the archive. Outstanding temporary passes and case enrollment links stay with the source installation. After restore, help desk opens a new case and obtains fresh manager attestation before issuing a replacement pass or enrollment link.
+
 ## Restore
 
 Import into a fresh, empty copy of Auth, then start it on the same address (host and port) the old copy used:
