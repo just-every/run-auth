@@ -32,6 +32,8 @@ pnpm exec rer dev --non-interactive
 
 If you already cloned the repository, start at the install command. `pnpm exec rer` uses the checkout's pinned CLI and works without a global `rer` command. Use `--non-interactive` in a headless shell to run setup with the supplied email and open the dev URL manually.
 
+In a Linux container, use an init process that reaps exited children, such as Docker's `--init`. If setup claims the owner and then reports a cleanup error, see [Auth commands](AUTH-COMMANDS.md).
+
 If the CLI cannot download pnpm but npm can reach your configured registry, install both pinned tools in a user-owned directory and retry from the checkout:
 
 ```sh
