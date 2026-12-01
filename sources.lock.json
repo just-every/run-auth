@@ -3684,7 +3684,7 @@
       "executable": false
     },
     "src/ui/pages/automations.ts": {
-      "sha256": "23f6887a63918a984c21bed8c6f84b7af49a7ed3278864d1d371a4fca3366d09",
+      "sha256": "67fa9c5449b573a5daa79590647ab7ef1ef16b5bba6f2a445dff0996d4a3be56",
       "executable": false
     },
     "src/ui/pages/company-apps.ts": {
@@ -4288,7 +4288,7 @@
       "executable": false
     },
     "tests/integration/automations-browser.test.mjs": {
-      "sha256": "d36bb95a3177b8e693b0c7dd6bcc994c1da8f40d7e261e54822edd438e52164f",
+      "sha256": "70708a921d1799f6c09ab0f5b76dc481211ebfeec07af2da296c4f509fa775ff",
       "executable": false
     },
     "tests/integration/browser.test.mjs": {

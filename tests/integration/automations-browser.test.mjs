@@ -57,7 +57,7 @@ test('automation editor publishes a department trigger, previews a person and re
  await panel().getByRole('button',{name:'Publish version'}).click();await expect(panel().getByRole('button',{name:'Dry run',exact:true})).toBeVisible();
  await panel().getByText('Edit automation',{exact:true}).click();
  await expect(panel().getByLabel('Target department',{exact:true})).toHaveValue('Support');
- await panel().getByLabel('Chosen person',{exact:true}).selectOption(mover.id);
+ await panel().locator('form[action$="/dry-run"] select[name="personId"]').selectOption(mover.id);
  await panel().getByRole('button',{name:'Dry run',exact:true}).click();
  await expect(panel().getByText('Dry run complete. No outbound calls.',{exact:true})).toBeVisible();
  await expect(panel().locator('[data-automation-preview]')).toContainText('Value from step one');assert.deepEqual(remote.calls,[]);assert.deepEqual(remote.state,[]);
