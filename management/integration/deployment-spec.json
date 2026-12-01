@@ -528,6 +528,12 @@
       "name": "0088_auth_swa.sql",
       "sha256": "71c9f7c04b19308089c5c46f7643ba98bfc6288016fd1212aaf71610c79c7525",
       "sql": "-- Keep the password recipe separate from the existing SAML and OIDC settings.\nCREATE TABLE auth_swa_apps (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n username_selector TEXT NOT NULL,\n password_selector TEXT NOT NULL\n);\n\nCREATE TABLE auth_swa_credentials (\n app_id TEXT NOT NULL REFERENCES auth_swa_apps(app_id) ON DELETE CASCADE,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n sealed_credential TEXT NOT NULL,\n PRIMARY KEY(app_id,person_id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0089_auth_signin_branding.sql",
+      "sha256": "842d79b04fd8c3441a68eca7aa708e0dffba8113391d079c616e4cdd606ab734",
+      "sql": "CREATE TABLE auth_signin_branding (\n singleton INTEGER PRIMARY KEY CHECK (singleton=1),\n revision TEXT NOT NULL,\n draft TEXT,\n published TEXT,\n -- SQL NULL means no rollback. The JSON null value represents stock Auth copy.\n previous TEXT\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

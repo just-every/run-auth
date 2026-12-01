@@ -24,7 +24,8 @@ export interface AuthRuntimeOptions {
  rerTrustKeys?: string;
  allowDevSession?: (request: Request) => boolean | Promise<boolean>;
 }
-export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
+export interface SignInBranding { name: string; welcome: string }
+export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; signInBranding(request:Request):Promise<SignInBranding|null>; model(request:Request,page?:string):Promise<any> }
 export function createAuthRuntime(options:AuthRuntimeOptions):AuthRuntime;
 export function stageSigningKey(context:AuthRuntime['context'],algorithm?:'ES256'|'RS256'):Promise<{kid:string;useAfter:number}>;
 export function retireSigningKey(context:AuthRuntime['context'],kid:string):Promise<void>;

@@ -333,3 +333,89 @@ test('new-country settings persist and an unavailable country prompts for a pass
  await page.goto(app.origin+'/app/activity?event=oidc_country_decision');
  await expect(page.getByRole('region',{name:'Activity table'}).getByText(/passkey verified/i)).toBeVisible();
 });
+
+test('employer sign-in branding stays private until published and rolls back within its employer',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const admin=await browser.newContext(),page=await admin.newPage(),cdp=await admin.newCDPSession(page);
+ await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await ownerSetup(app,page);
+
+ const publicBrowser=await browser.newContext();
+ const publicPage=await publicBrowser.newPage();
+ const post=(context,path,data)=>context.request.post(app.origin+path,{headers:{origin:app.origin},data});
+ const created=await post(admin,'/api/auth/organizations/create',{name:'Northwind employer'});
+ assert.equal(created.status(),201);
+ const {id}=await created.json(),prefix='/org/'+id;
+ const other=await post(admin,'/api/auth/organizations/create',{name:'Fabrikam employer'});
+ assert.equal(other.status(),201);
+ const otherPrefix='/org/'+(await other.json()).id;
+ const actionPath=(scope,action)=>scope+'/api/auth/signin-branding/'+action;
+ const panel=page.getByRole('region',{name:'Sign-in branding'});
+ const preview=panel.getByRole('region',{name:'Private preview'});
+ const showPreview=async(scope,name,welcome)=>{
+  await panel.getByLabel('Employer name',{exact:true}).fill(name);
+  await panel.getByLabel('Welcome message (optional)',{exact:true}).fill(welcome);
+  await successfulAction(page,actionPath(scope,'preview'),panel.getByRole('button',{name:'Preview changes'}));
+  await expect(preview).toContainText('Sign in to '+name);
+  await expect(preview).toContainText(welcome);
+ };
+ const publish=scope=>successfulAction(page,actionPath(scope,'publish'),preview.getByRole('button',{name:'Publish preview'}));
+ const signedOut=async(scope,name,welcome,hidden)=>{
+  await publicPage.goto(app.origin+scope+'/signin');
+  await expect(publicPage.getByRole('heading',{level:1})).toHaveText('Sign in to '+name);
+  if(welcome)await expect(publicPage.getByText(welcome,{exact:true})).toBeVisible();
+  else await expect(publicPage.locator('.signin-welcome')).toHaveCount(0);
+  if(hidden)assert.ok(!(await publicPage.content()).includes(hidden));
+  await expect(publicPage.getByRole('button',{name:'Email me a sign-in link'})).toBeEnabled();
+ };
+
+ await showPreview('','Contoso','Welcome to the Contoso team.');
+ await publish('');
+ assert.equal((await post(admin,actionPath(prefix,'preview'),{revision:'',name:'Contoso',welcome:'Foreign write'})).status(),401);
+ await signedOut(prefix,'Auth');
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+
+ await page.goto(app.origin+prefix+'/signin?returnTo=%2Fapp%2Fmethods');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);
+ const requested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+ await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ assert.equal((await requested).status(),202);
+ await page.goto((await app.link(prefix)).href);
+ await page.getByRole('button',{name:'Continue to Auth'}).click();
+ await expect(page).toHaveURL(app.origin+prefix+'/app/methods');
+ await expect(panel).toHaveCount(0);
+ assert.equal((await post(admin,actionPath(prefix,'preview'),{revision:'',name:'Northwind',welcome:'Email only'})).status(),403);
+ await successfulAction(page,prefix+'/auth/identity/passkeys/register/verify',page.getByRole('button',{name:'Register a passkey'}));
+
+ await showPreview(prefix,'Northwind','Welcome to Northwind.');
+ await publish(prefix);
+ await signedOut(prefix,'Northwind','Welcome to Northwind.');
+ const reviewedRevision=await panel.locator('input[name="revision"]').first().inputValue();
+ const newName='Northwind & Partners';
+ const newWelcome='Welcome, <Northwind> colleagues.';
+ await showPreview(prefix,newName,newWelcome);
+ await signedOut(prefix,'Northwind','Welcome to Northwind.','Northwind &amp; Partners');
+ const privatePage=await publicBrowser.request.get(app.origin+prefix+'/app/methods',{maxRedirects:0});
+ assert.equal(privatePage.status(),303);
+ assert.ok(!(await privatePage.text()).includes(newName));
+ assert.equal((await post(publicBrowser,actionPath(prefix,'publish'),{revision:reviewedRevision})).status(),401);
+ assert.equal((await post(admin,actionPath(prefix,'publish'),{revision:reviewedRevision})).status(),409);
+ await publish(prefix);
+ await expect(preview).toHaveCount(0);
+ await publicPage.setViewportSize({width:390,height:850});
+ await signedOut(prefix,newName,newWelcome);
+ assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await signedOut(otherPrefix,'Auth');
+ const nested=await publicBrowser.request.get(app.origin+otherPrefix+prefix+'/signin');
+ assert.equal(nested.status(),404);
+ assert.ok(!(await nested.text()).includes(newName));
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+
+ page.once('dialog',dialog=>dialog.accept());
+ await successfulAction(page,actionPath(prefix,'rollback'),panel.getByRole('button',{name:'Roll back branding'}));
+ await signedOut(prefix,'Northwind','Welcome to Northwind.','Northwind &amp; Partners');
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+});

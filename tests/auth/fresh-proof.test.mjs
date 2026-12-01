@@ -54,6 +54,7 @@ test('every sensitive action refuses a stale local email proof without change an
  // Rank/custody fences require the owner for an administrator target and for
  // moving or revoking a credential after it is assigned to that owner.
  const actions=[
+  ['sign-in branding preview','admin',cookie=>r.call('/api/auth/signin-branding/preview',post({revision:'',name:'Proof-controlled employer',welcome:'Welcome to work.'},cookie)),()=>value(r,'SELECT draft AS v FROM auth_signin_branding'),'ownerEmail'],
   ['first passkey enrollment','newcomer',cookie=>enroll(r,cookie),()=>passkeys(r,'newcomer')],
   ['additional passkey enrollment','owner',cookie=>enroll(r,cookie),()=>passkeys(r,'owner')],
   ['recovery approval','admin',cookie=>r.call('/api/auth/recovery/approve',post({id:recovery.id},cookie)),()=>value(r,'SELECT approved_by AS v FROM auth_recoveries WHERE id=?',recovery.id)],

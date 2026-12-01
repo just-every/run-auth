@@ -70,6 +70,11 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
  for(const table of stores.values())for(const [index,row] of table.rows.entries()) {
   const key=rowId(table.name,index),name=table.name;
   if(erasureTable(name)||['rer_portability_state','rer_portability_journal','rer_portability_epochs'].includes(name))continue;
+  if(name==='auth_signin_branding'&&kind==='person') {
+   const copies=['draft','published','previous'].filter(column=>contains(row[column],evidenceIdentifiers));
+   if(copies.length)updates.set(key,{revision:random(),...Object.fromEntries(copies.map(column=>[column,null]))});
+   continue;
+  }
   // Immutable task effects are authority, not editable provenance. Preserve
   // their anonymous decision before removing the exact grant and its bindings.
   if(['auth_delegated_tasks','auth_external_tasks'].includes(name)&&(reset||identifiers.has(row.id)||contains(row,identifiers))) {

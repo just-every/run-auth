@@ -1,4 +1,5 @@
 import {factorsModel} from './factors/routes.mjs';
+import {signInBrandingModel} from './signin-branding.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
 import {automationsModel} from './automations/routes.mjs';
@@ -89,7 +90,11 @@ export async function model(ctx,request,page='account') {
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
  if(page==='methods')result.factors=await factorsModel(ctx,s);
  if(page==='ssh')result.ssh=await sshModel(ctx,s);
- if(page==='methods'&&result.isAdmin){result.delivery=await deliveryModel(ctx);result.abuse=await abuseModel(ctx);}
+ if(page==='methods'&&result.isAdmin){
+  result.delivery=await deliveryModel(ctx);
+  result.abuse=await abuseModel(ctx);
+  result.signInBranding=await signInBrandingModel(ctx);
+ }
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);
  if(page==='account')result.followup=await (await followupRead(ctx,request)).json();
  if(page==='account'&&amr.includes('hwk'))result.temporaryPasses=await temporaryPassesModel(ctx,s);

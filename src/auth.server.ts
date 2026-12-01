@@ -89,6 +89,9 @@ const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods
 export async function authResponse(request: Request, original: Bindings, execution: ExecutionContext, allowDevSession?: AuthRuntimeOptions['allowDevSession']): Promise<Response | null> {
  const selected = organizationRequest(request)
  if (selected.id !== 'root') {
+  // Each employer is addressed by one prefix. A second prefix must not
+  // replace the employer already selected for this request.
+  if (original.AUTH_ORGANIZATION_ID) return devNotFound()
   if (new URL(request.url).origin !== runtimeBindings(original).AUTH_ORIGIN) return new Response(null, { status: 403, headers: privateHeaders })
   if (new URL(selected.request.url).pathname === OWNER_SIGNIN_PATH) return devNotFound()
   if (!await organizationDatabase(original.DB, selected.id)) return devNotFound()
@@ -129,7 +132,7 @@ export async function authResponse(request: Request, original: Bindings, executi
   }
   const countryStepUp = url.searchParams.get('stepup') === 'country'
   const providers = countryStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
-  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, passkeyOnly: countryStepUp, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, passkeyOnly: countryStepUp, branding: await auth.signInBranding(request), notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
  }
  // My account has one address.
  if (path === '/app/account' || path === '/app/') return redirect('/app' + url.search)

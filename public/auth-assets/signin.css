@@ -19,6 +19,8 @@
 .signin-card > .brand strong { font-size: 30px; }
 .signin-card > .brand .brand-line { flex-basis: 100%; text-align: center; font-size: 15px; }
 .signin-card h1 { text-align: center; font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.signin-card h1, .signin-branding-heading, .signin-welcome { overflow-wrap: anywhere; }
+.signin-welcome { white-space: pre-wrap; }
 .signin-card > p { margin-top: 14px; text-align: center; color: var(--rer-muted); font-size: 17px; }
 .signin-card .notice-list { margin-top: 20px; }
 .signin-card form { display: grid; gap: 10px; margin-top: 28px; }

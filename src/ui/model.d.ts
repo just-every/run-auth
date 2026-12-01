@@ -339,6 +339,7 @@ export interface AuthPageModel {
   localEmailConfirmed?: boolean
   canManagePeopleSessions?: boolean
   ssh?: SshModel
+  signInBranding?: { revision: string; draft: SignInBranding | null; published: SignInBranding | null; canRollback: boolean }
   people?: AuthPerson[]
   domains?: AuthDomain[]
   abuse?: {policy:{sourceLimit:number;aggregateLimit:number;cooldownSeconds:number};refusals:Array<{created_at:number;detail:string}>}
@@ -396,6 +397,8 @@ export interface WorkforceModel {
   oidcMethods: string[]
 }
 
+type SignInBranding = import('../auth/index.mjs').SignInBranding
+
 export interface SignInPageModel {
   passkeyOnly?: boolean
   issuer?: string
@@ -403,6 +406,7 @@ export interface SignInPageModel {
   notice?: string | null
   csrf?: string
   providers?: AuthProvider[]
+  branding?: SignInBranding | null
 }
 
 export interface AdminService { id:string;clientId:string;name:string;purpose:string;ownerId:string;ownerEmail:string|null;ownerName:string|null;jwks:{keys:Array<{kid?:string;alg?:string;kty:string}>};scopes:string[];resources:Record<'people'|'groups'|'apps',string[]>;allowedIps:string[];revision:number;createdAt:number;expiresAt:number;revokedAt:number|null;suspendedAt:number|null;lastUsedAt:number|null;suspensionReason:string|null;status:'active'|'suspended'|'expired'|'revoked' }
