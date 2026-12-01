@@ -143,7 +143,8 @@ export async function authResponse(request: Request, original: Bindings, executi
   const selected = isDisplayLanguage(requested) ? requested : language
   const countryStepUp = stepup === 'country'
   const providers = countryStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
-  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo, reproof, stepup, providers, language: selected, passkeyOnly: countryStepUp, branding: await auth.signInBranding(request) }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  const passwordEnabled = reproof === undefined && stepup === undefined && await auth.passwordSignInEnabled()
+  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo, reproof, stepup, providers, language: selected, passkeyOnly: countryStepUp, passwordEnabled, branding: await auth.signInBranding(request) }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
   if (isDisplayLanguage(requested) && request.method === 'GET') response.headers.append('set-cookie', previewLanguageCookie(auth.context, requested))
   return response
  }

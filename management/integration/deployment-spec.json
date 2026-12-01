@@ -546,6 +546,18 @@
       "name": "0091_auth_device_trust.sql",
       "sha256": "c4f373d09a53da4d3f0b7f2348189dd6122b07194570a6219577ef145f76ed2a",
       "sql": "CREATE TABLE auth_linux_devices (\n id TEXT PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n public_key TEXT NOT NULL,\n label TEXT NOT NULL,\n session_id TEXT,\n pairing_id TEXT,\n paired_at INTEGER NOT NULL,\n last_issued_at INTEGER,\n checked_at INTEGER,\n revoked_at INTEGER\n);\nCREATE INDEX auth_linux_devices_person ON auth_linux_devices(person_id, session_id);\n\nCREATE TABLE auth_oidc_device_policies (\n app_id TEXT PRIMARY KEY REFERENCES auth_oidc_clients(app_id) ON DELETE CASCADE,\n max_age_seconds INTEGER NOT NULL CHECK(max_age_seconds BETWEEN 5 AND 900)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0092_auth_passwords.sql",
+      "sha256": "1b517ab1edc021131ab23bb6e987013719cb5e29537f85af6634211e0860a483",
+      "sql": "-- Web password compatibility is disabled until a group is explicitly enabled.\nCREATE TABLE auth_password_groups (\n group_id TEXT PRIMARY KEY REFERENCES auth_groups(id) ON DELETE CASCADE\n);\n\nCREATE TABLE auth_password_credentials (\n person_id TEXT PRIMARY KEY REFERENCES oa_operators(id),\n revision TEXT NOT NULL,\n salt TEXT NOT NULL,\n verifier TEXT NOT NULL,\n failed_attempts INTEGER NOT NULL DEFAULT 0,\n locked_until INTEGER NOT NULL DEFAULT 0\n);\n\n-- Suspension, identity changes and passkey recovery invalidate old credentials.\nCREATE TRIGGER auth_password_version AFTER UPDATE OF version ON oa_operators\nWHEN NEW.version<>OLD.version\nBEGIN\n DELETE FROM auth_password_credentials WHERE person_id=NEW.id;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0093_auth_password_session_revocation.sql",
+      "sha256": "578e98abe87fd3ec431f125899aca3928c98a0b99510ad7b23849deb941b7c18",
+      "sql": "-- End password sessions when the last enabled membership is lost. Preserve\n-- the credential for a future sign-in if the employer opts the person in again.\nCREATE TRIGGER auth_password_membership_removed AFTER DELETE ON auth_group_members\nWHEN EXISTS(SELECT 1 FROM auth_password_groups WHERE group_id=OLD.group_id)\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE person_id=OLD.person_id AND revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=OLD.person_id\n );\nEND;\n\nCREATE TRIGGER auth_password_group_disabled AFTER DELETE ON auth_password_groups\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND person_id IN (SELECT person_id FROM auth_group_members WHERE group_id=OLD.group_id)\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=auth_sessions.person_id\n );\nEND;\n\n-- Cover sessions created before the revocation triggers were installed.\nUPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\nWHERE revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\nAND NOT EXISTS(\n SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n WHERE m.person_id=auth_sessions.person_id\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

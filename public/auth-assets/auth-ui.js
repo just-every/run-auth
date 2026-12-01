@@ -32,6 +32,10 @@
     invalid_swa_credential: 'Enter both the app username and password.',
     swa_url_in_use: 'A password-only app already uses that sign-in URL.',
     launcher_access_unavailable: 'You no longer have access to that app. Reload Your apps.',
+    password_signin_refused: 'Password sign-in was refused. Check your details or use a passkey or email link. After repeated attempts, wait 15 minutes.',
+    password_not_enabled: 'Web password sign-in is unavailable for this account.',
+    invalid_password_length: 'Enter a password of at least 12 characters and no more than 256.',
+    password_confirmation_mismatch: 'The two passwords do not match.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -693,6 +697,7 @@
         if (submitter) submitter.disabled = false
         return
       }
+      if (form.hasAttribute('data-password-signin')) { window.location.assign(organizationPath(localPath(result.returnTo))); return }
       if (form.hasAttribute('data-diagnostic-form')) { window.location.assign(organizationPath(localPath(result.redirect))); return }
       if (form.hasAttribute('data-refresh-consent')) { window.location.assign(result.redirect); return }
       if (form.hasAttribute('data-organization-switch')) { window.location.assign(result.redirect); return }

@@ -57,7 +57,19 @@ export async function erasurePortability(t) {
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
  const workerEmail='worker@northwind.example.com';
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
- const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
+ const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));
+ const secondFactor=await register(runtime,factor.cookie);
+ const pilot=await command('groups/create',{name:'Password pilot'},201);
+ const password='synthetic-archive-password';
+ for(const email of [app.vars.OWNER_EMAIL,'worker@northwind.example.com']) {
+  await command('groups/add',{groupId:pilot.id,email});
+ }
+ await command('factors/password/group',{groupId:pilot.id,enabled:true});
+ for(const cookie of [owner.cookie,secondFactor.cookie]) {
+  assert.equal((await app.post('/api/auth/factors/password/set',{password,confirmation:password},cookie)).status,200);
+ }
+ const ownerPasswordLogin=()=>app.post('/auth/identity/password',{email:app.vars.OWNER_EMAIL,password});
+ assert.equal((await ownerPasswordLogin()).status,200);
  await command('profile/display-language',{language:'es'});
  assert.equal((await app.post('/api/auth/profile/display-language',{language:'ar'},factor.cookie)).status,200);
  const previous={name:'Northwind',welcome:'Welcome to Northwind.'};
@@ -110,7 +122,7 @@ export async function erasurePortability(t) {
  await previewBranding(draft.name,draft.welcome);
  const archivedRevision=await brandingRevision();
  const revocations=(await (await app.get('/api/auth/activity',{cookie:commandCookie})).json()).find(row=>row.event==='erasure_credentials_revoked');
- assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
+ assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.equal(revocationAudit.counts.passwords,1);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
  let before,after;
@@ -126,7 +138,7 @@ export async function erasurePortability(t) {
   singleton:1,revision:archivedRevision,draft:JSON.stringify(draft),published:JSON.stringify(published),previous:JSON.stringify(previous),
  });
  for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
- const credentialColumns=new Set(['private_key','encrypted_private','sealed_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','sealed_credential','secret_hash','token_hash']);
+ const credentialColumns=new Set(['private_key','encrypted_private','sealed_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','sealed_credential','salt','verifier','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.excludedTables.includes('auth_swa_credentials'),'the manifest reports the excluded password credential store');
  assert.deepEqual(archived.find(item=>item.table==='auth_swa_apps'&&item.row.app_id===passwordApp.id)?.row,
@@ -139,6 +151,10 @@ export async function erasurePortability(t) {
  assert.deepEqual(archived.filter(item=>item.kind==='row'&&item.table==='auth_display_languages').map(item=>item.row),[{person_id:ownerId,language:'es'}],'the archive retains only the surviving member’s language');
  assert.ok(after.excludedTables.includes('auth_linux_devices'),'the archive reports its local pairing exclusion');
  assert.deepEqual(archived.filter(item=>item.table==='auth_oidc_device_policies').map(item=>item.row),[{app_id:oidc.id,max_age_seconds:125}]);
+ assert.ok(archived.some(item=>item.table==='auth_groups'&&item.row.id===pilot.id),'the group itself is portable');
+ assert.ok(after.excludedTables.includes('auth_password_groups'),'the manifest reports that password opt-ins are excluded');
+ assert.ok(after.excludedTables.includes('auth_password_credentials'),'the manifest reports that password verifiers are excluded');
+ assert.ok(!after.tables.some(table=>table.name==='auth_password_credentials'));
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -162,6 +178,13 @@ export async function erasurePortability(t) {
  assert.equal(restoredApps.companyApps.find(app=>app.id===oidc.id).oidc.deviceMaxAgeSeconds,125);
  const restoredDevices=await (await app.get('/api/auth/devices',{cookie:cookieOf(confirmed)})).json();
  assert.deepEqual(restoredDevices.devices,[],'device trust requires re-enrollment after import');
+ const restored=await (await app.get('/api/auth/me',{cookie:cookieOf(confirmed)})).json();
+ assert.equal(restored.password,null,'the receiving employer must opt in again');
+ await command('factors/password/group',{groupId:pilot.id,enabled:true});
+ const optedIn=await (await app.get('/api/auth/me',{cookie:commandCookie})).json();
+ assert.equal(optedIn.password.canSet,true,'the restored group membership grants enrollment after opt-in');
+ assert.equal(optedIn.password.configured,false,'restore never brings back a password verifier');
+ assert.equal((await ownerPasswordLogin()).status,403);
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  const sshRestored=await sshModel();

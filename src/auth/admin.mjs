@@ -1,6 +1,7 @@
 import {devicesModel} from './devices/routes.mjs';
 import {factorsModel} from './factors/routes.mjs';
 import {signInBrandingModel} from './signin-branding.mjs';
+import {passwordAccountModel,passwordGroupsModel} from './factors/password.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
 import {automationsModel} from './automations/routes.mjs';
@@ -55,7 +56,7 @@ export async function model(ctx,request,page='account') {
   all(ctx,'SELECT id,recovery_id,message,created_at FROM auth_notices WHERE session_id=? ORDER BY created_at DESC',s.id),
   all(ctx,isAdmin?'SELECT r.*,p.email FROM auth_recoveries r JOIN oa_operators p ON p.id=r.person_id WHERE r.cancelled_at IS NULL AND r.completed_at IS NULL':'SELECT * FROM auth_recoveries WHERE person_id=? AND cancelled_at IS NULL AND completed_at IS NULL',...(isAdmin?[]:[s.person_id])),
  ]);
- const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
+ const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':amr.includes('pwd')?'password':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
  if(isAdmin) {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([
@@ -102,6 +103,7 @@ export async function model(ctx,request,page='account') {
  if(page==='methods'&&result.isAdmin){
   result.delivery=await deliveryModel(ctx);
   result.abuse=await abuseModel(ctx);
+  result.passwordGroups=await passwordGroupsModel(ctx);
   result.signInBranding=await signInBrandingModel(ctx);
  }
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);
@@ -136,6 +138,7 @@ export async function model(ctx,request,page='account') {
  result.launcher=await launcher(ctx,s.person_id);
  if(page==='account'){
   result.displayLanguage=await savedDisplayLanguage(ctx,s.person_id)??browserLanguage(ctx,request);
+  result.password=await passwordAccountModel(ctx,s);
   result.profile=await profileModel(ctx,s);result.refresh=await refreshInventory(ctx,request,s);
  }
  if(page==='account'||page==='agents') {

@@ -3,6 +3,7 @@ import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factor
 import {DEVICES,deviceAction,devicesRead} from './devices/routes.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
+import {passwordSignInEnabled,signInWithPassword} from './factors/password.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -179,6 +180,7 @@ function scopedRuntime(options) {
     if(path==='/api/auth/identity-release-notices/hold')return releaseAction(ctx,request,data);
     if(path==='/auth/identity/onboarding')return await activate(ctx,request,{...data,person:url.searchParams.get('person'),token:url.searchParams.get('token')});
     if(path==='/auth/identity/temporary-pass')return await redeemPass(ctx,request,data);
+    if(path==='/auth/identity/password')return await signInWithPassword(ctx,request,data);
     if(path==='/api/auth/temporary-passes/request')return await requestPass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/issue')return await issuePass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/revoke')return await revokePass(ctx,request,data);
@@ -254,6 +256,7 @@ export function createAuthRuntime(options) {
   return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request),requestCountry:trustedCountry(root,request),clientNetworkAddress:clientNetworkAddress(root,request)}};
  };
  return {context:root,
+  async passwordSignInEnabled(){return passwordSignInEnabled(await organizationContext(root,options.organizationId??'root'));},
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async signInBranding(request){return publishedSignInBranding((await select(request)).ctx);},
   async signInLanguage(request){const selected=await select(request);return signInLanguage(await resolveProviders(selected.ctx),selected.request);},

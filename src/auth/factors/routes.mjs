@@ -7,6 +7,7 @@ import {encodeSecret,matchingStep} from './totp.mjs';
 import {factorCommit,endSessions} from './writes.mjs';
 import {configureCountryPolicy,countryPolicy} from './country.mjs';
 import {configurePolicy,policyModel} from './policy.mjs';
+import {configurePasswordGroup,setPassword} from './password.mjs';
 
 const recoveryGuard="EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='member' AND status='active') AND NOT EXISTS(SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL)";
 async function recoveryEligible(ctx,s) {return Boolean((await one(ctx,`SELECT ${recoveryGuard} AS held`,s.person_id,s.person_id)).held);}
@@ -23,6 +24,8 @@ export async function factorsModel(ctx,s) {
 export async function factorsRead(ctx,request) {return json(await factorsModel(ctx,await requireSession(ctx,request)));}
 export async function factorsAction(ctx,request,path,data) {
  if(path==='/country-policy')return configureCountryPolicy(ctx,request,data);
+ if(path==='/password/group')return configurePasswordGroup(ctx,request,data);
+ if(path==='/password/set')return setPassword(ctx,request,data);
  if(path==='/policy')return configurePolicy(ctx,request,data);
  if(path==='/totp/verify')return verifyTotp(ctx,request,data);
  if(path==='/recovery/redeem')return redeemCode(ctx,request,data);
@@ -103,7 +106,7 @@ async function redeemCode(ctx,request,data) {
  const [inserted]=await ctx.db.batch([
   prepared.statement,
   ctx.db.prepare('UPDATE auth_person_recovery_codes SET consumed_at=? WHERE code_hash=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)').bind(ctx.now(),digest,prepared.id),
-  ...['auth_passkeys','auth_totp_factors'].map(table=>ctx.db.prepare(`DELETE FROM ${table} WHERE person_id=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`).bind(s.person_id,prepared.id)),
+  ...['auth_passkeys','auth_totp_factors','auth_password_credentials'].map(table=>ctx.db.prepare(`DELETE FROM ${table} WHERE person_id=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`).bind(s.person_id,prepared.id)),
   ctx.db.prepare('UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE person_id=? AND id<>? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)').bind(ctx.now(),s.person_id,prepared.id,prepared.id),
   ctx.db.prepare("INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT person_id,'recovery_code_consumed',id,? FROM auth_sessions WHERE id=?").bind(ctx.now(),prepared.id),
  ]);

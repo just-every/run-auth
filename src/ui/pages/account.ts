@@ -16,6 +16,7 @@ import { asArray, csrfField, dateText, dateValue, emptyState, escape, fullName, 
 const amrLabels = (amr?: string[]): string[] => (amr ?? []).map(method => {
   if (method === 'hwk') return 'Passkey'
   if (method === 'email') return 'Email link'
+  if (method === 'pwd') return 'Password'
   if (method === 'dev') return 'Development identity'
   return method
 })
@@ -61,5 +62,23 @@ export function renderAccountPage(model: AuthPageModel): string {
   const adminStep = hasAdminRole(user) && !model.isAdmin
     ? '<div class="availability"><strong>Administrator access is paused.</strong><p>Sign in with a passkey to use administrator pages.</p></div>'
     : ''
-  return `${temporaryPassesPanel(model)}${recoveryCasesPanel(model)}${adminStep}${languagePanel(model)}${renderLauncher(model)}<section class="panel profile-panel"><div class="person-heading"><span class="initials">${escape(initials(user.name) || '•')}</span><div><h2 data-person-name>${escape(fullName(user))}</h2><p>${escape(user.email)}</p></div></div><div class="field-grid"><div class="field"><span class="form-label">Role</span><span class="field-value">${escape(safeRole(user.role))}</span></div><div class="field"><span class="form-label">This session used</span><span class="field-value">${methods.length ? escape(methods.join(', ')) : 'Not recorded'}</span></div></div></section>${notificationsPanel(model.notifications)}${profilePanels(model)}${refreshPanel(model)}${decisionsPanel(model)}${requestsPanel(model)}${reviewsPanel(model)}${followupPanel(model)}${delegatedTasksPanel(model)}<section class="panel row-panel"><div class="panel-header"><div><h2>Passkey recovery</h2><p>A recovery waits 72 hours unless another administrator approves it. Every active session is notified.</p></div>${recoveryControl}</div>${recoveriesContent}</section>`
+  return `${temporaryPassesPanel(model)}${recoveryCasesPanel(model)}${adminStep}${languagePanel(model)}${renderLauncher(model)}<section class="panel profile-panel"><div class="person-heading"><span class="initials">${escape(initials(user.name) || '•')}</span><div><h2 data-person-name>${escape(fullName(user))}</h2><p>${escape(user.email)}</p></div></div><div class="field-grid"><div class="field"><span class="form-label">Role</span><span class="field-value">${escape(safeRole(user.role))}</span></div><div class="field"><span class="form-label">This session used</span><span class="field-value">${methods.length ? escape(methods.join(', ')) : 'Not recorded'}</span></div></div></section>${notificationsPanel(model.notifications)}${profilePanels(model)}${refreshPanel(model)}${decisionsPanel(model)}${requestsPanel(model)}${reviewsPanel(model)}${followupPanel(model)}${delegatedTasksPanel(model)}<section class="panel row-panel"><div class="panel-header"><div><h2>Passkey recovery</h2><p>A recovery waits 72 hours unless another administrator approves it. Every active session is notified.</p></div>${recoveryControl}</div>${recoveriesContent}</section>${passwordPanel(model)}`
+}
+
+function passwordPanel(model: AuthPageModel): string {
+  const password = model.password
+  if (!password) return ''
+  const action = password.configured ? 'Change password' : 'Set password'
+  const status = password.lockedUntil
+    ? `<p>Password sign-in is locked until ${escape(dateText(password.lockedUntil))}. You can still sign in with a passkey.</p>`
+    : `<p>${password.configured ? 'Your web sign-in password is set.' : 'Your employer has enabled web password sign-in for your group.'}</p>`
+  const controls = password.canSet
+    ? `<form class="stacked" method="post" action="/api/auth/factors/password/set" data-auth-action data-reload="true">
+      ${csrfField(model.csrf)}
+      <div class="field"><label for="account-password">New password</label><input id="account-password" name="password" type="password" autocomplete="new-password" minlength="${password.minLength}" maxlength="${password.maxLength}" aria-describedby="account-password-length" required><p id="account-password-length">Use at least ${password.minLength} characters.</p></div>
+      <div class="field"><label for="account-password-confirm">Confirm new password</label><input id="account-password-confirm" name="confirmation" type="password" autocomplete="new-password" maxlength="${password.maxLength}" required></div>
+      <button class="secondary-button" type="submit">${action}</button>
+    </form>`
+    : '<p>To set or change your password, sign in with a passkey and confirm your email. <a href="/app/methods">Go to Sign-in methods</a>.</p>'
+  return `<section class="panel stacked" aria-labelledby="account-password-heading"><h2 id="account-password-heading">Web password</h2>${status}${controls}</section>`
 }
