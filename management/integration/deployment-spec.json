@@ -486,6 +486,12 @@
       "name": "0081_owner_signins.sql",
       "sha256": "282371e5a3e6f3bfb228eb43ed8c99f6550d43634cf1f1f34794aa819060ab9f",
       "sql": "-- One-time owner sign-in grants minted by rer signin with the deployment's\n-- Cloudflare credentials. Only the token digest is stored.\nCREATE TABLE IF NOT EXISTS oa_owner_signins (\n id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id), operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0082_auth_request_manager_approvals.sql",
+      "sha256": "d063001980600138a65ef5f6aa234353f2c1c08601cd5863fda189ddeca4d3cc",
+      "sql": "ALTER TABLE auth_request_policies ADD COLUMN require_manager INTEGER NOT NULL DEFAULT 0 CHECK(require_manager IN (0,1));\nALTER TABLE auth_access_requests ADD COLUMN manager_id TEXT;\nALTER TABLE auth_access_requests ADD COLUMN manager_approval_id TEXT;\nALTER TABLE auth_access_requests ADD COLUMN manager_approval_version INTEGER;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

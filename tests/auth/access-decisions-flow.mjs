@@ -98,6 +98,85 @@ export async function requestDecisionsFlow(t) {
  await result(await decide(r,manager,{kind:'request',targetId:privileged.id,operation:'approve',reason:'Administrator-approved operations duty'}));
 
 }
+export async function twoStepRequestFlow(t) {
+ const r=await samlInstall(t);
+ const manager=await passkeyPerson(r,'manager','manager@example.com','member');
+ const approver=await passkeyPerson(r,'app-approver','app-approver@example.com','member');
+ const employee=await passkeyPerson(r,'worker','worker@example.com','member');
+ manager.cookie=cookieOf((await authenticate(r,manager.key)).response);
+ const app=await addApp(r,{name:'Reporting workspace',entityId:'https://reports.example.com',acsUrl:'https://reports.example.com/acs',assign:[]});
+ const policy={appId:app.id,deciderId:'app-approver',maxDurationMs:3600000,requireManager:true};
+ const file=()=>submitRequest(r,employee,{appId:app.id,purpose:'Review quarterly reports',role:'reader',durationMs:60000});
+ const commit=proof=>r.call('/api/auth/decisions/commit',post({transaction:proof.transaction,response:proof.response},proof.cookie));
+ const read=async(actor,id)=>(await result(await r.call('/api/auth/requests',{cookie:actor.cookie}))).requests.find(row=>row.id===id);
+ const launcher=async()=>(await result(await r.call('/api/auth/launcher',{cookie:employee.cookie}))).apps.find(tile=>tile.id===app.id);
+ const editManager=id=>r.admin('directory/edit',{personId:'worker',set:{manager:id}});
+ const cancel=id=>r.call('/api/auth/requests/cancel',post({id},employee.cookie));
+ const decision=id=>({kind:'request',targetId:id,operation:'approve',reason:'Approved read access for quarterly reporting'});
+ const grants=async()=>(await r.db.prepare("SELECT role FROM auth_app_assignments WHERE app_id=? AND principal_type='person' AND principal_id='worker'").bind(app.id).all()).results;
+
+ await result(await r.admin('requests/policy',policy));
+ assert.equal((await result(await file(),409)).error,'request_manager_required');
+ await result(await editManager('app-approver'));
+ assert.equal((await result(await file(),409)).error,'independent_app_approver_required');
+ await result(await editManager('manager'));
+ await result(await r.admin('requests/policy',{...policy,deciderId:'worker'}));
+ assert.equal((await result(await file(),403)).error,'self_approval_refused');
+ await result(await r.admin('requests/policy',policy));
+ const {id:staleId}=await result(await file(),201);
+ const first=await decisionProof(r,manager,decision(staleId));
+ await result(await editManager('owner'));
+ assert.equal((await result(await commit(first),409)).error,'request_state_changed');
+ assert.equal((await read(employee,staleId)).next_decider_id,null);
+ await result(await cancel(staleId));
+
+ await result(await editManager('manager'));
+ const {id:staleFinalId}=await result(await file(),201);
+ // The manager can attest to business need even while this role is privileged.
+ await result(await decide(r,manager,decision(staleFinalId)));
+ assert.equal((await result(await decide(r,approver,decision(staleFinalId)),403)).error,'role_permission_required');
+ await result(await r.admin('decisions/privilege',{kind:'app',targetId:app.id,privileged:false}));
+ const staleFinal=await decisionProof(r,approver,decision(staleFinalId));
+ await result(await editManager('owner'));
+ assert.equal((await result(await commit(staleFinal),409)).error,'request_state_changed');
+ assert.deepEqual(await grants(),[]);
+ await result(await cancel(staleFinalId));
+
+ await result(await editManager('manager'));
+ const {id}=await result(await file(),201),approve=decision(id);
+ const pending=await read(employee,id);
+ assert.deepEqual([pending.next_decider_id,pending.next_decider_name,pending.approval_stage],['manager','manager','manager']);
+ assert.equal(await read({cookie:r.bob},id),undefined,'an unrelated employee cannot read the request');
+ assert.equal((await result(await decide(r,approver,approve),403)).error,'request_decider_required');
+ assert.equal((await result(await decide(r,employee,approve),403)).error,'self_approval_refused');
+ const managerProof=await decisionProof(r,manager,approve);
+ const managerApproval=await result(await commit(managerProof));
+ assert.equal((await commit(managerProof)).status,400);
+ assert.deepEqual(await grants(),[]);
+ assert.equal((await launcher()).state,'unassigned');
+ await r.restart();
+ const waiting=await read(employee,id);
+ assert.deepEqual([waiting.state,waiting.next_decider_id,waiting.next_decider_name,waiting.approval_stage],['pending','app-approver','app-approver','app']);
+ assert.equal(waiting.expires_at,null);
+ assert.equal(waiting.manager_approval_id,managerApproval.operationId);
+ assert.equal((await result(await decide(r,manager,approve),403)).error,'request_decider_required');
+ assert.equal((await result(await decide(r,employee,approve),403)).error,'self_approval_refused');
+
+ r.now+=15000;
+ const proofs=await Promise.all([decisionProof(r,approver,approve),decisionProof(r,approver,approve)]);
+ const races=await Promise.all(proofs.map(proof=>r.call('/api/auth/decisions/commit',{
+  ...post({transaction:proof.transaction,response:proof.response},proof.cookie),barrier:{name:'final-request-approval',size:2},
+ })));
+ assert.deepEqual(races.map(response=>response.status).sort(),[200,409]);
+ assert.deepEqual(await grants(),[{role:'reader'}]);
+ assert.equal((await launcher()).state,'ready');
+ const approved=await read(employee,id);
+ assert.deepEqual([approved.state,approved.decided_by,approved.next_decider_id,approved.expires_at],['approved','app-approver',null,r.now+60000]);
+ r.now=approved.expires_at;
+ assert.equal((await launcher()).state,'expired');
+ await result(await r.call('/',{action:'maintain'}));
+ assert.deepEqual(await grants(),[]);
+}
 export async function accessReviewsFlow(t) {
  const r=await samlInstall(t),manager=await passkeyPerson(r,'manager','manager@example.com','member'),alternate=await passkeyPerson(r,'alternate','alternate@example.com','member'),edge=await scimServer(t,'synthetic-auth-9');r.scimServer=edge.url;
  manager.cookie=cookieOf((await authenticate(r,manager.key)).response);alternate.cookie=cookieOf((await authenticate(r,alternate.key)).response);

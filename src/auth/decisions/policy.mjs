@@ -49,7 +49,8 @@ export async function decisionTarget(ctx,s,data) {
   guard=roleGuard(ctx,s,state);
  }
  if(!JSON.parse(s.amr).some(m=>['hwk','passkey'].includes(m)))fail('employee_passkey_required',403);
- const canonical={kind,targetId,operation,personId,reason,...(kind==='request_submit'?{role:snapshot.role,durationMs:snapshot.durationMs}:{}),...(snapshot.reduction?{newRole:snapshot.reduction.newRole}:{})};
+ const canonical={kind,targetId,operation,personId,reason,...(kind==='request_submit'?{role:snapshot.role,durationMs:snapshot.durationMs}:{}),
+  ...(kind==='request'?{requestStage:snapshot.stage}:{}),...(snapshot.reduction?{newRole:snapshot.reduction.newRole}:{})};
  return {...canonical,privileged,guard,epoch:state.epoch,digest:await hash(JSON.stringify(snapshot)),snapshot};
 }
 export async function decisionsModel(ctx,s) {

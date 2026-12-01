@@ -25,21 +25,30 @@ The same administrator gate protects request policies. Review scheduling, delega
 
 ## Temporary requests
 
-An administrator explicitly names an independent decider for an app and sets a
-maximum duration (at most thirty days). An employee signs in with a passkey,
-submits an exact app role, purpose and duration with a decision-bound UV passkey assertion, and the decider signs that exact
-request. A policy revision invalidates older pending requests. An approval cannot
-overwrite a standing direct assignment. Only the approved direct assignment is
-created; expiry removes that exact assignment and queues SCIM revocation. If
+In Activity, an administrator names an app approver and sets a maximum duration
+of up to thirty days. The administrator can also require the employee’s current
+manager to decide first. Both approvers must differ from the requester and from
+each other. The requester confirms the exact app role, purpose and duration with
+a user-verified passkey. Account shows the name and role of the next approver.
+
+The manager signs the exact request to confirm the business need. The manager’s
+approval is recorded and the request advances to the app approver without
+creating access. For a privileged role, the final approver must also hold
+app-assignment authority and confirm their email recently. If the manager
+relationship changes, the requester can cancel and file again. A policy revision
+also invalidates older pending requests. Either approver can deny at their step.
+With follow-up consent, reminders go to the approver for the current step.
+
+The final approval creates the exact direct assignment and starts its duration.
+A standing direct assignment blocks approval. Expiry removes the exact temporary
+assignment and queues SCIM revocation. If
 another path still grants access, or remote removal cannot be verified, the
 request remains `revocation_pending`. Provider acknowledgment alone never closes
 it. A requester can cancel a pending request; nobody can approve their own.
 
-This is a native request/decision foundation, not the full AUTH-REQUESTS-001
-Salesforce/AWS qualification. Multi-stage manager/app/security routing, extension
-and emergency policies and Slack/Teams carriers
-remain unbuilt. Authorized Salesforce and AWS role/elevation tenants are still
-required for the live journeys.
+The full AUTH-REQUESTS-001 journeys still require security approver routing,
+extension and emergency policies, Slack/Teams carriers, and authorized Salesforce
+and AWS role/elevation tenants.
 
 ## Quarterly reviews
 
