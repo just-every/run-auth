@@ -7,6 +7,7 @@ import { link, lstat, readdir, unlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { localPortability } from '@runeditrun/rer/portability';
 import { fileRecords } from '@runeditrun/rer/modules/portability/files';
+import { tombstone } from '@runeditrun/rer/modules/portability/journal';
 import { readSettings } from '@runeditrun/rer/adapter-settings';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { RerError } from '@runeditrun/rer/errors';
@@ -110,6 +111,20 @@ export function refusal(table, row, local, validateClientOrigin) {
  if (table === 'oa_operators' && /@dev\.localhost$/i.test(String(row.email)) && row.status !== 'inactive') return `dev persona ${row.email}`;
  return null;
 }
+
+async function refuseSupersededArchive(manifest,journalPath) {
+ if(!journalPath)return;
+ let later;
+ try {
+  for await(const record of fileRecords(journalPath))if(record.kind==='manifest')later=record;
+ }catch{return;} // Base reports invalid or unreadable journals.
+ if(!later||later.sourceIdentity!==manifest.sourceIdentity||later.epoch<=manifest.epoch)return;
+ const checkpoint=await tombstone(manifest.sourceIdentity,'rer_portability_state',{id:1});
+ if(manifest.journal.includes(checkpoint)||later.journal.includes(checkpoint)) {
+  throw new RerError('restore_refused','Restore refused (erasure_epoch): the later erasure journal supersedes this archive. Import an archive made after the erasure.',4);
+ }
+}
+
 async function importAuth(context) {
  // rer import restores into this checkout: local unless its settings say it is configured as hosted.
  const local = (await settings(context.root).catch(() => ({}))).AUTH_LOCAL !== 'false', { validateClientOrigin } = await import('../../src/auth/core.mjs');
@@ -135,6 +150,9 @@ async function importAuth(context) {
   }
   const destination=await destinationInventory(context.root);installationArchiveAuthority(destination,'import');
  }catch(error){registryFailure(error);}
+ // The supplied journal can rule out a restore before Base opens or stages it.
+ // Base still checks the destination journal and repeats the fence at commit.
+ await refuseSupersededArchive(manifest,context.journal);
  return engineFor(organizations,'import').import(context);
 }
 export const portability = { export: exportAuth, import: importAuth };
