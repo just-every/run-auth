@@ -18,11 +18,16 @@ export async function requestsRead(ctx,request) {
   LEFT JOIN oa_operators approved ON approved.id=approval.actor_id
   ${admin?'':'WHERE r.person_id=? OR r.decider_id=? OR step.manager_id=?'}
   ORDER BY r.created_at DESC,r.id`,...(admin?[]:[s.person_id,s.person_id,s.person_id]));
- const requests=rows.map(row=>{
+ const requests=rows.flatMap(row=>{
   const route=row.state==='pending'?pendingRoute(row):null;
+  if(!admin&&row.person_id!==s.person_id&&row.decider_id!==s.person_id) {
+   const canDecide=route?.deciderId===s.person_id;
+   const canSeeHistory=(row.state!=='pending'||route)&&(row.manager_approval_id||row.decided_by===s.person_id);
+   if(!canDecide&&!canSeeHistory)return [];
+  }
   const {current_revision,current_decider,disabled_at,current_requires_manager,current_manager,current_manager_version,current_manager_status,
    current_manager_source,current_manager_set_at,manager_source,manager_set_at,manager_approval_version,...record}=row;
-  return {...record,next_decider_id:route?.deciderId??null,next_decider_name:route?record.next_decider_name:null,approval_stage:route?.stage??null};
+  return [{...record,next_decider_id:route?.deciderId??null,next_decider_name:route?record.next_decider_name:null,approval_stage:route?.stage??null}];
  });
  const policies=await all(ctx,`SELECT p.app_id,p.max_duration_ms,(m.app_id IS NOT NULL) AS require_manager,a.name${admin?',p.decider_id':''}
   FROM auth_request_policies p JOIN auth_apps a ON a.id=p.app_id

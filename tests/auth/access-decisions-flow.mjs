@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
-import {passkeyPerson,post} from './agents-helpers.mjs';
+import {passkeyPerson,post,signInAgain} from './agents-helpers.mjs';
 import {authenticate,register} from './webauthn.mjs';
 import {cookieOf,emailSession} from './runtime.mjs';
 import {scimServer} from './scim-server.mjs';
@@ -128,6 +128,7 @@ export async function twoStepRequestFlow(t) {
  await result(await editManager('owner'));
  assert.equal((await result(await commit(first),409)).error,'request_state_changed');
  assert.equal((await read(employee,staleId)).next_decider_id,null);
+ assert.equal(await read(manager,staleId),undefined,'a replaced manager loses access to the pending request');
  await result(await cancel(staleId));
 
  await result(await editManager('manager'));
@@ -139,6 +140,7 @@ export async function twoStepRequestFlow(t) {
  const staleFinal=await decisionProof(r,approver,decision(staleFinalId));
  await result(await editManager('owner'));
  assert.equal((await result(await commit(staleFinal),409)).error,'request_state_changed');
+ assert.equal(await read(manager,staleFinalId),undefined,'a past approval does not expose a stale pending request');
  await result(await editManager('manager'));
  assert.equal((await result(await decide(r,approver,decision(staleFinalId)),409)).error,'request_state_changed','restoring the manager does not restore stale approval');
  assert.deepEqual(await grants(),[]);
@@ -178,6 +180,16 @@ export async function twoStepRequestFlow(t) {
  assert.equal((await launcher()).state,'expired');
  await result(await r.call('/',{action:'maintain'}));
  assert.deepEqual(await grants(),[]);
+
+ const deny=id=>({...decision(id),operation:'deny',reason:'Access is unnecessary'});
+ const {id:managerDenied}=await result(await file(),201);
+ await result(await decide(r,manager,deny(managerDenied)));
+ assert.equal((await read(employee,managerDenied)).state,'denied');
+ assert.equal((await result(await decide(r,approver,decision(managerDenied)),409)).error,'request_state_changed');
+ const {id:appDenied}=await result(await file(),201);
+ await result(await decide(r,manager,decision(appDenied)));
+ await result(await decide(r,approver,deny(appDenied)));
+ assert.deepEqual([(await read(employee,appDenied)).state,await grants()],['denied',[]]);
 }
 export async function employerRequestFlow(t) {
  const r=await samlInstall(t);
@@ -188,7 +200,7 @@ export async function employerRequestFlow(t) {
  for(const table of ['auth_request_manager_steps','auth_request_manager_policies']) {
   await r.db.prepare(`DROP TABLE org_${org.id}_${table}`).run();
  }
- const owner=await register(scoped,await emailSession(scoped,'owner@example.com'));
+ let owner=await register(scoped,await emailSession(scoped,'owner@example.com'));
  scoped.admin=(path,data)=>scoped.call('/api/auth/'+path,post(data,owner.cookie));
  const activeMember=async email=>{
   const {id}=await result(await scoped.admin('organizations/invite',{email}),201);
@@ -201,17 +213,43 @@ export async function employerRequestFlow(t) {
  const policy={appId:app.id,deciderId:'owner',maxDurationMs:60000,requireManager:true};
  await result(await scoped.admin('requests/policy',policy),400);
  await result(await scoped.admin('requests/policy',{...policy,deciderId:ownerId}));
+ await result(await scoped.admin('followup/settings',{confirm:true,enabled:true,calendar:{timezone:'UTC',weekdays:[1,2,3,4,5],at:'09:00'},
+  reminderBusinessDays:1,deadlineBusinessDays:2,recipients:['decider'],escalationRecipients:[ownerId],escalation:'stop_at_deadline'}));
  const {id}=await result(await submitRequest(scoped,employee,{appId:app.id,purpose:'Prepare the report',durationMs:60000}),201);
  const approval={kind:'request',targetId:id,operation:'approve',reason:'Approve reporting access'};
  assert.equal((await decide(r,r.owner,approval)).status,404);
  assert.equal((await scoped.call('/api/auth/requests',{cookie:r.owner.cookie})).status,401);
- const followup=async actor=>(await result(await scoped.call('/api/auth/followup',{cookie:actor.cookie}))).obligations.find(row=>row.source_id==='access-request:'+id);
- assert.ok(await followup(manager));
+ const followup=async actor=>(await result(await scoped.call('/api/auth/followup',{cookie:actor.cookie}))).obligations.filter(row=>row.source_id==='access-request:'+id||row.source_id==='access-request:'+id+':app');
+ const maintain=async()=>result(await r.call('/',{action:'maintain'}));
+ const reminders=async obligation=>(await r.mails()).filter(mail=>mail.text.includes(obligation.id));
+ const [managerObligation]=await followup(manager);
+ assert.equal(managerObligation.owner_id,manager.id);
+ r.now=managerObligation.next_due_at;
+ await maintain();
+ assert.deepEqual((await reminders(managerObligation)).map(mail=>mail.to),['manager@example.com']);
+ r.now=managerObligation.deadline_at;
+ await maintain();
+ owner=await signInAgain(scoped,owner,'owner@example.com');
+ assert.equal((await followup(owner))[0].reminders_stopped_at,r.now);
+ manager.cookie=cookieOf((await authenticate(scoped,manager.key)).response);
  await result(await decide(scoped,manager,approval));
- assert.equal(await followup(manager),undefined);
- assert.ok(await followup(owner));
+ assert.deepEqual(await followup(manager),[]);
+ const handedOff=await followup(owner),appObligation=handedOff.find(row=>row.source_id.endsWith(':app'));
+ assert.equal(handedOff.find(row=>row.id===managerObligation.id).state,'completed');
+ assert.equal(appObligation.owner_id,ownerId);
+ assert.equal(appObligation.reminders_stopped_at,null);
+ assert.ok(appObligation.next_due_at>r.now);
+ r.now=appObligation.next_due_at;
+ await r.restart();
+ await maintain();
+ assert.deepEqual((await reminders(appObligation)).map(mail=>mail.to),['owner@example.com']);
+ assert.deepEqual((await reminders(managerObligation)).map(mail=>mail.to).sort(),['manager@example.com','owner@example.com']);
+ owner=await signInAgain(scoped,owner,'owner@example.com');
  await result(await decide(scoped,owner,approval));
- assert.equal((await followup(owner)).state,'completed');
+ assert.ok((await followup(owner)).every(row=>row.state==='completed'));
+ r.now=appObligation.deadline_at;
+ await maintain();
+ assert.equal((await reminders(appObligation)).length,1);
 }
 export async function accessReviewsFlow(t) {
  const r=await samlInstall(t),manager=await passkeyPerson(r,'manager','manager@example.com','member'),alternate=await passkeyPerson(r,'alternate','alternate@example.com','member'),edge=await scimServer(t,'synthetic-auth-9');r.scimServer=edge.url;

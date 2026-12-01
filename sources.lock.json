@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "89e50653ebaf61c9657151b290aa9d38e0b3e84a4d845dce77bed59bc71db5dd",
+      "sha256": "e9e185ced0912fcf92facb166bca15b1ea7c12a71b81db47a6dfd1cc06b60b35",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "14b00a7c9019cf0bbbe20432d136ed5d17c423b5d7056f4abc6a05717270ac1b",
+      "sha256": "7e15c3e0ec60ae60b19fda636cc8f2a31be0b77631f76de0df2770833c72b577",
       "executable": false
     },
     "deploy-demo.json": {
@@ -208,7 +208,7 @@
       "executable": false
     },
     "docs/access-decisions.md": {
-      "sha256": "5e0a9cb364cd1aaf7c6a4d8e91459d8b3f0dbfafc8a3f32d438d21b65258d3ed",
+      "sha256": "caadc6e27799340c98a5485432132be5ed2334e66aa2d746c94740cb1799efc2",
       "executable": false
     },
     "docs/activity.md": {
@@ -1968,7 +1968,7 @@
       "executable": false
     },
     "src/auth/obligations/decision-sources.mjs": {
-      "sha256": "9745adbae0b8eadbbb8616d23ff83ec5e6b90b1e6bc3c3290db43d752aa6a756",
+      "sha256": "c2773117680b449691a479c709a70e3f698561ea01fa4410a36a770e59b92ba5",
       "executable": false
     },
     "src/auth/obligations/delivery.mjs": {
@@ -2112,7 +2112,7 @@
       "executable": false
     },
     "src/auth/requests/index.mjs": {
-      "sha256": "5c268a35850d3e40be4cd9f81fb0d7fdc2d082ce7cc91620476d06b0f644816c",
+      "sha256": "43f4a73eab7d9ab908c78e8db1c71ab83bd410bd5af20487eaea0d2d6094f220",
       "executable": false
     },
     "src/auth/requests/routing.mjs": {
@@ -3844,7 +3844,7 @@
       "executable": false
     },
     "tests/auth/access-decisions-flow.mjs": {
-      "sha256": "1403307598eea6121d3adf0a86817e8d1cfdcf929267cccf4c8e1f2c15670a10",
+      "sha256": "cd6e8e4d23f82e13ed0ee582a4cdacce230ddb206b8ed56148220ee47be2de8f",
       "executable": false
     },
     "tests/auth/agents-helpers.mjs": {
@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "8f3243872104c22d5751ee4e4fefde9149a76d0bbc30fd6fc8b8385bc6200835",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {

@@ -35,9 +35,11 @@ The manager signs the exact request to confirm the business need. The manager’
 approval is recorded and the request advances to the app approver without
 creating access. For a privileged role, the final approver must also hold
 app-assignment authority and confirm their email recently. If the manager
-relationship changes, the requester can cancel and file again. A policy revision
-also invalidates older pending requests. Either approver can deny at their step.
-With follow-up consent, reminders go to the approver for the current step.
+relationship changes, the former manager loses access to the pending request
+and the requester can cancel and file again. A policy revision also invalidates
+older pending requests. Either approver can deny at their step. With follow-up
+consent, each step has its own reminder schedule and retains its delivery
+history. The app approver’s schedule begins when the manager approves.
 
 The final approval creates the exact direct assignment and starts its duration.
 A standing direct assignment blocks approval. Expiry removes the exact temporary
