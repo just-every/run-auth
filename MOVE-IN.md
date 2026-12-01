@@ -1,6 +1,6 @@
 # Moving people into Auth
 
-This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
+This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
 
 ## First: should you move at all?
 
@@ -51,6 +51,12 @@ The test fixtures that match these formats, and which columns could not be confi
 ## Auth0 apps: the former subject map
 
 Apps that used Auth0 know each person by Auth0's `user_id`. After admitting an Auth0 file, the review offers a CSV of each old `user_id` and the Auth email it was admitted as. Give it to an app's owner so they can rebind accounts deliberately. A former subject is only data: Auth never accepts a token carrying it, and apps receive Auth's own per-app subject, never the old one. Only admitted people are in the map; people you did not admit, or whom an undo removed, are not.
+
+## Import a OneLogin User Details CSV
+
+In OneLogin, open **Activity → Reports → New Report** and select **User Details**. This report requires a OneLogin subscription with Single Sign-On. Include **User Id**, **Email**, **Status**, **State** and **Full name** (or **First name** and **Last name**). Add **Department** if you want it shown during review. Run the report for the people you're moving and download it as CSV. [OneLogin Reports](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386)
+
+In the destination employer in Auth, sign in with your administrator passkey, confirm your email in **Sign-in methods** and open **People → Move people in** within ten minutes. Choose the CSV, enter its download date and select **Stage file**. Review the rows before admitting them as invitations. Suspended, inactive, locked, unactivated, unapproved, rejected and unlicensed accounts start unselected. Rows with a blank **Email** need a valid address before you can admit them.
 
 ## Data you stage
 

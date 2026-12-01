@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
+      "sha256": "7cc1ec2918454d993b7526c468f5a66a5ea643ebebe4bb33dd2d29a1df4a7f0e",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1895,6 +1895,10 @@
       "sha256": "1644d1cd7b10370b01ba7408ded40bf9d2869f58ee0de38039e8e67fad6a75c9",
       "executable": false
     },
+    "src/auth/move-in/onelogin.mjs": {
+      "sha256": "c015eb0839c2af9b03325770f5e37eb23d7230f9e38bdbb68e664aeb22b2f045",
+      "executable": false
+    },
     "src/auth/move-in/parse.mjs": {
       "sha256": "e4a957eff035a812c61de0098e94b7a3867515b5eb914e90ff1e33c19cc60efa",
       "executable": false
@@ -1908,7 +1912,7 @@
       "executable": false
     },
     "src/auth/move-in/sources.mjs": {
-      "sha256": "e7106c8a9479448b1ca126f1365b847529937357b874f08ad5068f48d64b52b0",
+      "sha256": "8c8509decf1a7710c22a9a48025b55bbc47a57daae95f73e054f073a60966d7f",
       "executable": false
     },
     "src/auth/notifications/app.mjs": {
@@ -3752,7 +3756,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "9e467dabf5306a742028b54c9c9584d4058c16e7f29cef2244c0a6ef725352d2",
+      "sha256": "8c44b218cebe486829e9ec99c5f7a3e9dfcf8acaa0dc1904ef4cf1ba7ef2b93e",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4279,8 +4283,12 @@
       "sha256": "8f0e3ce929a7fa3b7f8ad3f0da1e1002c89c1a4c49580672cd3839619ec2e9ff",
       "executable": false
     },
+    "tests/fixtures/move-in/onelogin-user-details.csv": {
+      "sha256": "0260b54b14f267692efca2ac8a21657d4940e17eeeedd555928c73093661348c",
+      "executable": false
+    },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "f403d181c1bdae24cd4dab201bd23dfd127fdf758cb79ac3ed358ed580b12655",
+      "sha256": "6a21153ba526fb1de366fa1c15195f7a336e6d34e7c1e31f1467367573799b42",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {

@@ -27,3 +27,7 @@ Auth reads only these fields: source id, email, display name (or given and famil
 ## Hostile input
 
 `hostile-entra.csv` holds cells beginning with `=`, `+`, `-` and `@`, a row without a valid email, mixed-case and plus-addressed duplicates, and a lookalike Cyrillic `о` in a domain. The flow test also builds a file just over the 1 MB cap. `google-30.json` is the 30-row mixed batch used by the browser journey and the owner-effort count.
+
+## OneLogin
+
+`onelogin-user-details.csv` is an invented **User Details** report based on OneLogin's documented column labels and account statuses. The fixture includes the report's GMT timestamps as extra columns. Auth uses the date entered under **Exported on** for the batch. [Report columns](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386) · [User statuses and states](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010302)
