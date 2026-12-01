@@ -13,7 +13,13 @@ export const ORPHAN_KIND={
   // A read time is evidence, while the state digest covers the facts read.
   return {facts:observation?.state??null,observedAt:observation?.observedAt??null};
  },
- digestState:state=>state.facts,
+ digestState({facts}) {
+  if(!facts)return null;
+  // Local provisioning bookkeeping is checked at dispatch. The digest retains
+  // the same reviewed facts for proposals filed before that extra guard.
+  const {boundState,...reviewed}=facts;
+  return reviewed;
+ },
  same:(state,params,ctx)=>orphanGuard(ctx,state.facts),
  check:({facts})=>!facts?'scim_account_not_bound':facts.assigned?'scim_assignment_present':facts.remote!=='active'?'scim_account_not_verified_active':null,
  effect:(ctx,{facts,observedAt})=>({orphanedAccount:facts?accountEvidence({state:facts,observedAt}):null}),
@@ -25,5 +31,5 @@ export const ORPHAN_KIND={
   return ['The directory identity, app, connector or account binding changed'];
  },
  run:()=>[],
- complete:(ctx,state,guard,authority)=>deactivateOrphan(ctx,state.facts,guard,authority),
+ complete:(ctx,state,guard,authority,expiresAt)=>deactivateOrphan(ctx,state.facts,guard,authority,expiresAt),
 };

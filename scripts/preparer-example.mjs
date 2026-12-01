@@ -22,7 +22,7 @@ console.log(JSON.stringify({step:'filed',proposal:filed.id,expiresAt:new Date(fi
 console.log(JSON.stringify({step:'waiting',message:'A person must approve this in Auth (Agents page) with their passkey.'}));
 for(const deadline=Date.now()+waitSeconds*1000;Date.now()<deadline;) {
  const proposal=(await api('GET')).proposals.find(p=>p.id===filed.id);
- if(proposal.status!=='pending'){console.log(JSON.stringify({step:'decided',status:proposal.status,outcome:proposal.outcome}));process.exit(proposal.status==='done'?0:1);}
+ if(!['pending','verifying'].includes(proposal.status)){console.log(JSON.stringify({step:'decided',status:proposal.status,outcome:proposal.outcome}));process.exit(proposal.status==='done'?0:1);}
  await new Promise(resolve=>setTimeout(resolve,2000));
 }
 console.log(JSON.stringify({step:'still_waiting',proposal:filed.id}));process.exit(3);

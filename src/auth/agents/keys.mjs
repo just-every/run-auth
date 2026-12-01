@@ -54,11 +54,21 @@ export async function listKeys(ctx) {
 
 // The preparer API's only credential: `Authorization: Preparer <key>`. Cookies
 // are never read here, and the key is read nowhere else.
+const LIVE_KEY="k.revoked_at IS NULL AND k.expires_at>? AND k.owner_version=p.version AND p.status='active' AND p.role IN ('owner','admin')";
+export const keyAuthority=(ctx,key)=>({
+ clause:`EXISTS(SELECT 1 FROM auth_agent_keys k JOIN oa_operators p ON p.id=k.owner_id WHERE k.id=? AND ${LIVE_KEY})`,
+ args:[key.id,ctx.now()],
+});
+export async function requireLiveKey(ctx,key) {
+ const {clause,args}=keyAuthority(ctx,key);
+ if(!await one(ctx,`SELECT 1 WHERE ${clause}`,...args))fail('preparer_key_refused',401);
+}
+
 export async function requireKey(ctx,request,bucket,maximum) {
  const match=/^Preparer (authprep_[A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization')||'');
  if(!match)fail('preparer_key_required',401);
  const now=ctx.now();
- const key=await one(ctx,"SELECT k.* FROM auth_agent_keys k JOIN oa_operators p ON p.id=k.owner_id WHERE k.secret_hash=? AND k.revoked_at IS NULL AND k.expires_at>? AND k.owner_version=p.version AND p.status='active' AND p.role IN ('owner','admin')",await hash(match[1]),now);
+ const key=await one(ctx,`SELECT k.* FROM auth_agent_keys k JOIN oa_operators p ON p.id=k.owner_id WHERE k.secret_hash=? AND ${LIVE_KEY}`,await hash(match[1]),now);
  if(!key)fail('preparer_key_refused',401);
  if(!await limit(ctx,`preparer-${bucket}:${key.id}`,maximum,3600000))fail('rate_limited',429);
  await run(ctx,'UPDATE auth_agent_keys SET last_used_at=? WHERE id=?',now,key.id);

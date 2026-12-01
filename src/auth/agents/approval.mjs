@@ -10,6 +10,7 @@ import {authority,requireAuthority} from '../local-email.mjs';
 import {sendInvitation} from '../admin.mjs';
 import {administrator} from './keys.mjs';
 import {KINDS,digest,changes} from './kinds.mjs';
+import {SCIM_UNVERIFIED,SCIM_VERIFYING} from './proposal-decision.mjs';
 
 const pending=async(ctx,id)=>{
  const p=await one(ctx,'SELECT p.*,k.label AS key_label FROM auth_agent_proposals p JOIN auth_agent_keys k ON k.id=p.key_id WHERE p.id=?',String(id||''))||fail('proposal_not_found',404);
@@ -75,7 +76,7 @@ export async function approve(ctx,request,data) {
  // Reserve the decision once. Its durable result is unverified until the
  // external read-back succeeds, including if the worker stops in between.
  const claimStatus=kind.complete?'failed':'done';
- const claimOutcome=kind.complete?{reason:'scim_deactivation_unverified'}:outcome;
+ const claimOutcome=kind.complete?{reason:SCIM_VERIFYING}:outcome;
  const claimEvent=kind.complete?'agent_proposal_approved':'agent_proposal_done';
  let results;
  try {
@@ -103,10 +104,16 @@ export async function approve(ctx,request,data) {
  }
  // Work that reaches outside the database runs once, after the claim committed.
  if(kind.complete) {
-  const outcome=await kind.complete(ctx,state,same,authority(ctx,s,['owner','admin'])).catch(()=>claimOutcome);
+  const outcome=await kind.complete(ctx,state,same,authority(ctx,s,['owner','admin']),p.expires_at).catch(()=>({reason:SCIM_UNVERIFIED}));
   const status=outcome.verifiedAt===undefined?'failed':'done';
-  await run(ctx,'UPDATE auth_agent_proposals SET status=?,outcome=? WHERE id=? AND execution_id=?',status,JSON.stringify(outcome),p.id,execution);
-  await auditDetail(ctx,s.person_id,`agent_proposal_${status}`,p.id,{...detail,result:status,...outcome});
+  await ctx.db.batch([
+   ctx.db.prepare('UPDATE auth_agent_proposals SET status=?,outcome=? WHERE id=? AND execution_id=?')
+    .bind(status,JSON.stringify(outcome),p.id,execution),
+   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,?,?,? WHERE ${claimed.sql}`)
+    .bind(s.person_id,`agent_proposal_${status}`,p.id,ctx.now(),...claimed.args),
+   ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${claimed.sql}`)
+    .bind(JSON.stringify({...detail,result:status,...outcome}),...claimed.args),
+  ]);
   return json({id:p.id,status,outcome});
  }
  if(kind.after) {

@@ -10,13 +10,13 @@ const FROM=`FROM auth_scim_accounts b
  JOIN auth_apps a ON a.id=b.app_id AND a.disabled_at IS NULL
  JOIN auth_scim_connectors c ON c.app_id=b.app_id
  JOIN oa_operators p ON p.id=b.subject_id
- JOIN auth_emails e ON e.person_id=p.id`;
+ JOIN auth_emails e ON e.person_id=p.id AND e.proof_kind='work'`;
 const BOUND="b.subject_type='person' AND b.state IN ('active','inactive') AND b.remote_id NOT IN ('','.','..')";
 const ASSIGNED=`EXISTS(SELECT 1 FROM auth_app_assignments x WHERE x.app_id=b.app_id AND
  ((x.principal_type='person' AND x.principal_id=b.subject_id) OR
   (x.principal_type='group' AND EXISTS(SELECT 1 FROM auth_group_members m WHERE m.group_id=x.principal_id AND m.person_id=b.subject_id))))`;
 const SELECT=`SELECT a.id AS appId,a.name AS app,a.version AS appVersion,p.id AS personId,p.email,p.status AS personStatus,p.version AS personVersion,
- e.verified_at AS verifiedAt,b.remote_id AS remoteId,b.updated_at AS boundAt,c.base_url,c.sealed_token,c.created_at,c.rotated_at,
+ e.verified_at AS verifiedAt,b.remote_id AS remoteId,b.state AS boundState,b.updated_at AS boundAt,c.base_url,c.sealed_token,c.created_at,c.rotated_at,
  ${ASSIGNED} AS assigned ${FROM} WHERE ${BOUND}`;
 
 export const accountTarget=(appId,personId)=>JSON.stringify([appId,personId]);
@@ -29,7 +29,8 @@ export function accountIds(value) {
 const revision=c=>c?hash(JSON.stringify([c.base_url,c.sealed_token,c.created_at,c.rotated_at])):null;
 const userPath=id=>'/Users/'+encodeURIComponent(id);
 async function readAccount(ctx,connector,remoteId,personId) {
- const read=await scim(ctx,connector,'GET',userPath(remoteId));
+ const read=await scim(ctx,connector,'GET',userPath(remoteId)).catch(()=>null);
+ if(!read)return 'unverified';
  if(read.status===404)return 'missing';
  if(!ok(read)||!read.body)return 'unverified';
  if(read.body.id!==remoteId||read.body.externalId!==personId)return 'binding changed';
@@ -73,16 +74,16 @@ export async function orphanGuard(ctx,state) {
  const connector=await connectorOf(ctx,state.appId);
  if(await revision(connector)!==state.connection)return {sql:'0',args:[],connector:null};
  return {
-  sql:`EXISTS(SELECT 1 ${FROM} WHERE ${BOUND} AND b.app_id=? AND b.subject_id=? AND b.remote_id=? AND b.updated_at=?
-   AND a.version=? AND p.version=? AND p.email=? AND e.verified_at=? AND c.base_url=? AND c.sealed_token=?
+  sql:`EXISTS(SELECT 1 ${FROM} WHERE ${BOUND} AND b.app_id=? AND b.subject_id=? AND b.remote_id=? AND b.state=? AND b.updated_at=?
+   AND a.version=? AND p.version=? AND p.email=? AND p.status=? AND e.verified_at=? AND c.base_url=? AND c.sealed_token=?
    AND c.created_at=? AND c.rotated_at IS ? AND NOT ${ASSIGNED})`,
-  args:[state.appId,state.personId,state.remoteId,state.boundAt,state.appVersion,state.personVersion,state.email,state.verifiedAt,connector.base_url,connector.sealed_token,connector.created_at,connector.rotated_at],
+  args:[state.appId,state.personId,state.remoteId,state.boundState,state.boundAt,state.appVersion,state.personVersion,state.email,state.personStatus,state.verifiedAt,connector.base_url,connector.sealed_token,connector.created_at,connector.rotated_at],
   connector,
  };
 }
 
-export async function deactivateOrphan(ctx,state,guard,authority) {
- const allowed=await one(ctx,`SELECT 1 WHERE ${guard.sql} AND ${authority.clause}`,...guard.args,...authority.args);
+export async function deactivateOrphan(ctx,state,guard,authority,expiresAt) {
+ const allowed=await one(ctx,`SELECT 1 WHERE ?<? AND ${guard.sql} AND ${authority.clause}`,ctx.now(),expiresAt,...guard.args,...authority.args);
  if(!allowed)return {reason:'scim_deactivation_target_changed'};
 
  const path=userPath(state.remoteId);

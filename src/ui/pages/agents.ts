@@ -43,6 +43,7 @@ const keyRows = (keys: AgentKey[], model: AuthPageModel, now: number): string =>
 const proposalState = (proposal: AgentProposal): string => {
   const reason = proposal.outcome?.reason ? outcomeReasons[proposal.outcome.reason] ?? proposal.outcome.reason.replace(/_/g, ' ') : ''
   if (proposal.status === 'pending') return `<span class="status-pill invited" data-proposal-status="pending">Waiting for a person</span>`
+  if (proposal.status === 'verifying') return '<span class="status-pill invited" data-proposal-status="verifying">Waiting for SCIM read-back</span>'
   if (proposal.status === 'expired') return '<span class="status-pill suspended" data-proposal-status="expired">Expired</span>'
   if (proposal.status === 'done') return `<span class="status-pill" data-proposal-status="done">${proposal.effect.diagnostic ? 'Repair applied' : proposal.effect.orphanedAccount ? 'Deactivation verified' : 'Done'}</span>`
   return `<span class="status-pill suspended" data-proposal-status="${escape(proposal.status)}">${proposal.status === 'failed' ? 'Failed' : 'Rejected'}${reason ? `: ${escape(reason)}` : ''}</span>`

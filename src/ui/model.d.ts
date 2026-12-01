@@ -178,7 +178,7 @@ export interface AgentProposal {
   changed?: string[]
   created_at: number
   expires_at: number
-  status: 'pending' | 'expired' | 'done' | 'rejected' | 'failed'
+  status: 'pending' | 'verifying' | 'expired' | 'done' | 'rejected' | 'failed'
   outcome: { reason?: string; changed?: string[]; verifiedAt?: number } | null
   decided_at: number | null
   decided_by_email: string | null

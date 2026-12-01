@@ -33,6 +33,7 @@ test('an agent reviews only verified orphaned SCIM accounts; passkey approval re
  for(const id of ['ada','bob','carol']) {
   scim.fail(1,503,3600);await command('company-apps/unassign',assignment(id));
  }
+ await r.db.prepare("INSERT INTO auth_emails(person_id,verified_at,proof_kind) VALUES('carol',?,'onboarding')").bind(r.now).run();
  const unbound={id:'elsewhere',externalId:'ada',userName:'ada@example.com',active:true};scim.users.set(unbound.id,unbound);
  const key=await mint(r,r.owner.cookie),scanPath='/api/auth/preparer?view=orphaned-accounts';
  const scan=()=>r.call(scanPath,{headers:{authorization:'Preparer '+key}});
@@ -41,7 +42,7 @@ test('an agent reviews only verified orphaned SCIM accounts; passkey approval re
  const writes=scim.writes().length;
  const found=await scan();assert.equal(found.status,200);
  const evidence=await found.json(),find=id=>evidence.orphanedAccounts.find(item=>item.personId===id);
- assert.deepEqual(evidence.orphanedAccounts.map(item=>item.personId),['ada','bob'],'unverified email and unbound remote users are excluded');
+ assert.deepEqual(evidence.orphanedAccounts.map(item=>item.personId),['ada','bob'],'personal onboarding proof alone and unbound remote users are excluded');
  assert.deepEqual(find('ada'),{target:JSON.stringify([app.id,'ada']),appId:app.id,app:app.name,personId:'ada',email:'ada@example.com',personStatus:'active',
   remoteId:remote(scim,'ada').id,remote:'active',assigned:false,verifiedAt:find('ada').verifiedAt,observedAt:r.now});
  assert.ok(find('ada').verifiedAt>0);
@@ -73,8 +74,15 @@ test('an agent reviews only verified orphaned SCIM accounts; passkey approval re
  const unavailable=await approve(r,r.owner,ada.id);assert.equal(unavailable.status,200);
  assert.deepEqual(await unavailable.json(),{id:ada.id,status:'failed',outcome:{reason:'scim_deactivation_unverified'}});
  assert.equal(adaRemote.active,true);assert.equal((await model(ada.id)).outcome.verifiedAt,undefined);
- scim.beforeRequest=({method})=>{if(method==='PATCH')scim.lose(503,'PATCH');};
  const next=await fileAccount('ada'),beforeApproval=scim.log.length;
+ scim.beforeRequest=async({method})=>{
+  if(method!=='PATCH')return;
+  const response=await preparer(r,key);assert.equal(response.status,200);
+  const {proposals}=await response.json(),current=proposals.find(p=>p.id===next.id);
+  assert.equal(current.status,'verifying');assert.equal(current.outcome,null);
+  const duplicate=await approve(r,r.owner,next.id);assert.equal(duplicate.status,409);
+  scim.lose(503,'PATCH');
+ };
  const approved=await approve(r,r.owner,next.id);assert.equal(approved.status,200,await approved.clone().text());
  assert.deepEqual(await approved.json(),{id:next.id,status:'done',outcome:{reason:'scim_deactivation_verified',verifiedAt:r.now}});
  assert.deepEqual(scim.log.slice(beforeApproval).map(({method,path})=>[method,path]),[['GET',path],['PATCH',path],['GET',path]]);
@@ -92,6 +100,39 @@ test('an agent reviews only verified orphaned SCIM accounts; passkey approval re
  const returning=await signInAgain(r,r.owner,'owner@example.com'),beforeExpiry=scim.writes().length;
  const late=await approve(r,returning,expired.id);assert.equal(late.status,409);
  assert.equal((await late.json()).error,'proposal_expired');assert.equal(scim.writes().length,beforeExpiry);
+});
+
+test('orphan review rechecks preparer key custody after a connector read',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ const assignment={appId:app.id,principalType:'person',principalId:'ada'};
+ assert.equal((await r.admin('company-apps/assign',assignment)).status,200);
+ scim.fail(1,503,3600);
+ assert.equal((await r.admin('company-apps/unassign',assignment)).status,200);
+
+ const requests=[
+  key=>r.call('/api/auth/preparer?view=orphaned-accounts',{headers:{authorization:'Preparer '+key}}),
+  key=>preparer(r,key,{method:'POST',data:{kind:'deactivate_orphaned_account',target:JSON.stringify([app.id,'ada']),reason:'Assignment removed'}}),
+ ];
+ const started=scim.writes().length;
+ for(const request of requests) {
+  const minted=await r.call('/api/auth/agents/mint',post({label:'Orphan reviewer'},r.owner.cookie));
+  assert.equal(minted.status,201);
+  const {id,key}=await minted.json();
+  let revoked=false;
+  scim.beforeRequest=async({method})=>{
+   if(method!=='GET')return;
+   const revokedResponse=await r.call('/api/auth/agents/revoke',post({keyId:id},r.owner.cookie));
+   assert.equal(revokedResponse.status,200);
+   revoked=true;
+  };
+  const response=await request(key);
+  assert.equal(revoked,true);
+  assert.equal(response.status,401);
+  assert.deepEqual(await response.json(),{error:'preparer_key_refused'});
+ }
+ assert.equal(scim.writes().length,started);
+ assert.equal((await r.db.prepare('SELECT COUNT(*) AS n FROM auth_agent_proposals').first()).n,0);
 });
 
 test('an existing isolated employer can file and approve orphan reviews after upgrade while its prior proposals and key scope are preserved',async t=>{
