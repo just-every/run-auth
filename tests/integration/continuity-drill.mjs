@@ -12,8 +12,26 @@ const execute=promisify(execFile),root=fileURLToPath(new URL('../../',import.met
 const commandEnv={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',RER_SERVER_JOURNEY:'1'};
 delete commandEnv.RER_LOCAL_OPERATION;
 const ownerEmail='synthetic-auth-10@emergency.example.com',workerEmail='synthetic-auth-11@company.example.com';
+const clinicField='x.base_clinic';
 const varsText=vars=>Object.entries(vars).map(([key,value])=>`${key}=${value}`).join('\n')+'\n';
 const checkoutFiles=['package.json','edition.json','rer-project.json','rer-setup.json','wrangler.jsonc','scripts','src','public','migrations','deploy.json','composition.lock.json','.node-version','OPERATIONS.json','OPERATIONS.md','ACCEPTANCE.md','RUN-LOCALLY.md','SEED-COMMAND-CONTRACT.md','AUTH-COMMANDS.md','pnpm-lock.yaml'];
+
+async function readArchive(path,omittedToken) {
+ const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
+ let manifest;
+ const rows=new Map();
+ for await(const record of fileRecords(path)) {
+  if(record.kind==='manifest')manifest=record;
+  for(const item of record.kind==='part'?record.items:[]) {
+   assert.ok(!JSON.stringify(item).includes(omittedToken),'archive carries no emergency token');
+   if(item.kind!=='row')continue;
+   if(!rows.has(item.table))rows.set(item.table,[]);
+   rows.get(item.table).push(JSON.stringify([item.rowid,item.row]));
+  }
+ }
+ assert.ok(manifest,'the CLI wrote an archive manifest');
+ return {manifest,rows};
+}
 
 // A root-installation loss rehearsal using the emitted Worker, its real D1
 // outbox, rer's archive engine and the supported local recovery command.
@@ -25,8 +43,24 @@ export async function continuityDrill(t) {
  await app.resume();await app.claim();
  const runtime={origin:app.origin,call:(path,{method='GET',data,cookie}={})=>method==='POST'?app.post(path,data,cookie):app.get(path,cookie?{cookie}:{})};
  const owner=await register(runtime,await app.signIn()),spare=await register(runtime,owner.cookie);
+ const finished=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:app.origin,cookie:owner.cookie,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes'});
+ assert.equal(finished.status,303);
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
+ const managerId=(await (await app.get('/api/auth/me',{cookie:worker.cookie})).json()).user.id;
+ const adminPost=async(path,data,status=200)=>{
+  const response=await app.post('/api/auth/'+path,data,owner.cookie);
+  assert.equal(response.status,status,path);
+  return response.json();
+ };
+ assert.equal((await adminPost('directory/attributes',{name:'base_clinic',label:'Primary clinic',type:'choice',choices:['headingley','horsforth'],visibility:'admin'},201)).key,clinicField);
+ const inside=await adminPost('directory/onboard',{name:'Headingley practitioner',email:'inside@brightpath.example',kind:'employee',set:{[clinicField]:'headingley'}},201);
+ const outside=await adminPost('directory/onboard',{name:'Horsforth practitioner',email:'outside@brightpath.example',kind:'employee',set:{[clinicField]:'horsforth'}},201);
+ const group=await adminPost('groups/create',{name:'Headingley clinic'},201);
+ const rule={match:'all',conditions:[{field:clinicField,op:'eq',value:'headingley'}]};
+ await adminPost('groups/rule',{groupId:group.id,rule});
+ const preview=await adminPost('roles/preview',{kind:'grant',roleId:'manager',personId:managerId,resources:{view:{groups:[group.id]},edit:{}}});
+ await adminPost('roles/apply',{previewId:preview.previewId});
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -45,17 +79,11 @@ export async function continuityDrill(t) {
 
  await app.pause();const preLossToken=await installRecovery();
  await cli('export','--output','exports/synthetic-auth-12.rer');
- const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
- let manifest;let rows=0;
- for await(const record of fileRecords(join(app.directory,'exports/synthetic-auth-12.rer'))) {
-  if(record.kind==='manifest')manifest=record;
-  if(record.kind==='part'){
-   assert.ok(!JSON.stringify(record.items).includes(preLossToken),'archive carries no emergency token');
-   rows+=record.items.filter(item=>item.kind==='row'&&item.table==='oa_operators').length;
-  }
+ const before=await readArchive(join(app.directory,'exports/synthetic-auth-12.rer'),preLossToken);
+ for(const table of ['oa_operators','auth_attribute_defs','auth_person_fields','auth_groups','auth_group_members','auth_role_grants','auth_passkeys']) {
+  assert.ok(before.rows.get(table)?.length,`archive includes populated ${table}`);
  }
- assert.ok(manifest&&rows>=2,'the real archive contains the scoped test accounts');
- assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings'].includes(table.name)),'archive is not live session or private-key authority');
+ assert.ok(!before.manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings'].includes(table.name)),'archive is not live session or private-key authority');
  await app.resume();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},worker.cookie)).status,403,'ordinary worker cannot redeem installation recovery');
  assert.equal((await app.get('/exports/synthetic-auth-12.rer')).status,404,'offline archive is never a public download');
@@ -65,8 +93,53 @@ export async function continuityDrill(t) {
  await app.pause();await cli('reset','--yes');
  assert.equal(await lstat(join(app.directory,'.dev.vars')).catch(()=>null),null);
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
- await cli('import','--input','exports/synthetic-auth-12.rer','--yes');await app.resume();
+ await cli('import','--input','exports/synthetic-auth-12.rer','--yes');
+ // Re-export before new sign-ins change counters, history or other portable
+ // fields. This compares every row without printing any contents on failure.
+ await cli('export','--output','exports/restored.rer');
+ const after=await readArchive(join(app.directory,'exports/restored.rer'),preLossToken);
+ assert.deepEqual(after.manifest.tables.map(table=>table.name),before.manifest.tables.map(table=>table.name));
+ for(const {name} of before.manifest.tables) {
+  const original=before.rows.get(name)??[],restoredRows=after.rows.get(name)??[];
+  if(name==='auth_grant_maps') {
+   assert.equal(restoredRows.length,original.length+1,'the second export adds a signed grant map');
+   assert.ok(original.every(row=>restoredRows.includes(row)),'existing signed grant maps survive import');
+  } else {
+   assert.ok(JSON.stringify(restoredRows.sort())===JSON.stringify(original.sort()),`all archived fields survive in ${name}`);
+  }
+ }
+ await app.resume();
  assert.equal((await app.get('/api/auth/me',{cookie:owner.cookie})).status,401,'archived directory never restores a live owner session');
+ assert.equal((await app.get('/api/auth/me',{cookie:worker.cookie})).status,401,'the scoped account also needs a new session');
+ const ownerPasskey=await authenticate(runtime,owner.key);
+ assert.equal(ownerPasskey.response.status,200,'existing owner passkey signs in after restore');
+ const ownerSession=cookieOf(ownerPasskey.response);
+ const directoryResponse=await app.get('/api/auth/directory?f.'+clinicField+'=headingley',{cookie:ownerSession});
+ assert.equal(directoryResponse.status,200);
+ const directory=await directoryResponse.json();
+ assert.deepEqual(directory.people.map(person=>person.id),[inside.id]);
+ assert.equal(directory.people[0].fields[clinicField].value,'headingley');
+ assert.equal(directory.attributes.find(attribute=>attribute.key===clinicField)?.label,'Primary clinic');
+ const groupsResponse=await app.get('/api/auth/directory/groups',{cookie:ownerSession});
+ assert.equal(groupsResponse.status,200);
+ const restoredGroup=(await groupsResponse.json()).groups.find(entry=>entry.id===group.id);
+ assert.deepEqual(restoredGroup.rule,rule);
+ assert.deepEqual(restoredGroup.members.map(person=>[person.id,person.via]),[[inside.id,'rule']]);
+
+ const managerPasskey=await authenticate(runtime,worker.key);
+ assert.equal(managerPasskey.response.status,200,'existing manager passkey signs in after restore');
+ const managerSession=cookieOf(managerPasskey.response);
+ const account=await app.get('/app',{cookie:managerSession});
+ assert.equal(account.status,200);
+ assert.match(await account.text(),/href="\/app\/roles"/);
+ const roster=await app.get('/app/roles',{cookie:managerSession});
+ assert.equal(roster.status,200);
+ const rosterHtml=await roster.text();
+ assert.match(rosterHtml,/Headingley practitioner/);
+ assert.doesNotMatch(rosterHtml,/Horsforth practitioner|Open an employee recovery case|Export scoped people/);
+ for(const path of ['/app/people','/app/apps','/api/auth/roles/people?personId='+outside.id,'/api/auth/roles/export']) {
+  assert.equal((await app.get(path,{cookie:managerSession})).status,403,path);
+ }
  const restored=await app.signIn();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},restored)).status,400,'archive cannot reactivate the pre-loss emergency token');
  assert.equal((await app.post('/auth/passkeys/register/options',{},restored)).status,403,'restored email alone cannot replace the lost factors');
@@ -88,6 +161,6 @@ export async function continuityDrill(t) {
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
  const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
- t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
+ t.diagnostic('MEASURED root-only CLI archive/reset/restore/re-export, round-trip of archived rows, existing passkeys, custom directory values, rule membership, read-only Manager scope, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
  t.diagnostic('UNMEASURED isolated employer-owner archive/restore (AUTH-TRANSFER-002), remotely hosted issuer disaster recovery (AUTH-OPS-001); AUTH-IDENTITY-001 explicitly permits the local owner emergency token, and this rehearsal grants no new recovery authority');
 }

@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/continuity-drill.mjs": {
-      "sha256": "f3f1651525f39c30833fecb34b8aab174f2eb842d1eb2ad8959a1ecebdb48913",
+      "sha256": "6948a26b42871babb0bbe1e6ead1dea9271b2982d6ff519c0393a7989e1cbc7f",
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
