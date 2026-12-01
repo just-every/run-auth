@@ -49,7 +49,8 @@ test('SAML setup journey: an owner mints a scoped key, reviews metadata, approve
  await page.getByRole('button',{name:'Mint a SAML setup key'}).click();
  const secret=page.locator('[data-agent-secret-value]');await expect(secret).toBeVisible();
  const key=await secret.inputValue();
- const filed=await fetch(app.origin+'/api/auth/preparer',{method:'POST',headers:{authorization:'Preparer '+key,'content-type':'application/json'},body:JSON.stringify({kind:'create_saml_app',name:'Travel & Expenses',metadata:sp.metadata,reason:'Set up employee expenses'})});
+ const metadata=sp.metadata.replace('</SPSSODescriptor>','<AttributeConsumingService index="1"><ServiceName xml:lang="en">Expenses</ServiceName><RequestedAttribute Name="cost_center"/></AttributeConsumingService></SPSSODescriptor>');
+ const filed=await fetch(app.origin+'/api/auth/preparer',{method:'POST',headers:{authorization:'Preparer '+key,'content-type':'application/json'},body:JSON.stringify({kind:'create_saml_app',name:'Travel & Expenses',metadata,reason:'Set up employee expenses'})});
  assert.equal(filed.status,201,await filed.clone().text());
  const {id}=await filed.json();
  assert.deepEqual((await (await context.request.get(app.origin+'/api/auth/company-apps')).json()).companyApps,[]);
@@ -61,7 +62,11 @@ test('SAML setup journey: an owner mints a scoped key, reviews metadata, approve
  await expect(review.getByText(sp.origin+'/acs (post)',{exact:true})).toBeVisible();
  await expect(review.getByText('Create a SAML app with no assignments',{exact:true})).toBeVisible();
  await expect(review.getByText('Signing certificates (SHA-256, base64url)',{exact:true})).toBeVisible();
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'proposal fits mobile');
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:900});
+  await expect(review.getByText(/Auth does not import requested attributes/)).toBeVisible();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`proposal fits at ${width}px`);
+ }
  const approved=page.waitForResponse(response=>response.url().endsWith('/api/auth/agents/approve'));
  await review.getByRole('button',{name:'Approve with passkey'}).click();assert.equal((await approved).status(),200);
  await expect(review.locator('[data-proposal-outcome]')).toContainText('App created');

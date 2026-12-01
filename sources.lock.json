@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "24e396a270cd3359fb64fc71c7a55fb95cdd1523a232f3ca8d3792ad8d85e7d0",
+      "sha256": "c06964ea60804d356fe5ed9a1468f08f8a78501c0164f6efbfeb0b56c5f378b8",
       "executable": false
     },
     "agent-surface.json": {
@@ -168,7 +168,7 @@
       "executable": false
     },
     "COMPANY-APPS.md": {
-      "sha256": "e28d9a873a4be8b216e5926d16ff2bb101325f933baceccc2142a3dafa6aad31",
+      "sha256": "ea1cd4c5ea31f3e38d409e41357f55b5f9da601c7d5af6eb6bb5ad381ddd4c0c",
       "executable": false
     },
     "composition.lock.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ef9a552b5b224efad302db49c2da2d938c7a3d36aeefc87adb649dd4ade45455",
+      "sha256": "e48732a00817478a9470d69498ea15bacd606cf3b7484562090399ec1ab01726",
       "executable": false
     },
     "deploy-demo.json": {
@@ -816,7 +816,7 @@
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
-      "sha256": "3e4f2ae6900db2464124b94747467038acd6647ace38a4b0f7a97cf6e465af9a",
+      "sha256": "76eebd8659fb7c43438280dd59697edd85b77bbc003eb5f9972b8104201ca90c",
       "executable": false
     },
     "public/auth-assets/auth.css": {
@@ -2236,7 +2236,7 @@
       "executable": false
     },
     "src/auth/saml/apps.mjs": {
-      "sha256": "a2b89e810985122762eeea945c4876fc80ad655a8492d8131af73041c9206b30",
+      "sha256": "5406b20dbd43558098a6d485d2579688703a52da76873414196ad06bd660d42f",
       "executable": false
     },
     "src/auth/saml/assertion.mjs": {
@@ -3688,7 +3688,7 @@
       "executable": false
     },
     "src/ui/pages/agents.ts": {
-      "sha256": "0aff8d5a438b387aa6976ff242d2747630c28737a1527c00bf11100002dc7aec",
+      "sha256": "9e1d323ea9dcbff83aff61131c6a72342c26b6aa6cdbd7ca16a67f07168c2d5b",
       "executable": false
     },
     "src/ui/pages/apps.ts": {
@@ -3852,7 +3852,7 @@
       "executable": false
     },
     "tests/auth/agent-saml-setup-flow.mjs": {
-      "sha256": "b747e32c613c2659ab2bc5d1f39d25522a8cb38fc21c863f64e85bda4d13d79e",
+      "sha256": "ac5b223f1a6da3d3c98912d0e5a9f8c92233d9b97074047eb02081c4cab1cb2f",
       "executable": false
     },
     "tests/auth/agents-helpers.mjs": {
@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "tests/auth/saml.test.mjs": {
-      "sha256": "105107f10ec181ebf5455d850ebba5957a5b3c1eef9ff289230d783a4539d3f3",
+      "sha256": "437605ade020f7779b89ec459470688778386fa7a6f2662c0e5eb7a6b9de473f",
       "executable": false
     },
     "tests/auth/scim-server.mjs": {
@@ -4300,7 +4300,7 @@
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
-      "sha256": "5a3ffd1abe0cfa8f7199eaf462d93716106e6a988df70598880e27a8a558ba26",
+      "sha256": "f88426a84cebbf0b4ab7fbcabb13f8e62af71475910be99c3cd89738f6f87a85",
       "executable": false
     },
     "tests/integration/automations-browser.test.mjs": {

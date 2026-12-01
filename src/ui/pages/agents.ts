@@ -110,7 +110,10 @@ const review = (model: AuthPageModel, proposal: AgentProposal): string => {
   const current = proposal.fresh?.samlSetup
     ? effectList([['Entity ID', proposal.fresh.samlSetup.inUse ? 'In use in Company Apps' : 'Available']])
     : proposal.fresh ? effectRows(proposal.fresh) : ''
-  const next = saml && proposal.status === 'done' ? '<p>Assign employees in <a href="/app/apps">Company Apps</a> and test sign-in from the service provider.</p>' : ''
+  const next = saml && proposal.status === 'done'
+    ? '<p>Configure the service provider with Auth’s IdP metadata from <a href="/app/apps">Company Apps</a>. Then assign a test employee and verify their sign-in from the service provider.</p>'
+    : saml && (proposal.outcome?.reason === 'stale' || (open && !proposal.unchanged))
+      ? '<p>Review the app that uses this entity ID in <a href="/app/apps">Company Apps</a>.</p>' : ''
   return `<section class="panel proposal-review" aria-labelledby="proposal-heading"><div class="panel-header"><div><h2 id="proposal-heading">${escape(kindName(proposal.kind))}: ${escape(target(proposal.effect))}</h2><p>Filed by the key ${escape(proposal.key_label)} (accountable: ${escape(proposal.key_owner_email)}) ${timeElement(proposal.created_at)}. ${open ? `Expires ${timeElement(proposal.expires_at)}.` : ''}</p></div>${proposalState(proposal)}</div><blockquote class="agent-reason"><span class="data-meta">Agent’s reason</span><p>${escape(proposal.reason)}</p></blockquote>${keyNote}${open ? changed : ''}<div class="section-grid"><section class="panel" aria-labelledby="effect-filed"><h3 id="effect-filed">When filed</h3>${effectRows(proposal.effect)}</section><section class="panel" aria-labelledby="effect-now"><h3 id="effect-now">Now</h3>${current}${next}</section></div>${actions}</section>`
 }
 

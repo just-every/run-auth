@@ -22,7 +22,7 @@ Certificates roll over with overlap: **Publish a new certificate** adds it to th
 
 1. As the owner, open **Agents → Authorize SAML setup**. Enter the service provider’s entity ID and mint a scoped key. Share the key with the agent through its environment.
 2. Have the agent POST JSON to the preparer endpoint shown on Agents with `Authorization: Preparer <key>`. Send `kind: "create_saml_app"`, the service provider’s XML in `metadata`, a one-line `reason`, and optionally a `name`. The response links to the proposal. GET on the same endpoint shows the key’s own proposals.
-3. Review the consumer URLs, certificates, signing and attribute settings on Agents. Approve with your passkey after confirming your email in the same browser within the last ten minutes. If the entity ID has since been registered, review the existing configuration on Company Apps.
+3. Review the consumer URLs, certificates, signing, attribute settings and metadata notes on Agents. Auth lists settings that need manual configuration, including requested attributes and assertion encryption. Approve with your passkey after confirming your email in the same browser within the last ten minutes. If the entity ID has since been registered, review the existing configuration on Company Apps.
 4. Configure the service provider to trust Auth’s IdP metadata, assign a test employee on Company Apps, and start sign-in from the service provider. Approval creates the app with no assignments.
 
 ## OpenID Connect apps (general profile)

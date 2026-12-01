@@ -11,6 +11,12 @@ export const SOURCES=['email','name','first_name','last_name','person_id','role'
 const bindingName=uri=>Object.entries(BINDINGS).find(([,u])=>u===uri)?.[0]??null;
 const formatName=uri=>Object.entries(FORMATS).find(([,u])=>u===uri)?.[0]??null;
 const flag=v=>v===true||v==='true'||v==='on'||v==='1'||v===1;
+function metadataFlag(element,name) {
+ const value=attr(element,name)?.trim();
+ if(value===undefined||value==='false'||value==='0')return false;
+ if(value==='true'||value==='1')return true;
+ fail('invalid_metadata_boolean');
+}
 
 // The service provider's own metadata document (pasted, never fetched).
 export function readMetadata(xml) {
@@ -22,13 +28,30 @@ export function readMetadata(xml) {
  for(const e of children(sp,'AssertionConsumerService',NS.md)) {
   const binding=bindingName(attr(e,'Binding'));
   if(!binding){notes.push(`Assertion consumer ${attr(e,'Location')} uses ${attr(e,'Binding')}, which Auth does not support; it is not used.`);continue;}
-  acs.push({url:attr(e,'Location'),binding,index:Number(attr(e,'index')??acs.length),isDefault:attr(e,'isDefault')==='true'});
+  const rawIndex=attr(e,'index')?.trim(),index=rawIndex===undefined?acs.length:Number(rawIndex);
+  if((rawIndex!==undefined&&!/^\+?\d+$/.test(rawIndex))||!Number.isSafeInteger(index)||index>65535||acs.some(a=>a.index===index))fail('invalid_acs_index');
+  acs.push({url:attr(e,'Location'),binding,index,isDefault:metadataFlag(e,'isDefault')});
  }
- const slo=children(sp,'SingleLogoutService',NS.md).map(e=>({url:attr(e,'Location'),responseUrl:attr(e,'ResponseLocation'),binding:bindingName(attr(e,'Binding'))})).find(e=>e.binding)??null;
- const certs=use=>children(sp,'KeyDescriptor',NS.md).filter(k=>!attr(k,'use')||attr(k,'use')===use).map(k=>textOf(child(child(child(k,'KeyInfo',NS.ds)??{children:[]},'X509Data',NS.ds)??{children:[]},'X509Certificate',NS.ds)).replace(/\s+/g,'')).filter(Boolean);
+ const logoutServices=children(sp,'SingleLogoutService',NS.md);
+ const slo=logoutServices.map(e=>({url:attr(e,'Location'),responseUrl:attr(e,'ResponseLocation'),binding:bindingName(attr(e,'Binding'))})).find(e=>e.binding)??null;
+ if(logoutServices.length>(slo?1:0))notes.push(slo
+  ? 'Auth uses the first supported single logout endpoint and skips the other advertised endpoints.'
+  : 'Auth skips the advertised single logout endpoints because it supports only HTTP-POST and HTTP-Redirect.');
+ const keys=children(sp,'KeyDescriptor',NS.md).map(k=>{
+  const info=child(k,'KeyInfo',NS.ds),data=info?children(info,'X509Data',NS.ds):[];
+  const certificates=data.flatMap(d=>children(d,'X509Certificate',NS.ds));
+  return {use:attr(k,'use'),certificate:textOf(certificates[0]).replace(/\s+/g,''),count:certificates.length};
+ });
+ if(keys.some(k=>k.count>1))notes.push('Auth uses only the first certificate in each key descriptor. Publish each additional signing key in its own descriptor.');
+ const certs=use=>keys.filter(k=>k.certificate&&(!k.use||k.use===use)).map(k=>k.certificate);
+ const encryptionCertificates=certs('encryption');
+ if(encryptionCertificates.length>1)notes.push('Auth uses the first advertised encryption certificate and skips the others.');
  const formats=children(sp,'NameIDFormat',NS.md).map(e=>textOf(e).trim());
+ const supportedFormats=formats.map(formatName).filter(Boolean);
  for(const f of formats)if(!formatName(f))notes.push(`NameID format ${f} is not supported; Auth offers persistent, emailAddress, unspecified and transient.`);
- return {entityId:attr(entity,'entityID'),acs,slo,signingCertificates:certs('signing'),encryptionCertificate:certs('encryption')[0]??null,nameIdFormat:formats.map(formatName).find(Boolean)??null,wantAssertionsSigned:attr(sp,'WantAssertionsSigned')==='true',authnRequestsSigned:attr(sp,'AuthnRequestsSigned')==='true',notes};
+ if(supportedFormats.length>1)notes.push(`Auth uses the first supported NameID format (${supportedFormats[0]}) and skips the other advertised formats.`);
+ if(children(sp,'AttributeConsumingService',NS.md).length)notes.push('Auth does not import requested attributes. Review and configure attribute mappings in Company Apps before assigning employees.');
+ return {entityId:attr(entity,'entityID'),acs,slo,signingCertificates:certs('signing'),encryptionCertificate:encryptionCertificates[0]??null,nameIdFormat:supportedFormats[0]??null,wantAssertionsSigned:metadataFlag(sp,'WantAssertionsSigned'),authnRequestsSigned:metadataFlag(sp,'AuthnRequestsSigned'),notes};
 }
 
 export function endpoint(ctx,value,label) {
@@ -72,6 +95,7 @@ export function appSettings(ctx,data) {
  const launchUrl=data.launchUrl?endpoint(ctx,data.launchUrl,'launch_url'):null;
  if(!slo)notes.push('No single logout endpoint: signing out of Auth does not sign people out of this app.');
  if(!signingCertificates.length)notes.push('No signing certificate: Auth cannot verify this app\'s requests, so its sign-out requests are refused.');
+ if(meta?.encryptionCertificate&&!encryption)notes.push('The metadata includes an encryption certificate. To encrypt assertions, choose an encryption algorithm in Company Apps before assigning employees.');
  if(meta?.wantAssertionsSigned&&sign==='response')notes.push('The app asks for signed assertions; choose Assertion or Both.');
  if(digest==='sha1')notes.push('RSA-SHA1 is enabled for this app as a named compatibility exception.');
  return {name,entityId,acs,slo,signingCertificates,encryptionCertificate,nameIdFormat,nameIdSource,sign,digest,sha1Exception,encryption,wantRequestsSigned,idpInitiated:flag(data.idpInitiated),relayState,attributes:parseAttributes(data.attributes??(meta?[{name:'email',source:'email'},{name:'name',source:'name'}]:[])),launchUrl,notes};

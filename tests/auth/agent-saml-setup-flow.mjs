@@ -38,6 +38,9 @@ export async function scopedSamlSetupFlow(t) {
  assert.equal((await result(await fileSetup(r,key,{metadata:metadata.replace(ENTITY,'https://other.example.test/saml')}),403)).error,'preparer_scope_refused');
  assert.equal((await result(await fileSetup(r,key,{metadata:metadata.replace(ACS,'http://expenses.example.test/acs')}),400)).error,'invalid_acs_url');
  assert.equal((await result(await fileSetup(r,key,{metadata:'<!DOCTYPE EntityDescriptor>'+metadata}),400)).error,'invalid_saml_xml');
+ assert.equal((await result(await fileSetup(r,key,{metadata:metadata.replace('index="0"','index="65536"')}),400)).error,'invalid_acs_index');
+ assert.equal((await result(await fileSetup(r,key,{metadata:metadata.replace('WantAssertionsSigned="true"','WantAssertionsSigned="yes"')}),400)).error,'invalid_metadata_boolean');
+ assert.equal((await result(await fileSetup(r,key,{metadata:metadata.replace('WantAssertionsSigned="true"','AuthnRequestsSigned="1"')}),400)).error,'signing_certificate_required');
  assert.equal((await result(await fileSetup(r,key,{attributes:[{name:'groups',source:'groups'}]}),400)).error,'invalid_saml_setup_fields');
  assert.equal((await result(await r.call('/api/auth/agents/renew',post({keyId},admin.cookie)),403)).error,'owner_required');
  assert.equal((await result(await preparer(r,key),200)).proposals.length,0);

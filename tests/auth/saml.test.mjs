@@ -7,6 +7,42 @@ import {samlInstall,spCredentials,idpCertificates,serviceProvider,metadataOf,add
 
 const FORMAT={persistent:'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent',emailAddress:'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',unspecified:'urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified',transient:'urn:oasis:names:tc:SAML:2.0:nameid-format:transient'};
 
+test('Company Apps round-trips SAML metadata fields and reports settings left for manual setup',async t=>{
+ const r=await samlInstall(t),idpCerts=await idpCertificates(r);
+ const sp=await spCredentials('metadata.example.com'),overlap=await spCredentials('metadata rollover'),decryption=await spCredentials('metadata encryption');
+ const entity='https://metadata.example.com',saml=serviceProvider(r,{entity,idpCerts,sp,decryption,format:FORMAT.emailAddress});
+ const extraCert=`<KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>${overlap.certBase64}</X509Certificate></X509Data></KeyInfo></KeyDescriptor>`;
+ const binding='urn:oasis:names:tc:SAML:2.0:bindings:';
+ const metadata=metadataOf(saml,sp,decryption)
+  .replace(/(AuthnRequestsSigned|WantAssertionsSigned)="true"/g,'$1="1"')
+  .replace('isDefault="true"','isDefault="0"')
+  .replace('Location="'+entity+'/slo"','Location="'+entity+'/slo" ResponseLocation="'+entity+'/slo-response"')
+  .replace('</SPSSODescriptor>',`${extraCert}
+    <SingleLogoutService Binding="${binding}HTTP-Redirect" Location="${entity}/other-slo"/>
+    <NameIDFormat>${FORMAT.transient}</NameIDFormat>
+    <AssertionConsumerService Binding="${binding}HTTP-Redirect" Location="${entity}/secondary" index="9" isDefault="1"/>
+    <AttributeConsumingService index="1"><ServiceName xml:lang="en">Expenses</ServiceName><RequestedAttribute Name="cost_center"/></AttributeConsumingService>
+   </SPSSODescriptor>`);
+ const created=await addApp(r,{metadata,assign:[]});
+ for(const note of [/skips the other advertised endpoints/,/skips the other advertised formats/,/does not import requested attributes/,/choose an encryption algorithm/]) {
+  assert.ok(created.notes.some(text=>note.test(text)),`missing metadata note ${note}`);
+ }
+ const exported=await r.call('/api/auth/company-apps/metadata?id='+created.id,{cookie:r.owner.cookie});
+ assert.equal(exported.status,200);
+ const xml=await exported.text();
+ const imported=await addApp(r,{metadata:xml,entityId:'https://round-trip.example.com',assign:[]});
+ const settings=async id=>r.db.prepare('SELECT acs,slo,sp_certificates,encryption_certificate,name_id_format,sign,want_requests_signed FROM auth_apps WHERE id=?').bind(id).first();
+ const source=await settings(created.id);
+ assert.deepEqual(await settings(imported.id),source);
+ assert.deepEqual(JSON.parse(source.sp_certificates),[sp.certBase64,overlap.certBase64]);
+ assert.equal(source.encryption_certificate,decryption.certBase64);
+ assert.deepEqual(JSON.parse(source.slo),{url:entity+'/slo',binding:'post',responseUrl:entity+'/slo-response'});
+ assert.deepEqual(JSON.parse(source.acs).at(-1),{url:entity+'/secondary',binding:'redirect',index:9,isDefault:true});
+ assert.equal(source.name_id_format,'emailAddress');
+ assert.equal(source.sign,'both');
+ assert.equal(source.want_requests_signed,1);
+});
+
 test('an assigned employee signs in to a SAML app over both request bindings, with each NameID format, signature placement and algorithm',async t=>{
  const r=await samlInstall(t),idpCerts=await idpCertificates(r),sp=await spCredentials('sp.example.com');
  const cases=[['persistent','response','sha256','HTTP-Redirect'],['emailAddress','assertion','sha512','HTTP-POST'],['unspecified','both','sha256','HTTP-POST'],['transient','both','sha512','HTTP-Redirect'],['persistent','response','sha512','HTTP-POST'],['emailAddress','assertion','sha256','HTTP-Redirect']];
