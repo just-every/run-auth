@@ -138,6 +138,18 @@ export async function leaverTimelinessFlow(t) {
  r.now=from+29*60000;
  assert.equal((await r.call('/',{action:'maintain'})).status,200);
  r.now=from+2*hour;
+ const laterVerifiedAt=r.now+120000;
+ await r.db.prepare(`CREATE TRIGGER synthetic_timing_write_failure BEFORE INSERT ON auth_activity_details
+  WHEN json_extract(NEW.detail,'$.verifiedAt') IS NOT NULL
+   AND EXISTS(SELECT 1 FROM auth_activity WHERE id=NEW.activity_id AND event='offboarding_scim' AND subject_id='later')
+  BEGIN SELECT RAISE(ABORT,'synthetic_timing_write_failure'); END;`).run();
+ try {
+  assert.equal((await r.call('/',{action:'maintain'})).status,500);
+  assert.ok(![...secondary.users.values()].some(user=>user.externalId==='later'),'the remote delete succeeded before the storage interruption');
+  assert.equal((await r.db.prepare("SELECT state FROM auth_scim_accounts WHERE subject_id='later' AND app_id=?").bind(expenses.id).first()).state,'active');
+ } finally {await r.db.exec('DROP TRIGGER synthetic_timing_write_failure');}
+ await r.restart();
+ r.now=laterVerifiedAt;
  assert.equal((await r.call('/',{action:'maintain'})).status,200);
  assert.equal([...primary.users.values()].find(user=>user.externalId==='fast').active,false);
  assert.equal([...primary.users.values()].find(user=>user.externalId==='held').active,true);
@@ -195,7 +207,7 @@ export async function leaverTimelinessFlow(t) {
   }
  }
  assert.equal(people.fast.fullDeprovisionAt,timestamp(from+29*60000));
- assert.equal(people.later.fullDeprovisionAt,timestamp(from+2*hour));
+ assert.equal(people.later.fullDeprovisionAt,timestamp(laterVerifiedAt));
  assert.equal(people.held.fullDeprovisionAt,'unknown');
  assert.deepEqual(JSON.parse(people.held.unresolvedApps),['Payroll, US']);
  assert.deepEqual([people.fast.completedWithin1Hour,people.later.completedWithin1Hour,people.later.completedWithin24Hours,people.held.completedWithin24Hours],
@@ -207,7 +219,7 @@ export async function leaverTimelinessFlow(t) {
  const next=await result(await r.call(path+`?from=${nextDate}`,{cookie:owner.cookie}));
  assert.deepEqual(next.rows.map(row=>row.personId).sort(),['after','fast']);
  assert.equal(next.rows.find(row=>row.personId==='fast').localDenialAt,timestamp(from+day));
- assert.equal((await activity(r,'person_rehired')).find(row=>row.subject_id==='fast').created_at,from+2*hour);
+ assert.equal((await activity(r,'person_rehired')).find(row=>row.subject_id==='fast').created_at,laterVerifiedAt);
 
  // These are the report inputs that the Auth archive excludes and retains.
  const portable=portableTables();

@@ -62,7 +62,8 @@ export async function desiredPerson(ctx,appId,personId) {
 const includesValue=(remote,desired)=>desired&&typeof desired==='object'?Object.entries(desired).every(([k,v])=>includesValue(remote?.[k],v)):remote===desired;
 const sameUser=(remote,desired,mapped)=>remote&&remote.active===true&&remote.userName===desired.userName&&remote.externalId===desired.externalId&&includesValue(remote,mapped??{})&&(remote.roles??[]).map(r=>r.value).join()===(desired.roles??[]).map(r=>r.value).join();
 const account=(ctx,appId,type,id)=>one(ctx,'SELECT * FROM auth_scim_accounts WHERE app_id=? AND subject_type=? AND subject_id=?',appId,type,id);
-const saveAccount=(ctx,appId,type,id,remote,state)=>run(ctx,'INSERT INTO auth_scim_accounts(app_id,subject_type,subject_id,remote_id,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(app_id,subject_type,subject_id) DO UPDATE SET remote_id=excluded.remote_id,state=excluded.state,updated_at=excluded.updated_at',appId,type,id,remote,state,ctx.now());
+const accountWrite=(ctx,appId,type,id,remote,state)=>ctx.db.prepare('INSERT INTO auth_scim_accounts(app_id,subject_type,subject_id,remote_id,state,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(app_id,subject_type,subject_id) DO UPDATE SET remote_id=excluded.remote_id,state=excluded.state,updated_at=excluded.updated_at').bind(appId,type,id,remote,state,ctx.now());
+const saveAccount=(...args)=>accountWrite(...args).run();
 
 // Outcome: {verified, operation} or {retry|fail|block, response|error}. `wrote` marks dispatch.
 async function applyPerson(ctx,connector,ob,wrote) {
@@ -96,21 +97,22 @@ async function applyPerson(ctx,connector,ob,wrote) {
  }
  if(!held||held.state==='deleted')return {verified:true,operation:'none'};
  const path=userPath(held.remote_id);
+ const removed=(operation,state)=>({verified:true,operation,accountUpdate:accountWrite(ctx,appId,'person',ob.subject_id,held.remote_id,state)});
  if(connector.deprovision==='delete') {
-  await wrote(true);const removed=await scim(ctx,connector,'DELETE',path);
-  if(!ok(removed)&&removed.status!==404)return retryable(removed)?{retry:removed}:{fail:removed};
+  await wrote(true);const response=await scim(ctx,connector,'DELETE',path);
+  if(!ok(response)&&response.status!==404)return retryable(response)?{retry:response}:{fail:response};
   const read=await scim(ctx,connector,'GET',path);
   if(read.status!==404)return retryable(read)||ok(read)?{retry:read,error:'remote_account_still_present'}:{fail:read};
-  await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'deleted');return {verified:true,operation:'delete'};
+  return removed('delete','deleted');
  }
  await wrote(true);const patched=await scim(ctx,connector,'PATCH',path,{schemas:[PATCH],Operations:[{op:'replace',value:{active:false}}]});
- if(patched.status===404){await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'deleted');return {verified:true,operation:'deactivate'};}
+ if(patched.status===404)return removed('deactivate','deleted');
  if(!ok(patched))return retryable(patched)?{retry:patched}:{fail:patched};
  const read=await scim(ctx,connector,'GET',path);
- if(read.status===404){await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'deleted');return {verified:true,operation:'deactivate'};}
+ if(read.status===404)return removed('deactivate','deleted');
  if(!ok(read))return retryable(read)?{retry:read}:{fail:read};
  if(read.body?.active!==false)return {retry:read,error:'remote_account_still_active'};
- await saveAccount(ctx,appId,'person',ob.subject_id,held.remote_id,'inactive');return {verified:true,operation:'deactivate'};
+ return removed('deactivate','inactive');
 }
 
 async function applyGroup(ctx,connector,ob,wrote) {
@@ -169,15 +171,19 @@ export async function dispatch(ctx,appId=null) {
     .bind(outcome.operation,wroteAt,now,now,ob.id)
    : ctx.db.prepare('UPDATE auth_provisioning SET state=?,dispatched_at=?,attempts=attempts+1,next_attempt_at=?,last_status=?,last_error=?,claimed_until=NULL WHERE id=?')
     .bind(outcome.retry?'pending':outcome.block?'blocked':'failed',wroteAt,now+delay(ob,outcome.retry),status,error,ob.id);
+  // A retry must still be able to verify a remote delete if recording the
+  // result fails. Do not mark its local SCIM account deleted before that batch.
+  const statements=outcome.accountUpdate?[outcome.accountUpdate,update]:[update];
   if(episode && (outcome.verified || ob.dispatched_at===null)) {
    const timing=JSON.stringify({terminationId:episode.id,appId:ob.app_id,eventAt:ob.event_at,
     dispatchedAt:removalAt,verifiedAt:outcome.verified?now:null});
-   await ctx.db.batch([update,ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+   statements.push(ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
     SELECT NULL,'offboarding_scim',?,? WHERE changes()>0 AND EXISTS(SELECT 1 FROM auth_apps WHERE id=?)
     AND NOT EXISTS(SELECT 1 FROM auth_activity WHERE subject_id=? AND event IN ('person_rehired','person_terminated') AND id>?)`)
     .bind(ob.subject_id,now,ob.app_id,ob.subject_id,episode.id),ctx.db.prepare(
-    'INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE changes()>0').bind(timing)]);
-  } else await update.run();
+    'INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE changes()>0').bind(timing));
+  }
+  if(statements.length===1)await update.run();else await ctx.db.batch(statements);
   await run(ctx,`UPDATE auth_scim_connectors SET ${outcome.verified?'last_success_at=?,last_error=NULL':'last_error=?'} WHERE app_id=?`,outcome.verified?now:error,ob.app_id);
   // A person's new account may complete a pushed group's membership.
   if(outcome.verified&&ob.subject_type==='person'&&connector.push_groups&&outcome.operation!=='none')for(const g of await all(ctx,"SELECT a.principal_id AS id FROM auth_app_assignments a JOIN auth_group_members m ON m.group_id=a.principal_id WHERE a.app_id=? AND a.principal_type='group' AND m.person_id=?",ob.app_id,ob.subject_id))await requeueGroup(ctx,ob.app_id,g.id);
