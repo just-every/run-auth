@@ -37,6 +37,7 @@ export interface Bindings {
  RER_MANAGEMENT_ORIGIN?: string
  OWNER_EMAIL: string
  AUTH_UPSTREAM_PROVIDERS?: string
+ AUTH_DESKTOP_SSO?: string
  // RER Managed: public keys (JSON object kid -> JWK) whose signed link approvals this install accepts.
  RER_LINK_APPROVAL_KEYS?: string
  RER_OWNER_CLAIM_ISSUER?: string
@@ -66,7 +67,7 @@ export function operatorAuth(env: Bindings) {
 }
 export function identityAuth(original: Bindings, allowDevSession?: AuthRuntimeOptions['allowDevSession'], waitUntil?: (work: Promise<unknown>) => void) {
  const env = runtimeBindings(original)
- return createAuthRuntime({ mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
+ return createAuthRuntime({ mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, desktopSso: env.AUTH_DESKTOP_SSO, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
   const sender = operatorMail({ ...env, DB: store?.db ?? env.DB })
   if (!sender || !env.MAIL_FROM) throw new Error('Auth mail is not configured')
   return sender.send({ ...message, deliveryId: message.deliveryId, from: env.MAIL_FROM, to: [message.to], headers: {} })
@@ -146,19 +147,24 @@ export async function authResponse(request: Request, original: Bindings, executi
   const returnTo = searchParams.get('returnTo') ?? undefined
   const reproof = searchParams.get('reproof') ?? undefined
   const stepup = searchParams.get('stepup') ?? undefined
+  const reauthenticate = searchParams.get('reauth') === '1'
   const passwordRecoveryRequested = stepup === undefined && reproof === undefined && searchParams.get('password-recovery') === '1'
   const passwordEntry = await auth.passwordEntry(request, passwordRecoveryRequested)
   const passwordRecovery = passwordRecoveryRequested && passwordEntry.enabled
   // An existing session only sees the sign-in form for renewed proof or a passkey step-up.
-  if (signedIn && !passwordRecovery && reproof === undefined && stepup === undefined) {
+  if (signedIn && !reauthenticate && !passwordRecovery && reproof === undefined && stepup === undefined) {
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const requested = searchParams.get('lang')
   const selected = isDisplayLanguage(requested) ? requested : language
   const countryStepUp = stepup === 'country'
-  const providers = countryStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
+  const passkeyStepUp = stepup === 'passkey'
+  const desktopUnavailable = searchParams.get('desktop') === 'unavailable'
+  const desktopOrigin = !reproof && !stepup && !reauthenticate && !desktopUnavailable && !passwordRecovery ? auth.desktopConnectorOrigin() : null
+  const notice = desktopUnavailable ? 'Company desktop sign-in could not be completed. Try another sign-in method.' : undefined
+  const providers = countryStepUp || passkeyStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
   const passwordEnabled = reproof === undefined && (stepup === undefined || stepup === '1' && passwordEntry.enabled) && await auth.passwordSignInEnabled()
-  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo, reproof, stepup, providers, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo, reproof, stepup, reauthenticate, providers, notice, desktopSso: Boolean(desktopOrigin), passkeyStepUp, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, [...providers.flatMap(provider => provider.authorizationOrigins), ...(desktopOrigin ? [desktopOrigin] : [])])
   if (isDisplayLanguage(requested) && request.method === 'GET') response.headers.append('set-cookie', previewLanguageCookie(auth.context, requested))
   return response
  }

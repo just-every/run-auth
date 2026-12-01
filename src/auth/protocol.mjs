@@ -3,7 +3,7 @@ import {appAccessGuard,appAccess} from './onboarding/gate.mjs';
 import {invokeHooks} from './hooks/index.mjs';
 import {recheckIssuance} from './hooks/fences.mjs';
 import {permitsSession} from './domain-policy.mjs';
-import {beginAuthorizationLogin,authorizationLogin,completedAuthorizationLogin} from './authorization-login.mjs';
+import {activeSignIn,beginAuthorizationLogin,authorizationLogin,completedAuthorizationLogin,desktopSession,matchesPasskeyStepUp} from './authorization-login.mjs';
 import {createLocalJWKSet,jwtVerify} from 'jose';
 import {AuthError,random,hash,one,run,session,json,fail,validateClientOrigin,EMAIL_MAX_AGE,audit,b64,utf8} from './core.mjs';
 import {signToken,pairwiseSubject,activeSigningKey,TOKEN_SECONDS,SIGNING_ALGORITHMS} from './keys.mjs';
@@ -43,8 +43,9 @@ export async function authorize(ctx,request,login=null) {
   (prompts.includes('none')&&prompts.length!==1)||
   (age!==null&&(!/^\d+$/.test(age)||!Number.isSafeInteger(Number(age)))))return error('invalid_request');
  const maxAge=age===null?null:Number(age),s=await session(ctx,request);
+ if(login?.passkeyPersonId&&!matchesPasskeyStepUp(s,login.passkeyPersonId))return error('access_denied');
  const freshlyAuthenticated=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt&&
-  (!login.reauthenticate||JSON.parse(s.amr).some(method=>['email','hwk','pwd'].includes(method)));
+  (!login.reauthenticate||activeSignIn(s));
  const authenticationAge=s?Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000):Infinity;
  const reauthenticate=Boolean(login?.reauthenticate)||prompts.includes('login')||maxAge===0||(maxAge!==null&&maxAge>0&&authenticationAge>maxAge);
  const needsLogin=!s||(!freshlyAuthenticated&&(login?.reauthenticate||prompts.includes('login')||maxAge===0))||
@@ -54,7 +55,10 @@ export async function authorize(ctx,request,login=null) {
   return beginAuthorizationLogin(ctx,request,s,reauthenticate);
  }
  if(!await appAccess(ctx,s))return error('access_denied');
- if(!await factorAssurance(ctx,s,c.id))return error('interaction_required');
+ if(!await factorAssurance(ctx,s,c.id)) {
+  if(desktopSession(s)&&!login?.passkeyPersonId&&!prompts.includes('none'))return beginAuthorizationLogin(ctx,request,s,true,{passkeyPersonId:s.person_id});
+  return error('interaction_required');
+ }
  const proof=await one(ctx,'SELECT verified_at FROM auth_emails WHERE person_id=?',s.person_id);
  if(!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE) {
   if(prompts.includes('none'))return error('login_required');

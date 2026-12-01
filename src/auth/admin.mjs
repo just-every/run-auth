@@ -58,7 +58,7 @@ export async function model(ctx,request,page='account') {
   all(ctx,'SELECT id,recovery_id,message,created_at FROM auth_notices WHERE session_id=? ORDER BY created_at DESC',s.id),
   all(ctx,isAdmin?'SELECT r.*,p.email FROM auth_recoveries r JOIN oa_operators p ON p.id=r.person_id WHERE r.cancelled_at IS NULL AND r.completed_at IS NULL':'SELECT * FROM auth_recoveries WHERE person_id=? AND cancelled_at IS NULL AND completed_at IS NULL',...(isAdmin?[]:[s.person_id])),
  ]);
- const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':amr.includes('pwd')?'password':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
+ const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':amr.includes('pwd')?'password':amr.includes('kerberos')?'kerberos':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
  if(isAdmin) {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([

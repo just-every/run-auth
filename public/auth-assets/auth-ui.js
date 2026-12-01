@@ -118,6 +118,8 @@
     person_already_exists: 'This person already exists. Review their People entry. If suspended, prepare a Restore person proposal on Agents before inviting again.',
     no_passkeys: 'Register a passkey before requesting recovery.',
     passkey_admin_required: 'Sign in with a passkey to use administrator actions.',
+    step_up_session_required: 'Sign in from your company desktop again, then continue with a passkey.',
+    step_up_passkey_unavailable: 'This app requires a registered passkey. Open Sign-in methods to set one up.',
     passkey_required: 'Sign in with a passkey before adding another passkey.',
     recovery_already_pending: 'A recovery request is already pending for this account.',
     recovery_unavailable: 'That recovery request is no longer available.',
@@ -400,7 +402,7 @@
     showStatus(signInCopy?.waiting ?? 'Waiting for your passkey…')
     try {
       const returnTo = localPath(button.dataset.returnTo)
-      const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo })
+      const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo, ...(button.hasAttribute('data-desktop-step-up') ? { desktopStepUp: true } : {}) })
       const credential = await navigator.credentials.get({ publicKey: requestOptions(started.options) })
       if (!credential) throw new Error('No passkey was selected.')
       const result = await requestJSON('/auth/identity/passkeys/authenticate/verify', {

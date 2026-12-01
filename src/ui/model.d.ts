@@ -423,6 +423,9 @@ export interface SignInPageModel {
   providers?: AuthProvider[]
   branding?: SignInBranding | null
   passwordEnabled?: boolean
+  desktopSso?: boolean
+  passkeyStepUp?: boolean
+  reauthenticate?: boolean
 }
 
 export interface AdminService { id:string;clientId:string;name:string;purpose:string;ownerId:string;ownerEmail:string|null;ownerName:string|null;jwks:{keys:Array<{kid?:string;alg?:string;kty:string}>};scopes:string[];resources:Record<'people'|'groups'|'apps',string[]>;allowedIps:string[];revision:number;createdAt:number;expiresAt:number;revokedAt:number|null;suspendedAt:number|null;lastUsedAt:number|null;suspensionReason:string|null;status:'active'|'suspended'|'expired'|'revoked' }

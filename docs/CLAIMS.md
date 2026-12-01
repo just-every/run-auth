@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 60; missing: 8; total: 105.
+Done: 37; partial: 61; missing: 7; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Done: 37; partial: 60; missing: 8; total: 105.
 | AUTH-SOCIAL-001 | Controlled external identity sign-in | partial |
 | AUTH-LEGACY-001 | LDAP, Active Directory and RADIUS access | missing |
 | AUTH-DEVICE-001 | Device identity and trust | partial |
-| AUTH-DESKTOP-001 | Sign in to the computer with company identity | missing |
+| AUTH-DESKTOP-001 | Sign in to the computer with company identity | partial |
 | AUTH-GATEWAY-001 | On-premises web apps through an access gateway | partial |
 | AUTH-PRIVILEGED-001 | Server and SSH access without standing keys | partial |
 | AUTH-GRANTS-001 | App roles, APIs and service identities | done |

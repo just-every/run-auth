@@ -1,6 +1,8 @@
 import {trustedCountry} from './factors/country.mjs';
 import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factors/network-zones.mjs';
 import {DEVICES,deviceAction,devicesRead} from './devices/routes.mjs';
+import {desktopConfiguration,desktopStart,desktopReturn,desktopComplete} from './federation/desktop.mjs';
+import {DESKTOP_PATH} from './federation/desktop-protocol.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
 import {passwordSignInEnabled,passwordSignIn} from './factors/password.mjs';
@@ -101,6 +103,7 @@ function scopedRuntime(options) {
    if(path.startsWith('/api/auth/admin/v1'))return await adminApi(ctx,request);
    if(path==='/api/auth/preparer')return await preparer(ctx,request);
    if(request.method==='GET') {
+    if(path===DESKTOP_PATH+'/return')return desktopReturn(ctx);
     if(path==='/api/auth/temporary-passes')return json(await temporaryPassesModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/onboarding'){await requireSession(ctx,request,true);return json(await onboardingModel(ctx));}
     if(path===AUTOMATIONS_READ)return await automationsRead(ctx,request);
@@ -168,6 +171,8 @@ function scopedRuntime(options) {
     if(path==='/auth/identity/password/sign-in')return await passwordSignIn(ctx,request,data);
     if(path==='/auth/identity/password/options')return await passwordRecovery(ctx,request,'options',data);
     if(path==='/auth/identity/password/verify')return await passwordRecovery(ctx,request,'verify',data);
+    if(path===DESKTOP_PATH+'/start')return await desktopStart(ctx,request,data);
+    if(path===DESKTOP_PATH+'/complete')return await desktopComplete(ctx,request,data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);
@@ -261,6 +266,7 @@ export function createAuthRuntime(options) {
  };
  return {context:root,
   async passwordSignInEnabled(){return passwordSignInEnabled(await organizationContext(root,options.organizationId??'root'));},
+  desktopConnectorOrigin(){return desktopConfiguration({...root,organizationId:options.organizationId??'root'})?.connectorOrigin??null;},
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async signInBranding(request){return publishedSignInBranding((await select(request)).ctx);},
   async signInLanguage(request){const selected=await select(request);return signInLanguage(await resolveProviders(selected.ctx),selected.request);},

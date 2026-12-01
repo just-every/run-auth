@@ -1,3 +1,4 @@
+import {DESKTOP_PATH} from '../federation/desktop-protocol.mjs';
 import {all,auditDetail,bindingName,cookie,hash,json,limitState,one,random,requireSession,run,session,fail} from '../core.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 
@@ -34,6 +35,7 @@ export async function configureAbuse(ctx,request,data) {
 }
 function door(path) {
  if(path==='/auth/identity/password/options'||path==='/auth/identity/password/verify')return 'password-recovery';
+ if(path===DESKTOP_PATH+'/start'||path===DESKTOP_PATH+'/complete')return 'desktop-sso';
  if(path.startsWith('/api/auth/factors/totp/')||path==='/api/auth/factors/recovery/redeem')return 'recovery';
  if(path==='/api/auth/migration/bridge/login')return 'migration-enrollment';
  if(path==='/auth/identity/email/request')return 'email-request';

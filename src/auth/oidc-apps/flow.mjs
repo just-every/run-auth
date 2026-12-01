@@ -14,7 +14,7 @@ import {recheckIssuance} from '../hooks/fences.mjs';
 // and the implicit and hybrid flows only for an app that opted in.
 import {random,hash,one,run,session,json,fail,audit,auditDetail,b64,utf8,EMAIL_MAX_AGE,AuthError} from '../core.mjs';
 import {signToken,TOKEN_SECONDS} from '../keys.mjs';
-import {beginAuthorizationLogin,continueAfterDevice} from '../authorization-login.mjs';
+import {activeSignIn,beginAuthorizationLogin,continueAfterDevice,desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
 import {assignment} from '../workforce/directory.mjs';
 import {SCOPES,LEGACY_TYPES,authenticate,subjectFor,claimsFor,namedClient} from './clients.mjs';
 
@@ -85,11 +85,14 @@ export async function genericAuthorize(ctx,request,login,client) {
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
  if(login?.deviceSessionId&&login.deviceSessionId!==s?.id)return error('access_denied');
  if(login?.countryStepUp&&login.countryStepUp.personId!==s?.person_id)return error('access_denied');
- const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
- const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
- if(!s||(!fresh&&(prompts.includes('login')||maxAge===0))||tooOld) {
+ if(login?.passkeyPersonId&&!matchesPasskeyStepUp(s,login.passkeyPersonId))return error('access_denied');
+ const tooOld=s&&maxAge>0&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
+ const reauthenticate=Boolean(login?.reauthenticate)||prompts.includes('login')||maxAge===0||Boolean(tooOld);
+ const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt&&
+  (!reauthenticate||activeSignIn(s));
+ if(!s||(!fresh&&reauthenticate)||tooOld) {
   if(prompts.includes('none'))return error('login_required');
-  return beginAuthorizationLogin(ctx,request,s,Boolean(s));
+  return beginAuthorizationLogin(ctx,request,s,reauthenticate);
  }
  if(!await appAccess(ctx,s))return error('access_denied');
  if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
@@ -101,9 +104,12 @@ export async function genericAuthorize(ctx,request,login,client) {
   await countryDecisionAudit(ctx,s,client.app_id,country);
   if(country.result==='deny')return error('access_denied');
   if(prompts.includes('none'))return error('interaction_required');
-  return beginAuthorizationLogin(ctx,request,s,false,country.stepUp);
+  return beginAuthorizationLogin(ctx,request,s,false,{countryStepUp:country.stepUp});
  }
- if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
+ if(!await factorAssurance(ctx,s,client.app_id)) {
+  if(desktopSession(s)&&!login?.passkeyPersonId&&!prompts.includes('none'))return beginAuthorizationLogin(ctx,request,s,true,{passkeyPersonId:s.person_id});
+  return error('interaction_required');
+ }
  if(!await deviceTrusted(ctx,s,client.app_id)) {
   await audit(ctx,s.person_id,'oidc_device_trust_refused',client.app_id);
   if(country.result==='passkey_verified')return continueAfterDevice(ctx,s,login);

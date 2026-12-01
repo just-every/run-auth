@@ -5,15 +5,15 @@ const loginCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_oidc_login':'__Host-
 
 // The original request stays server-side. A return URL alone cannot waive
 // prompt=login or max_age=0, and email/passkey binding cookies remain independent.
-export async function beginAuthorizationLogin(ctx,request,previousSession,reauthenticate=false,countryStepUp=null) {
+export async function beginAuthorizationLogin(ctx,request,previousSession,reauthenticate=false,{countryStepUp=null,passkeyPersonId=null}={}) {
  const browser=random(),url=new URL(request.url),startedAt=ctx.now();
- const transaction=await challenge(ctx,'authorize-login',countryStepUp?.personId??null,await hash(browser),{
-  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt,reauthenticate,
+ const transaction=await challenge(ctx,'authorize-login',countryStepUp?.personId??passkeyPersonId,await hash(browser),{
+  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt,reauthenticate,passkeyPersonId,
   ...(countryStepUp?{countryStepUp:{...countryStepUp,proofId:random()},expiresAt:startedAt+LOGIN_SECONDS*1000}:{}),
  },LOGIN_SECONDS*1000);
  const returnTo=`/oidc/authorize/resume?transaction=${encodeURIComponent(transaction)}`;
  return new Response(null,{status:303,headers:{
-  location:`/signin?${countryStepUp?'stepup=country&':''}returnTo=${encodeURIComponent(returnTo)}`,
+  location:authorizationSignIn(returnTo,{countryStepUp,passkeyPersonId,reauthenticate}),
   'set-cookie':cookie(ctx,loginCookie(ctx),browser,LOGIN_SECONDS),
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});
@@ -53,3 +53,12 @@ export async function continueAfterDevice(ctx,s,login) {
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});
 }
+
+export function authorizationSignIn(returnTo,{countryStepUp,passkeyPersonId,reauthenticate}) {
+ const mode=countryStepUp?'stepup=country&':passkeyPersonId?'stepup=passkey&':reauthenticate?'reauth=1&':'';
+ return `/signin?${mode}returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+export const desktopSession=s=>Boolean(s&&JSON.parse(s.amr).includes('kerberos'));
+export const activeSignIn=s=>JSON.parse(s.amr).some(method=>['email','hwk','pwd'].includes(method));
+export const matchesPasskeyStepUp=(s,personId)=>s?.person_id===personId&&JSON.parse(s.amr).includes('hwk');

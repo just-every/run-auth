@@ -60,6 +60,11 @@
     {
       "binding": "AUTH_ENCRYPTION_KEY",
       "environment": "AUTH_ENCRYPTION_KEY"
+    },
+    {
+      "binding": "AUTH_DESKTOP_SSO",
+      "environment": "AUTH_DESKTOP_SSO",
+      "optional": true
     }
   ]
 }
