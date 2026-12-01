@@ -277,7 +277,10 @@ test('workforce web password: a group member opens an assigned app, keeps passke
  }
  async function enrollPasskey(page) {
   await page.goto(app.origin+'/app/methods');
-  return submit(page,page.getByRole('button',{name:'Register a passkey'}),'/auth/identity/passkeys/register/verify');
+  await Promise.all([
+   page.waitForEvent('load'),
+   submit(page,page.getByRole('button',{name:'Register a passkey'}),'/auth/identity/passkeys/register/verify'),
+  ]);
  }
 
  const owner=await newBrowser(),employee=await newBrowser(),signedOut=await browser.newContext();
@@ -337,7 +340,7 @@ test('workforce web password: a group member opens an assigned app, keeps passke
  await employee.page.goto(app.origin+'/signin?returnTo=%2Fapp');
  await passwordLogin(employee.page,EMPLOYEE,password);
  await expect(employee.page).toHaveURL(app.origin+'/app');
- await expect(employee.page.getByText('Password',{exact:true})).toBeVisible();
+ await expect(employee.page.locator('.field').filter({hasText:'This session used'})).toContainText('Password');
  await openExpenses(employee.page);
 
  await command('factors/policy',{appId:expenses.id,method:'passkey',maxAgeSeconds:300});
