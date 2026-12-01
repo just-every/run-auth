@@ -94,19 +94,22 @@ const KINDS=[
  ['remove_app_link',{target:'policy-app'},async({r},effect)=>{assert.deepEqual([effect.app.name,effect.after],['Policy app','removed']);
   return async()=>assert.ok((await r.db.prepare("SELECT disabled_at FROM auth_clients WHERE id='policy-app'").first()).disabled_at,'the app is unlinked');}],
 ];
-for(const [kind,data,expect] of KINDS) test(`${kind.replace(/_/g,' ')}: filing changes nothing but the proposal; one passkey approval runs exactly it and Activity names the key, the approver and the result`,async t=>{
- const setup=await install(t),{r,owner,key}=setup;
- const before=await snapshot(r);
- const filed=await preparer(r,key,{method:'POST',data:{kind,...data,reason:'Requested in the directory review'}});assert.equal(filed.status,201,await filed.clone().text());
- const {id,status,expiresAt}=await filed.json();assert.equal(status,'pending');assert.equal(expiresAt,r.now+86400000);
- assert.deepEqual(await snapshot(r),before,'filing leaves people, sessions, apps, links, rules and mail unchanged');
- const stored=await proposal(r,id);assert.ok(stored.state_digest&&stored.effect&&stored.reason);
- const verify=await expect(setup,JSON.parse(stored.effect));
- const approved=await approve(r,owner,id);assert.equal(approved.status,200,await approved.clone().text());
- await verify();
- const [done]=await activity(r,'agent_proposal_done');
- assert.deepEqual({actor:done.actor_id,subject:done.subject_id,key:done.detail.key,result:done.detail.result},{actor:'owner',subject:id,key:'Directory agent',result:'done'});
- assert.equal((await proposal(r,id)).status,'done');
+test('filing changes nothing but the proposal; one passkey approval runs exactly it and Activity names the key, the approver and the result',async t=>{
+ for(const [kind,data,expect] of KINDS){
+  t.diagnostic(kind);
+  const setup=await install(t),{r,owner,key}=setup;
+  const before=await snapshot(r);
+  const filed=await preparer(r,key,{method:'POST',data:{kind,...data,reason:'Requested in the directory review'}});assert.equal(filed.status,201,await filed.clone().text());
+  const {id,status,expiresAt}=await filed.json();assert.equal(status,'pending');assert.equal(expiresAt,r.now+86400000);
+  assert.deepEqual(await snapshot(r),before,'filing leaves people, sessions, apps, links, rules and mail unchanged');
+  const stored=await proposal(r,id);assert.ok(stored.state_digest&&stored.effect&&stored.reason);
+  const verify=await expect(setup,JSON.parse(stored.effect));
+  const approved=await approve(r,owner,id);assert.equal(approved.status,200,await approved.clone().text());
+  await verify();
+  const [done]=await activity(r,'agent_proposal_done');
+  assert.deepEqual({actor:done.actor_id,subject:done.subject_id,key:done.detail.key,result:done.detail.result},{actor:'owner',subject:id,key:'Directory agent',result:'done'});
+  assert.equal((await proposal(r,id)).status,'done');
+ }
 });
 
 test('approval is one exact passkey approval by an administrator, rechecked at execution: who may approve, stale targets, expiry, replay and rejection',async t=>{
