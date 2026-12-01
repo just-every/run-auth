@@ -21,6 +21,7 @@ export interface AuthPerson {
   email: string
   role?: string
   status?: string
+  canEndSessions?: boolean
   created_at?: number | string | null
   createdAt?: number | string | null
 }
@@ -295,6 +296,7 @@ export interface AuthPageModel {
   me?: AuthUser | null
   isAdmin: boolean
   localEmailConfirmed?: boolean
+  canManagePeopleSessions?: boolean
   people?: AuthPerson[]
   domains?: AuthDomain[]
   abuse?: {policy:{sourceLimit:number;aggregateLimit:number;cooldownSeconds:number};refusals:Array<{created_at:number;detail:string}>}

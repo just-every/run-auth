@@ -19,6 +19,7 @@ const navItems: Array<{ page: AuthPage; label: string; symbol: string; admin?: b
 const inMenu = (model: AuthPageModel, page: AuthPage, admin?: boolean): boolean => {
   if (page === 'organizations') return (model.organizations?.memberships.length ?? 0) > 1
   if (page === 'roles') return Boolean(model.isAdmin || model.roles?.ownGrants.length)
+  if (page === 'people') return pageAvailable(model, page)
   if (page === 'activity') return Boolean(model.isAdmin || model.canReadAudit || model.roles?.ownGrants.some(grant => grant.permissions.includes('audit.view')))
   return !admin || Boolean(model.isAdmin)
 }
@@ -28,6 +29,7 @@ const adminOnly: AuthPage[] = ['people', 'move-in', 'agents', 'apps', 'activity'
 // Whether this person may open the page: administrator pages need a passkey session; Roles also opens for delegated scopes.
 export const pageAvailable = (model: AuthPageModel, page: AuthPage): boolean => {
   if (page === 'roles') return Boolean(model.isAdmin || model.roles)
+  if (page === 'people') return Boolean(model.isAdmin || model.canManagePeopleSessions)
   if (page === 'activity') return Boolean(model.isAdmin || model.canReadAudit)
   return !adminOnly.includes(page) || Boolean(model.isAdmin)
 }

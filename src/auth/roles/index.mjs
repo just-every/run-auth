@@ -4,6 +4,7 @@ import {PERMISSIONS,BUILTINS} from './permissions.mjs';
 import {requireHardware,permitted,assertPermission} from './policy.mjs';
 import {preview,apply} from './plans.mjs';
 import {resetFactors} from './factors.mjs';
+import {canEndSessions,endSessions,SESSION_PERMISSION} from './sessions.mjs';
 import {editProfile} from './profile.mjs';
 import {editApp,editGroup,recoveryCase} from './resources.mjs';
 import {roleCommand,ROLE_COMMANDS} from './native.mjs';
@@ -16,7 +17,7 @@ import {requireRolePermission} from './policy.mjs';
 export {requireRolePermission} from './policy.mjs';
 
 export const ROLE_READS=['/api/auth/roles','/api/auth/roles/people','/api/auth/roles/export','/api/auth/roles/audit','/api/auth/roles/audit/export'];
-const ACTIONS=['/roles/preview','/roles/apply','/roles/reset-factors','/roles/profile','/roles/recovery-case','/roles/app','/roles/group','/roles/command','/roles/admin-service'];
+const ACTIONS=['/roles/preview','/roles/apply','/roles/reset-factors','/roles/end-sessions','/roles/profile','/roles/recovery-case','/roles/app','/roles/group','/roles/command','/roles/admin-service'];
 export const isRoleAction=path=>ACTIONS.includes(path);
 
 export async function roleModel(ctx,s) {
@@ -41,6 +42,18 @@ async function assertReadAuthority(ctx,s,state) {
  // version/methods, session lifetime and exact authority epoch without email age.
  const held=await one(ctx,`SELECT 1 FROM auth_sessions a JOIN oa_operators p ON p.id=a.person_id JOIN auth_role_epoch e ON e.id=1 WHERE a.id=? AND a.person_id=? AND a.amr=? AND a.person_version=p.version AND p.status='active' AND a.revoked_at IS NULL AND a.expires_at>? AND e.epoch=?`,s.id,s.person_id,s.amr,ctx.now(),state.epoch);
  if(!held)fail('role_authority_changed',409);
+}
+export async function sessionResetAccess(ctx,s,includePeople) {
+ if(!JSON.parse(s.amr).includes('hwk'))return null;
+ if(!['owner','admin'].includes(s.role)&&!await one(ctx,'SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL LIMIT 1',s.person_id))return null;
+ const state=await roleState(ctx,s);
+ if(!permitted(state,SESSION_PERMISSION)||!permitted(state,'people.view'))return null;
+ if(!includePeople)return {people:[]};
+ const people=[...state.dir.people.values()].filter(p=>permitted(state,'people.view',{personId:p.id})).map(p=>({
+  id:p.id,email:p.email,name:p.name,role:p.role,status:p.status,canEndSessions:canEndSessions(state,p),
+ }));
+ await assertReadAuthority(ctx,s,state);
+ return {people};
 }
 function visiblePerson(state,p,permission) {
  if(!permitted(state,permission,{personId:p.id,write:false}))return null;
@@ -85,6 +98,7 @@ export async function roleAction(ctx,request,path,data) {
  if(path==='/roles/preview')return preview(ctx,s,data);
  if(path==='/roles/apply')return apply(ctx,s,data);
  if(path==='/roles/reset-factors')return resetFactors(ctx,s,data);
+ if(path==='/roles/end-sessions')return endSessions(ctx,s,data);
  if(path==='/roles/profile')return editProfile(ctx,s,data);
  if(path==='/roles/app')return editApp(ctx,s,data);
  if(path==='/roles/group')return editGroup(ctx,s,data);

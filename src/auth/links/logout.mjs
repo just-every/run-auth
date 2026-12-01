@@ -1,4 +1,5 @@
-import {maintainFamilies} from '../tokens/lifecycle.mjs';
+import {maintainFamilies,revokePersonRefreshGrants} from '../tokens/lifecycle.mjs';
+import {deliverGenericLogouts} from '../oidc-apps/session.mjs';
 // Back-channel logout and identity fences for linked apps. Each delivery is a
 // signed logout+jwt with one stable jti, posted to the app's registered logout
 // path and retried until it is accepted or 24 hours have passed.
@@ -9,11 +10,31 @@ import {fetcherOf} from './app.mjs';
 export const LOGOUT_EVENT='http://schemas.openid.net/event/backchannel-logout';
 export const FENCE_EVENT='https://runeditrun.com/events/identity-fence';
 const HORIZON=86400000,AT_ONCE=50,RETRY=[60000,300000,900000,3600000,10800000,21600000,43200000];
+const linkedTargets=`FROM auth_grants g JOIN auth_clients c ON c.id=g.client_id
+ WHERE g.person_id=? AND c.disabled_at IS NULL AND c.logout_uri IS NOT NULL`;
 
 // clients: [{id}] to address; sid narrows a logout to one Auth session.
 export async function queueLogouts(ctx,personId,{event=LOGOUT_EVENT,sid=null,clients=null}={}) {
- const targets=clients??await all(ctx,'SELECT c.id FROM auth_grants g JOIN auth_clients c ON c.id=g.client_id WHERE g.person_id=? AND c.disabled_at IS NULL AND c.logout_uri IS NOT NULL',personId);
+ const targets=clients??await all(ctx,`SELECT c.id ${linkedTargets}`,personId);
  return queue(ctx,targets.map(c=>({client:c.id,person:personId})),event,sid);
+}
+
+// The role operation commits local revocations and the durable queues together.
+export function personLogoutStatements(prepare,guard,personId,now,reason) {
+ return [
+  prepare(`UPDATE auth_sessions SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL AND ${guard.clause}`,now,personId,...guard.args),
+  prepare(`INSERT INTO auth_logout_deliveries(id,client_id,person_id,event,sid,jti,next_attempt_at,created_at)
+   SELECT lower(hex(randomblob(24))),c.id,g.person_id,?,NULL,lower(hex(randomblob(24))),?,? ${linkedTargets}
+   AND ${guard.clause} RETURNING id`,LOGOUT_EVENT,now,now,personId,...guard.args),
+  ...revokePersonRefreshGrants(prepare,guard,personId,now,reason),
+ ];
+}
+
+export async function dispatchPersonLogouts(ctx,linked,refresh) {
+ const work=[];
+ if(linked.length)work.push(deliverLogouts(ctx,linked.slice(0,AT_ONCE).map(row=>row.id)));
+ if(refresh.length)work.push(deliverGenericLogouts(ctx,refresh.slice(0,AT_ONCE).map(row=>row.id)));
+ if(ctx.waitUntil&&work.length)ctx.waitUntil(Promise.all(work));else await Promise.all(work);
 }
 
 // A removed app: everyone it signed in through Auth is signed out there, since

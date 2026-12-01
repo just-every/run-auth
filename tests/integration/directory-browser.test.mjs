@@ -268,6 +268,17 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const enrolled=workerPage.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));await saved(()=>workerPage.getByRole('button',{name:'Register a passkey',exact:true}).click(),workerPage);assert.equal((await enrolled).status(),200);
  assert.ok(Date.now()-openedAt<3600000,'opening through new passkey finishes within one hour');
  await proof('passkey-enrolled',workerPage);
+ await helperPage.reload();
+ await helperPage.getByRole('link',{name:'People',exact:true}).click();
+ const resetRow=helperPage.getByRole('row',{name:/Erin Park/});
+ await expect(resetRow.getByRole('button',{name:'End all sessions'})).toBeVisible();
+ await expect(helperPage.locator('[data-person-row]')).toHaveCount(1);
+ await expect(helperPage.getByRole('button',{name:'Invite person'})).toHaveCount(0);
+ await expect(helperPage.getByRole('button',{name:'Suspend',exact:true})).toHaveCount(0);
+ const endedSessions=helperPage.waitForResponse(response=>response.url().endsWith('/api/auth/roles/end-sessions'));
+ await saved(()=>resetRow.getByRole('button',{name:'End all sessions'}).click(),helperPage);
+ assert.equal((await endedSessions).status(),200);
+ assert.equal((await workerContext.request.get(app.origin+'/api/auth/me')).status(),401);
  // Audit history uses the delegated scope and loses authority between pages.
  const auditScreens=async(name,target)=>{
   for(const width of [1440,390])for(const theme of ['light','dark']) {
