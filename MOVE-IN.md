@@ -41,18 +41,18 @@ The routes and fields below were read on 11 October 2026 (fields re-checked on 1
 
 The test fixtures that match these formats, and which columns could not be confirmed, are listed in [tests/fixtures/move-in/README.md](tests/fixtures/move-in/README.md).
 
-### SAP Cloud Identity Services
-
-In the SAP administration console, go to **Users & Authorizations → Export Users** and download the CSV. Keep `active`, `userName` and `emails[0].value` selected. Include `displayName` or `name.givenName` and `name.familyName` for names, and `id` to retain SCIM IDs in the review. Auth uses the address marked primary when available and otherwise reads the first email slot. Rows with `active=FALSE` start unselected. [SAP Export Users documentation](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html)
-
-In Auth, open **People → Move people in**, choose the CSV and its export date, and select **Stage file**. Review the rows and admit the people you want to invite.
-
 ## The order that keeps you safe
 
 1. **Link one RER app and keep your provider as the directory.** Auth can send sign-in to Google, Microsoft or Okta through its upstream presets (the private `AUTH_UPSTREAM_PROVIDERS` setting described in [AUTH-COMMANDS.md](AUTH-COMMANDS.md)). You can also require that provider for your company's email domain, so offboarding at the provider still ends access. For Auth0 and JumpCloud there is no upstream sign-in route in Auth today; Auth has no generic OpenID upstream either. With those providers, step 1 is simply running Auth beside them for one app.
 2. **Rehearse suspension and recovery while the old provider still works.** Suspend a test person on the People page and check the app refuses them. Run the local recovery token (`pnpm recovery --local`) and the delayed passkey recovery on My account, so you know how to get back in before anyone depends on Auth.
 3. **Import people.** On People, choose **Move people in**, stage the export, and review it. Each row is marked new, already a person, a duplicate inside the file, disabled at source, on an email domain Auth refuses, or your own address. Disabled and duplicate rows start unselected. Admit the rows you want; nobody is emailed until you choose **Send invitations**. If you change your mind, **Undo this batch** removes the people it admitted who have not signed in, hold no passkey or app grant, and have no later activity. Everyone else stays, and the undo lists them with the reason. After an undo, staging the same file again starts a new batch. A CSV with more than 200 columns is refused before its rows are read; export the provider's standard user list.
 4. **Keep the old provider until the last app has moved.** People sign in to Auth for the first time from their own email link. Leave the old provider running until every app you care about uses Auth and your recovery rehearsal has worked.
+
+## Import SAP Cloud Identity Services users
+
+In the SAP administration console, go to **Users & Authorizations → Export Users** and download the CSV. Keep `active`, `userName` and `emails[0].value` selected. Include `displayName` or `name.givenName` and `name.familyName` for names, and `id` to retain SCIM IDs in the review. Auth uses the address marked primary when available and otherwise reads the first email slot. Rows with `active=FALSE` start unselected. [SAP Export Users documentation](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html)
+
+In the destination employer in Auth, sign in with your administrator passkey and confirm your email in **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the CSV and its export date, and select **Stage file**. Review the rows and admit the people you want to invite.
 
 ## Auth0 apps: the former subject map
 

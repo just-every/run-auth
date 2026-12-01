@@ -1,7 +1,7 @@
+import './sap-import.test.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ownerInstall,stage,staged,review,byEmail,count,table,post} from './move-in-helpers.mjs';
-import './sap-import.test.mjs';
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 // Every source reads into the same staged shape.

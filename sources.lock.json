@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "e347c8dc2bd232dacc9cba9ae4036ec3ebf47cf84ca775870346f3de4889e784",
+      "sha256": "4ac855d72e7723bffe241dd0c048729f635caa541b85b4a15690ba0c1cde1d45",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4016,7 +4016,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "a00de9fd7af4ea5af2826c2025a7122e00212a0feaa3fa29d7ca81faffab0e70",
+      "sha256": "067b1d7e5ecbea8dc04a45ad83670b731744af7c095f9e5b945d252948bf3faf",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4288,7 +4288,7 @@
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "27d3d886fffbd7fc3dad9ae8bf78c04818949764b364122075e39462dfb2b5aa",
+      "sha256": "908ba920f5f92b5e39df3142f0c3ff4691df0b1bd5e76d8128d943f564d6bc90",
       "executable": false
     },
     "tests/fixtures/move-in/sap-export-users.csv": {
@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "3d4e8fbf25f0eb4dc20050fa793bbdd840e027e4428ded38595345ce12ccc654",
+      "sha256": "bdd5c48f809bb385d6ba962225c2c683541990aad2c1bb946a6f4df444be6c02",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

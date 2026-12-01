@@ -24,10 +24,10 @@ Auth reads only these fields: source id, email, display name (or given and famil
 - **Okta.** Confirmed from the Users API: `id`, `status` (`SUSPENDED` and `DEPROVISIONED` count as disabled), `profile.email`, `profile.login`, `profile.firstName`, `profile.lastName`, `profile.displayName`, `profile.department`. Group membership needs a separate API call per group or user, so a user list carries no groups; absent.
 - **JumpCloud.** The portal page confirms the export route and file name only. **Not confirmed:** every column of the CSV and the shape of the JSON. Auth reads JumpCloud's documented systemuser API field names (`_id`, `username`, `email`, `firstname`, `lastname`, `displayname`, `state`, `suspended`, `department`) and a bare array or `{totalCount, results}`. A real portal file with other headings is refused with a plain message; check one real export before relying on this route.
 
-## Hostile input
-
-`hostile-entra.csv` holds cells beginning with `=`, `+`, `-` and `@`, a row without a valid email, mixed-case and plus-addressed duplicates, and a lookalike Cyrillic `о` in a domain. The flow test also builds a file just over the 1 MB cap. `google-30.json` is the 30-row mixed batch used by the browser journey and the owner-effort count.
-
 ## SAP Cloud Identity Services
 
 `sap-export-users.csv` uses the admin console’s Export Users CSV with optional SCIM columns selected. It includes a primary email in the second slot, inactive users, missing and malformed addresses, repeated mailboxes and Zulu validity dates. Auth uses the `active` flag for the source’s disabled state and leaves the validity dates in the source file. [SAP Export Users](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html) · [SAP CSV profile columns](https://help.sap.com/docs/cloud-identity-services/cloud-identity-services/import-csv-file-with-full-user-profile)
+
+## Hostile input
+
+`hostile-entra.csv` holds cells beginning with `=`, `+`, `-` and `@`, a row without a valid email, mixed-case and plus-addressed duplicates, and a lookalike Cyrillic `о` in a domain. The flow test also builds a file just over the 1 MB cap. `google-30.json` is the 30-row mixed batch used by the browser journey and the owner-effort count.
