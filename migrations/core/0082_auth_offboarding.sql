@@ -14,3 +14,5 @@ CREATE TABLE auth_offboarding_apps (
  operation TEXT CHECK(operation IN ('deactivate','delete','none')),
  PRIMARY KEY(plan_id,app_id)
 );
+CREATE INDEX auth_provisioning_claims ON auth_provisioning(app_id,subject_type,subject_id,claimed_until)
+ WHERE claimed_until IS NOT NULL;

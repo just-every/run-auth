@@ -24,11 +24,11 @@ export async function scim(ctx,connector,method,path,body) {
 export const ok=r=>r.status>=200&&r.status<300;
 export const retryable=r=>r.status===0||r.status===429||r.status>=500;
 const quote=v=>`"${String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"')}"`;
+export const searchResources=(ctx,connector,resource,attribute,value)=>scim(ctx,connector,'GET',`/${resource}?filter=${encodeURIComponent(`${attribute} eq ${quote(value)}`)}&startIndex=1&count=2`);
 export async function findOne(ctx,connector,resource,attribute,value) {
- const r=await scim(ctx,connector,'GET',`/${resource}?filter=${encodeURIComponent(`${attribute} eq ${quote(value)}`)}&startIndex=1&count=2`);
+ const r=await searchResources(ctx,connector,resource,attribute,value);
  if(!ok(r))return {response:r,found:null};
- const resources=r.body?.Resources;
- const match=Array.isArray(resources)?resources.filter(x=>x?.[attribute]===value||String(x?.[attribute]).toLowerCase()===String(value).toLowerCase()):[];
+ const match=(r.body?.Resources??[]).filter(x=>x?.[attribute]===value||String(x?.[attribute]).toLowerCase()===String(value).toLowerCase());
  return {response:r,found:match[0]??null};
 }
 

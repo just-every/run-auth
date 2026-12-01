@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
 import {scimServer} from './scim-server.mjs';
+import {emailSession} from './runtime.mjs';
+import {register} from './webauthn.mjs';
 
 const BASE='https://scim.example.com/scim/v2';
 const remote=(scim,externalId)=>[...scim.users.values()].find(u=>u.externalId===externalId);
@@ -144,6 +146,48 @@ test('directory termination keeps a per-worker SCIM plan pending across restart 
  assert.equal(scim.log.at(-1).method,'GET');assert.equal(scim.log.at(-1).path,`/scim/v2/Users/${user.id}`);
  assert.equal(scim.writes().length,writes,'readback completes the plan without repeating the deactivation');
  assert.equal(remote(scim,'bob').active,true);assert.equal(await local(),401);
+
+ user.active=true;
+ r.now++;
+ const sync=await r.call('/api/auth/provisioning/sync',{method:'POST',data:{appId:app.id},cookie:r.owner.cookie});
+ assert.equal(sync.status,200);
+ assert.equal(user.active,false);assert.ok((await state(app.id)).verifiedAt>verified.verifiedAt);
+});
+
+test('the scheduled worker resumes SCIM offboarding after interruption immediately after the directory commit',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ // The remote create reached the app without returning a resource ID to Auth.
+ scim.lose(503);
+ assert.equal((await r.admin('company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'})).status,200);
+ assert.equal(remote(scim,'ada').active,true);
+ const org=await (await r.admin('organizations/create',{name:'Second employer'})).json();
+ const employer={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(`/org/${org.id}${path}`,options)};
+ const owner=await register(employer,await emailSession(employer,'owner@example.com'));
+ const employerAdmin=(path,data)=>employer.call('/api/auth/'+path,{method:'POST',data,cookie:owner.cookie});
+ assert.equal((await employerAdmin('organizations/invite',{email:'ada@example.com',name:'Second employer worker'})).status,201);
+ const member=await emailSession(employer,'ada@example.com');
+ const memberId=(await (await employer.call('/api/auth/me',{cookie:member})).json()).user.id;
+ assert.equal((await employerAdmin('directory/edit',{personId:memberId,state:'terminated'})).status,200);
+
+ const interrupted=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:'ada',state:'terminated'},cookie:r.owner.cookie,offboardingFault:true});
+ assert.equal(interrupted.status,500);
+ assert.equal((await r.call('/api/auth/me',{cookie:r.ada})).status,401);
+ assert.equal(remote(scim,'ada').active,true);
+ const directory='/api/auth/directory?state=terminated';
+ const rootPlan=async()=>{
+  const result=await r.call(directory,{cookie:r.owner.cookie});assert.equal(result.status,200);
+  return (await result.json()).people[0].offboarding;
+ };
+ assert.equal((await rootPlan()).apps[0].status,'pending');
+ const isolated=await employer.call(directory,{cookie:owner.cookie});assert.equal(isolated.status,200);
+ const {people}=await isolated.json();assert.deepEqual(people.map(p=>p.id),[memberId]);assert.deepEqual(people[0].offboarding.apps,[]);
+
+ await r.restart();
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(remote(scim,'ada').active,false);
+ assert.equal((await rootPlan()).apps[0].status,'verified');
+ assert.equal(scim.writes().filter(w=>w.method==='POST').length,1);
 });
 
 test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{

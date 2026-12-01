@@ -24,11 +24,23 @@ export function stageOffboarding(ctx,id) {
 }
 
 const CURRENT=`auth_offboarding_plans l JOIN auth_people d ON d.person_id=l.person_id AND d.terminated_at=l.started_at
- JOIN oa_operators p ON p.id=l.person_id AND p.status='inactive'`;
+ JOIN oa_operators p ON p.id=l.person_id AND p.status='inactive'
+ AND l.id=(SELECT latest.id FROM auth_offboarding_plans latest WHERE latest.person_id=l.person_id
+  AND latest.started_at=l.started_at ORDER BY latest.rowid DESC LIMIT 1)`;
 
 export function pendingOffboarding(ctx,personId,appId) {
  return one(ctx,`SELECT l.id FROM ${CURRENT} JOIN auth_offboarding_apps a ON a.plan_id=l.id
-  WHERE l.person_id=? AND a.app_id=? AND a.verified_at IS NULL ORDER BY l.rowid DESC LIMIT 1`,personId,appId);
+  WHERE l.person_id=? AND a.app_id=? AND a.verified_at IS NULL`,personId,appId);
+}
+
+export function reopenOffboarding(ctx,personId,appId) {
+ return ctx.db.prepare(`UPDATE auth_offboarding_apps SET verified_at=NULL,operation=NULL
+  WHERE app_id=? AND plan_id IN (SELECT l.id FROM ${CURRENT} WHERE l.person_id=?)`).bind(appId,personId);
+}
+
+export function offboardingSubjects(ctx,appId) {
+ return all(ctx,`SELECT l.person_id AS id FROM ${CURRENT} JOIN auth_offboarding_apps a ON a.plan_id=l.id
+  WHERE a.app_id=? AND a.verified_at IS NULL`,appId);
 }
 
 export async function offboardingPlans(ctx) {
@@ -37,7 +49,6 @@ export async function offboardingPlans(ctx) {
   LEFT JOIN auth_offboarding_apps a ON a.plan_id=l.id
   LEFT JOIN auth_apps p2 ON p2.id=a.app_id
   LEFT JOIN auth_provisioning q ON q.app_id=a.app_id AND q.subject_type='person' AND q.subject_id=l.person_id AND q.state IN ('pending','failed','blocked')
-  WHERE l.id=(SELECT last.id FROM auth_offboarding_plans last WHERE last.person_id=l.person_id AND last.started_at=l.started_at ORDER BY last.rowid DESC LIMIT 1)
   ORDER BY p2.name,a.app_id`);
  const plans=new Map();
  for(const row of rows) {

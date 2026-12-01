@@ -7,8 +7,8 @@ import {computedValues,scimValues} from '../mapping/program.mjs';
 // assignment and person status are checked at every sign-in.
 import {one,all,run,random,audit} from '../core.mjs';
 import {assignment,appSubjects} from '../workforce/directory.mjs';
-import {scim,ok,retryable,findOne,connectorOf,USER,GROUP,PATCH} from './scim.mjs';
-import {pendingOffboarding} from './offboarding.mjs';
+import {scim,ok,retryable,findOne,searchResources,connectorOf,USER,GROUP,PATCH} from './scim.mjs';
+import {offboardingSubjects,pendingOffboarding,reopenOffboarding} from './offboarding.mjs';
 import {emit} from '../events/store.mjs';
 
 const BACKOFF=[30000,60000,300000,900000,3600000],CLAIM=120000,BATCH=50;
@@ -27,6 +27,7 @@ export async function queue(ctx,appId,subjects,reason) {
  if(!subjects.length||!await connectorOf(ctx,appId))return;
  const now=ctx.now();
  await ctx.db.batch(subjects.flatMap(([type,id])=>[
+  ...(reason==='reconcile'&&type==='person'?[reopenOffboarding(ctx,id,appId)]:[]),
   ctx.db.prepare("UPDATE auth_provisioning SET state='superseded' WHERE app_id=? AND subject_type=? AND subject_id=? AND state IN ('pending','failed','blocked')").bind(appId,type,id),
   ctx.db.prepare("INSERT INTO auth_provisioning(id,app_id,subject_type,subject_id,reason,event_at,state,next_attempt_at) VALUES(?,?,?,?,?,?,'pending',?)").bind(random(),appId,type,id,reason,now,now),
  ]));
@@ -40,7 +41,9 @@ export async function queueApp(ctx,appId,reason) {
  if(reason==='app_removed')await maintainFamilies(ctx,{appId,reason});
  else await maintainFamilies(ctx);
  const connector=await connectorOf(ctx,appId);if(!connector)return;
- await queue(ctx,appId,[...(await appSubjects(ctx,appId)).map(id=>['person',id]),...await groupsOf(ctx,appId,connector)],reason);
+ const people=new Set([...await appSubjects(ctx,appId),...(await offboardingSubjects(ctx,appId)).map(p=>p.id)]);
+ const subjects=[...people].map(id=>['person',id]);
+ await queue(ctx,appId,[...subjects,...await groupsOf(ctx,appId,connector)],reason);
 }
 // A person's status changed: every app that has or should have their account.
 export async function personChanged(ctx,personId,reason) {
@@ -123,11 +126,11 @@ async function applyPerson(ctx,connector,ob,wrote,offboarding) {
 
 async function removeLeaver(ctx,connector,ob,held,wrote) {
  const id=ob.subject_id,appId=connector.app_id,operation=connector.deprovision;
- const unavailable=response=>retryable(response)?{retry:response}:{fail:response};
+ const unavailable=response=>retryable(response)||response.status===408?{retry:response}:{fail:response};
  let remoteId=held?.state==='deleted'?null:held?.remote_id;
  if(!remoteId) {
   // A create may have reached the app just before Auth lost its response.
-  const {response}=await findOne(ctx,connector,'Users','externalId',id);
+  const response=await searchResources(ctx,connector,'Users','externalId',id);
   if(!ok(response))return unavailable(response);
   const {Resources:users,totalResults}=response.body??{};
   if(Number.isInteger(totalResults)&&totalResults>1)return {block:'ambiguous_remote_identity'};
