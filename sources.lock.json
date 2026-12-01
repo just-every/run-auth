@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "9672dc8a3fa96c6f4b26a56b9c2e91448d40434dbc76b657de096e97e5921095",
+      "sha256": "76f0bb8a56abba95f0c0c2af83be851384eef5b87748fd177b1523c07b984473",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ea9463681cfff31f4d39672de59559cd6f530a7488d37f6077a09472c91535f3",
+      "sha256": "97bdc88f0d86a0afcd1bf50514219009759da0a06e4cce5e0015180ca1f09717",
       "executable": false
     },
     "deploy-demo.json": {
@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "d4cb0339ebeddac84ae9fe2af9fc9d649de5a7e587d99ad7862be74f62472848",
+      "sha256": "f6158f728aa139ffbbb0909241c9f8158337c0522cb5095863402a01538fd718",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
@@ -4396,7 +4396,7 @@
       "executable": false
     },
     "tests/integration/http.test.mjs": {
-      "sha256": "45692934c50c38958b1812afb5a894c97af7299c576ef19d453252bcc5f1b291",
+      "sha256": "a3677695d9d09aa65d6f66e2916f2f96494fce8b11a46be6fe502fe5ce3d59cd",
       "executable": false
     },
     "tests/integration/mail-off.test.mjs": {

@@ -40,5 +40,9 @@ test('owner erasure fences a pre-erasure rer archive with its later journal, res
  const {erasurePortability}=await import('./erasure-portability.mjs');await erasurePortability(t);
 });
 
+test('OIDC country Activity survives a rer archive round trip and the restored country policy starts off',async t=>{
+ const {countryPortability}=await import('./erasure-portability.mjs');await countryPortability(t);
+});
+
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);

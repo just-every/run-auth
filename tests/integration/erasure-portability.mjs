@@ -12,16 +12,11 @@ const commandEnv={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',RER_SER
 delete commandEnv.RER_LOCAL_OPERATION;
 const varsText=vars=>Object.entries(vars).map(([key,value])=>`${key}=${value}`).join('\n')+'\n';
 
-export async function erasurePortability(t) {
+async function portabilityInstall(t) {
  const app=await openApp();t.after(()=>app.close());await app.claim();
  for(const name of ['package.json','edition.json','rer-project.json','rer-setup.json','wrangler.jsonc','scripts','src','public','migrations','deploy.json','composition.lock.json','.node-version','OPERATIONS.json','OPERATIONS.md','ACCEPTANCE.md','RUN-LOCALLY.md','SEED-COMMAND-CONTRACT.md','AUTH-COMMANDS.md','pnpm-lock.yaml'])await cp(join(root,name),join(app.directory,name),{recursive:true,errorOnExist:true,force:false});
  const runtime={origin:app.origin,call:(path,{method='GET',data,cookie}={})=>method==='POST'?app.post(path,data,cookie):app.get(path,cookie?{cookie}:{})};
  const owner=await register(runtime,await app.signIn());
- let commandCookie=owner.cookie;
- const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
- await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
- const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
- const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
  const cli=async(args,expected=0)=>{
   let result;
   try {result={...(await execute(process.execPath,[join(root,'node_modules/@runeditrun/rer/global/rer.mjs'),...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -31,6 +26,16 @@ export async function erasurePortability(t) {
   assert.equal(result.code,expected,'rer '+args[0]+' exit '+result.code+' expected '+expected+'; '+String(result.stdout+'\n'+result.stderr).replace(/[A-Za-z0-9_+\/-]{35,}/g,'[value]').slice(-1400));
   return result.stdout+'\n'+result.stderr;
  };
+ return {app,runtime,owner,cli};
+}
+
+export async function erasurePortability(t) {
+ const {app,runtime,owner,cli}=await portabilityInstall(t);
+ let commandCookie=owner.cookie;
+ const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
+ await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
+ const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
+ const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
  // Rotation and archive custody use real public doors; only the remote SCIM
  // service is a test edge. Neither the old nor replacement secret is portable.
  const {scimServer}=await import('../auth/scim-server.mjs'),edge=await scimServer(t,'synthetic-auth-20');
@@ -39,20 +44,6 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
- await command('factors/country-policy',{mode:'passkey',missing:'allow'});
- const callback='http://localhost:4199/callback';
- const oidc=await command('oidc-apps/create',{name:'Archive country decisions',authMethod:'client_secret_basic',redirectUris:callback},201);
- await command('company-apps/assign',{appId:oidc.id,principalType:'person',principalId:ownerId,role:'member'});
- const authorized=await app.get('/oidc/authorize?'+new URLSearchParams({client_id:oidc.clientId,redirect_uri:callback,response_type:'code',scope:'openid'}),{cookie:commandCookie});
- assert.equal(authorized.status,302);
- assert.ok(new URL(authorized.headers.get('location')).searchParams.has('code'));
- const countryActivity=async cookie=>{
-  const read=await app.get('/api/auth/audit?event=oidc_country_decision',{cookie});
-  assert.equal(read.status,200);
-  return (await read.json()).events.find(event=>event.subject_id===oidc.id);
- };
- const countryEvent=await countryActivity(commandCookie);
- assert.equal(JSON.parse(countryEvent.detail).result,'allow');
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -71,8 +62,6 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
- assert.ok(after.excludedTables.includes('auth_oidc_country_history'),'the archive reports the excluded lookback store');
- assert.ok(after.excludedTables.includes('auth_settings'),'the archive reports the excluded configuration store');
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -85,9 +74,6 @@ export async function erasurePortability(t) {
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
- assert.deepEqual(await countryActivity(cookieOf(confirmed)),countryEvent,'country decision and evidence survive archive restore');
- const restoredFactors=await app.get('/api/auth/factors',{cookie:cookieOf(confirmed)});
- assert.equal((await restoredFactors.json()).countryPolicy.mode,'off');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
@@ -115,4 +101,61 @@ export async function erasurePortability(t) {
   assert.ok(table.columns.every(column=>!secretColumns.has(column.name)),'private credential and sealed-work columns excluded from '+table.name);
  }
  return {beforeEpoch:before.epoch,afterEpoch:after.epoch};
+}
+
+export async function countryPortability(t) {
+ const {app,runtime,owner,cli}=await portabilityInstall(t);
+ const command=async(path,data,status=200)=>{
+  const response=await app.post('/api/auth/'+path,data,owner.cookie);
+  assert.equal(response.status,status,path);
+  return response.json();
+ };
+ const readFactors=async cookie=>{
+  const response=await app.get('/api/auth/factors',{cookie});
+  assert.equal(response.status,200);
+  return response.json();
+ };
+ const ownerId=(await (await app.get('/api/auth/me',{cookie:owner.cookie})).json()).user.id;
+ await command('factors/country-policy',{mode:'passkey',missing:'allow'});
+ assert.equal((await readFactors(owner.cookie)).countryPolicy.mode,'passkey');
+ const callback='http://localhost:4199/callback';
+ const oidc=await command('oidc-apps/create',{name:'Archive country decisions',authMethod:'client_secret_basic',redirectUris:callback},201);
+ await command('company-apps/assign',{appId:oidc.id,principalType:'person',principalId:ownerId,role:'member'});
+ const authorized=await app.get('/oidc/authorize?'+new URLSearchParams({client_id:oidc.clientId,redirect_uri:callback,response_type:'code',scope:'openid'}),{cookie:owner.cookie});
+ assert.equal(authorized.status,302);
+ assert.ok(new URL(authorized.headers.get('location')).searchParams.has('code'));
+ const countryActivity=async cookie=>{
+  const response=await app.get('/api/auth/audit?event=oidc_country_decision',{cookie});
+  assert.equal(response.status,200);
+  return (await response.json()).events.find(event=>event.subject_id===oidc.id);
+ };
+ const countryEvent=await countryActivity(owner.cookie);
+ assert.equal(JSON.parse(countryEvent.detail).result,'allow');
+
+ const path='exports/country-decisions.rer';
+ await app.pause();
+ await cli(['export','--output',path]);
+ const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
+ const archived=[];
+ for await(const record of fileRecords(join(app.directory,path))) {
+  if(record.kind==='manifest') {
+   assert.ok(record.excludedTables.includes('auth_oidc_country_history'));
+   assert.ok(record.excludedTables.includes('auth_settings'));
+  }
+  if(record.kind==='part')archived.push(...record.items);
+ }
+ const decision=archived.find(item=>item.table==='auth_activity'&&item.row.event==='oidc_country_decision'&&item.row.subject_id===oidc.id);
+ assert.ok(decision);
+ const detail=archived.find(item=>item.table==='auth_activity_details'&&item.row.activity_id===decision.row.id);
+ assert.deepEqual(JSON.parse(detail.row.detail),JSON.parse(countryEvent.detail));
+
+ await cli(['reset','--yes']);
+ await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
+ await cli(['import','--input',path,'--yes']);
+ await app.resume();
+ const authenticated=await authenticate(runtime,owner.key);
+ assert.equal(authenticated.response.status,200);
+ const cookie=cookieOf(authenticated.response);
+ assert.deepEqual(await countryActivity(cookie),countryEvent);
+ assert.equal((await readFactors(cookie)).countryPolicy.mode,'off');
 }
