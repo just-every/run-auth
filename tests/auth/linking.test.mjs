@@ -68,13 +68,20 @@ test('scoped help desk ends Auth sessions, refresh grants and a linked app sessi
  const desk=await passkeyPerson(r,'help-desk','support@example.com','member');
  const employee=await passkeyPerson(r,'worker','worker@example.com','member');
  const outside=await passkeyPerson(r,'outside','outside@example.com','member');
+ const peer=await passkeyPerson(r,'peer','peer@example.com','member');
  const post=async(path,data,status=200,cookie=owner.cookie)=>{
   const response=await r.call('/api/auth'+path,{method:'POST',data,cookie});
   assert.equal(response.status,status,path+' '+await response.clone().text());
   return response.json();
  };
- const preview=await post('/roles/preview',{kind:'grant',personId:'help-desk',roleId:'help-desk',resources:{view:{people:['worker','outside']},edit:{people:['worker']}}});
- await post('/roles/apply',{previewId:preview.previewId});
+ const changeRole=async data=>{
+  const preview=await post('/roles/preview',data);
+  return (await post('/roles/apply',{previewId:preview.previewId})).plan;
+ };
+ await changeRole({kind:'grant',personId:'peer',roleId:'help-desk',resources:{view:{people:['outside']},edit:{people:['outside']}}});
+ await changeRole({kind:'grant',personId:'help-desk',roleId:'help-desk',resources:{view:{people:['worker','outside','peer']},edit:{people:['worker','peer']}}});
+ const unrelated=await changeRole({kind:'role',role:{name:'Senior directory viewer',rank:30,permissions:['roles.view','people.view']}});
+ await changeRole({kind:'grant',personId:'help-desk',roleId:unrelated.role.id,resources:{view:{people:['outside']}}});
  const grant=await nativeGrant(r,post,'worker',employee.cookie);
  assert.ok((await grant.sdk.refresh()).refresh_token);
  const enrollment=await post('/apps/link-token',{origin:APP_ORIGIN},201);
@@ -99,6 +106,8 @@ test('scoped help desk ends Auth sessions, refresh grants and a linked app sessi
  assert.equal((await me(outside.cookie)).status,200);
  assert.equal((await appSession()).status,200);
  assert.equal((await reset('owner',403)).error,'role_permission_required');
+ assert.equal((await reset('peer',403)).error,'role_permission_required');
+ assert.equal((await me(peer.cookie)).status,200);
  const result=await reset('worker',200);
  assert.ok(result.sessions>=2);assert.equal(result.linkedApps,1);assert.equal(result.refreshGrants,1);
  for(const cookie of [employee.cookie,secondCookie])assert.equal((await me(cookie)).status,401);

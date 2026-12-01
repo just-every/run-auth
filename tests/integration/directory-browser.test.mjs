@@ -43,7 +43,11 @@ test('help desk uses People to end sessions inside its employer scope',{timeout:
  const employee=await enroll('employee@example.com'),helper=await enroll('support@example.com');
  const preview=await post('/roles/preview',{kind:'grant',personId:desk.id,roleId:'help-desk',resources:{view:{people:[worker.id]},edit:{people:[worker.id]}}});
  await post('/roles/apply',{previewId:preview.previewId});
- await helper.page.reload();
+ await helper.page.goto(app.origin+'/app');
+ await helper.page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(helper.page).toHaveURL(app.origin+'/signin');
+ await helper.page.getByRole('button',{name:'Continue with a passkey'}).click();
+ await expect(helper.page).toHaveURL(app.origin+'/app');
  await helper.page.getByRole('link',{name:'People',exact:true}).click();
  const row=helper.page.getByRole('row',{name:/In-scope worker/});
  await expect(helper.page.locator('[data-person-row]')).toHaveCount(1);
@@ -54,6 +58,19 @@ test('help desk uses People to end sessions inside its employer scope',{timeout:
   await expect(row.getByRole('button',{name:'End all sessions'})).toBeVisible();
   assert.ok(await helper.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }
+ const proofLink=helper.page.getByRole('link',{name:'confirm your email in this browser',exact:true});
+ await expect(proofLink).toBeVisible();
+ helper.page.once('dialog',dialog=>dialog.accept());
+ const refused=helper.page.waitForResponse(response=>response.url().endsWith('/api/auth/roles/end-sessions'));
+ await row.getByRole('button',{name:'End all sessions'}).click();
+ assert.equal((await refused).status(),403);
+ assert.equal((await employee.context.request.get(app.origin+'/api/auth/me')).status(),200);
+ await proofLink.click();
+ await helper.page.goto((await requestRefreshSignIn(app,helper.page,'support@example.com','Confirm my email')).href);
+ await helper.page.getByRole('button',{name:'Continue to Auth'}).click();
+ await expect(helper.page).toHaveURL(app.origin+'/app/methods');
+ await helper.page.getByRole('link',{name:'People',exact:true}).click();
+ await expect(proofLink).toHaveCount(0);
  helper.page.once('dialog',dialog=>dialog.accept());
  const ended=helper.page.waitForResponse(response=>response.url().endsWith('/api/auth/roles/end-sessions'));
  await Promise.all([helper.page.waitForEvent('load'),row.getByRole('button',{name:'End all sessions'}).click()]);

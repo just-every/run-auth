@@ -30,6 +30,10 @@ test('every sensitive action refuses a stale local email proof without change an
  const group=await made('groups/create',{name:'Proof-controlled group'}),app=await made('company-apps/create',{name:'Proof-controlled app',entityId:'https://proof.example.com/saml',acsUrl:'https://proof.example.com/acs'});
  assert.equal((await r.call('/api/auth/company-apps/assign',post({appId:app.id,principalType:'person',principalId:'erase-worker',role:'reader'},owner.cookie))).status,200);
  const organization=await made('organizations/create',{name:'Consent proof employer'}),employer={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+organization.id+path,options)},employerOwner=await register(employer,await emailSession(employer,'owner@example.com'));
+ const endSessions='/api/auth/roles/end-sessions';
+ assert.equal((await employer.call(endSessions,post({personId:'role-worker'},owner.cookie))).status,401,'installation proof cannot end sessions in an isolated employer');
+ assert.equal((await r.call(endSessions,post({personId:'role-worker'},employerOwner.cookie))).status,401,'employer proof cannot end installation sessions');
+ assert.equal((await employer.call(endSessions,post({personId:'role-worker'},employerOwner.cookie))).status,403,'even the employer owner cannot reach an installation person');
  const dns=await domainDns(t,r);
  const challengeResponse=await r.call('/api/auth/domains/challenge',post({domain:'pending.example.invalid'},owner.cookie)),domainChallenge=await challengeResponse.json();dns.set(domainChallenge.label,domainChallenge.value);
  const stale={owner:owner.cookie,admin:admin.cookie,member:await emailSession(r,'member@example.com'),ownerEmail:await emailSession(r,'owner@example.com'),newcomer:await emailSession(r,'newcomer@example.com'),employerOwner:employerOwner.cookie};

@@ -4,7 +4,7 @@ import {PERMISSIONS,BUILTINS,END_SESSIONS_PERMISSION} from './permissions.mjs';
 import {requireHardware,permitted,assertPermission} from './policy.mjs';
 import {preview,apply} from './plans.mjs';
 import {resetFactors} from './factors.mjs';
-import {canEndSessions,endSessions} from './sessions.mjs';
+import {endSessions} from './sessions.mjs';
 import {editProfile} from './profile.mjs';
 import {editApp,editGroup,recoveryCase} from './resources.mjs';
 import {roleCommand,ROLE_COMMANDS} from './native.mjs';
@@ -50,7 +50,7 @@ export async function sessionResetAccess(ctx,s,includePeople) {
  if(!permitted(state,END_SESSIONS_PERMISSION)||!permitted(state,'people.view'))return null;
  if(!includePeople)return {people:[]};
  const people=[...state.dir.people.values()].filter(p=>permitted(state,'people.view',{personId:p.id})).map(p=>({
-  id:p.id,email:p.email,name:p.name,role:p.role,status:p.status,canEndSessions:canEndSessions(state,p),
+  id:p.id,email:p.email,name:p.name,role:p.role,status:p.status,canEndSessions:permitted(state,END_SESSIONS_PERMISSION,{personId:p.id}),
  }));
  await assertReadAuthority(ctx,s,state);
  return {people};
