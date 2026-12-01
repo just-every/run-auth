@@ -3,9 +3,10 @@ import {randomBytes,createHash} from 'node:crypto';
 import {generateKeyPair,exportJWK,SignJWT} from 'jose';
 import {openRuntime,emailSession} from './runtime.mjs';
 const digest=v=>createHash('sha256').update(v).digest('base64url');
-export async function fixture(t,{local=false,algorithm='ES256'}={}) {
+export async function fixture(t,{local=false,algorithm='ES256',now}={}) {
  const r=await openRuntime(),close=r.close.bind(r);let closed=false;
  r.close=async()=>{if(!closed){closed=true;await close();}};
+ if(now!==undefined)r.now=now;
  t.after(()=>r.close());if(local){r.origin='http://127.0.0.1:8000';r.local=true;}
  await r.person('owner','owner@example.com','owner');r.cookie=await emailSession(r,'owner@example.com');
  const key=await generateKeyPair('ES256');r.privateKey=key.privateKey;

@@ -4,7 +4,7 @@ export interface FederationProviderConfig {
  endpointPins?:{authorization:string;token:string;jwks:string}; certificates?:string[]; ssoUrl?:string; entityId?:string; nameIdFormat?:string; signAuthnRequests?:boolean;
 }
 export interface AuthRuntimeOptions {
- db: D1Database; origin: string; organizationId?: string; secret: string; local?: boolean; now?: () => number;
+ db: D1Database; origin: string; organizationId?: string; secret: string; local?: boolean; now?: () => number; performanceNow?: () => number;
  mailEventInstallationId?: string; mailProvider?: string; sendgridWebhookKey?: string;
  mail?: (message: {to: string; subject: string; text: string; html: string; deliveryId: string; customArgs?: Record<string,string>}, store?: {db:D1Database;organizationId:string}) => Promise<unknown>;
  waitUntil?: (work: Promise<unknown>) => void;

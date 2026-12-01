@@ -3,7 +3,7 @@ import type { AccessRequestsModel } from './pages/access-requests.js'
 import type { RetentionModel } from './pages/retention.js'
 import type { AccessDecisionsModel } from './pages/access-decisions.js'
 import type { AccessReviewsModel } from './pages/access-reviews.js'
-export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure'
+export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure' | 'operations'
 
 export interface AuthUser {
   id: string
@@ -262,6 +262,7 @@ export interface FollowupModel {
 }
 
 export interface AuthPageModel {
+  operations?: import('./pages/operations.js').OperationsReport
   factors?: FactorsModel
   onboarding?: Array<{person_id:string; start_local:string; time_zone:string; lead_days:number; personal_verified_at:number|null; rescinded_at:number|null; contact_authority:string|null; recovery_notices_enabled:number; temporaryPassRequired:boolean}>
   automations?: import('./pages/automations.js').AutomationsModel

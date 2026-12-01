@@ -1,3 +1,4 @@
+import {operationsReport} from './operations.mjs';
 import {factorsModel} from './factors/routes.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
@@ -66,6 +67,7 @@ export async function model(ctx,request,page='account') {
   result.rerTrust=await rerTrustModel(ctx);
   result.policyProviders=(ctx.upstreamProviders||[]).map(p=>({id:p.id,label:p.label||p.preset}));
   result.domainRules=result.domainRules.map(rule=>({...rule,available:Boolean(configuredProvider(ctx,rule.provider_id))}));
+  if(page==='operations'&&s.role==='owner')result.operations=await operationsReport(ctx,request);
   if(page==='move-in')Object.assign(result,await moveInModel(ctx,request));
   if(page==='agents'){Object.assign(result,await agentsModel(ctx,request));result.adminServices=await adminServicesModel(ctx);}
   if(page==='people'){result.directory=await directoryModel(ctx);result.onboarding=await onboardingModel(ctx);}

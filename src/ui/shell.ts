@@ -12,11 +12,13 @@ const navItems: Array<{ page: AuthPage; label: string; symbol: string; admin?: b
   { page: 'roles', label: 'Roles', symbol: 'shield', href: '/app/roles' },
   { page: 'methods', label: 'Sign-in methods', symbol: 'key', href: '/app/methods' },
   { page: 'activity', label: 'Activity', symbol: 'clock', admin: true, href: '/app/activity' },
+  { page: 'operations', label: 'Operations', symbol: 'clock', href: '/app/operations' },
   { page: 'account', label: 'My account', symbol: 'gear', href: '/app' },
 ]
 
 // Administration stays out of a member's menu; Organizations appears once there is more than one to choose.
 const inMenu = (model: AuthPageModel, page: AuthPage, admin?: boolean): boolean => {
+  if (page === 'operations') return pageAvailable(model, page)
   if (page === 'organizations') return (model.organizations?.memberships.length ?? 0) > 1
   if (page === 'roles') return Boolean(model.isAdmin || model.roles?.ownGrants.length)
   if (page === 'activity') return Boolean(model.isAdmin || model.canReadAudit || model.roles?.ownGrants.some(grant => grant.permissions.includes('audit.view')))
@@ -27,6 +29,7 @@ const adminOnly: AuthPage[] = ['people', 'move-in', 'agents', 'apps', 'activity'
 
 // Whether this person may open the page: administrator pages need a passkey session; Roles also opens for delegated scopes.
 export const pageAvailable = (model: AuthPageModel, page: AuthPage): boolean => {
+  if (page === 'operations') return Boolean(model.isAdmin && (model.user ?? model.me)?.role === 'owner')
   if (page === 'roles') return Boolean(model.isAdmin || model.roles)
   if (page === 'activity') return Boolean(model.isAdmin || model.canReadAudit)
   return !adminOnly.includes(page) || Boolean(model.isAdmin)
@@ -35,6 +38,7 @@ export const pageAvailable = (model: AuthPageModel, page: AuthPage): boolean => 
 // One line and one way forward: an administrator without a passkey session signs in with one, anyone else goes back.
 export const unavailablePage = (model: AuthPageModel, page: AuthPage): string => {
   const user = model.user ?? model.me
+  if (page === 'operations' && user?.role !== 'owner') return '<section class="availability availability-action"><strong>Only the company owner can open Operations.</strong><a class="secondary-button" href="/app">Back to My account</a></section>'
   if (!user || !hasAdminRole(user)) return '<section class="availability availability-action"><strong>This page is for administrators.</strong><a class="secondary-button" href="/app">Back to My account</a></section>'
   const action = asArray(model.passkeys ?? model.methods).length
     ? `<button class="primary-button" type="button" data-passkey-authenticate data-return-to="/app/${page}">Sign in with a passkey</button>`
@@ -43,6 +47,7 @@ export const unavailablePage = (model: AuthPageModel, page: AuthPage): string =>
 }
 
 export const pageCopy: Record<AuthPage, { title: string; subtitle: string }> = {
+  operations: { title: 'Operations', subtitle: 'Sign-in performance for this company.' },
   roles: { title: 'Roles', subtitle: 'Delegate administration with separate view and edit scopes.' },
   permissions: { title: 'API permissions', subtitle: 'Register resource APIs and accountable service identities.' },
   erasure: { title: 'Erasure', subtitle: 'Preview authorized removal and retain anonymized accountability.' },

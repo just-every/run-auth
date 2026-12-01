@@ -42,3 +42,34 @@ test('owner erasure fences a pre-erasure rer archive with its later journal, res
 
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);
+
+test('Operations page shows measured requests to a passkey owner and refuses other visitors', async t => {
+ const {register} = await import('../auth/webauthn.mjs');
+ const app = await openApp();
+ t.after(() => app.close());
+ await app.claim();
+ const path = '/app/operations';
+ assert.equal((await app.get(path)).status, 303);
+ const emailOwner = await app.signIn();
+ const setup = await fetch(app.origin+'/setup', {method:'POST',redirect:'manual',
+  headers:{origin:app.origin,'content-type':'application/x-www-form-urlencoded',cookie:emailOwner},body:'confirm=yes'});
+ assert.equal(setup.status, 303);
+ assert.equal((await app.get(path, {cookie:emailOwner})).status, 403);
+ const runtime = {origin:app.origin, call:(path, {data,cookie}) => app.post(path,data,cookie)};
+ const {cookie} = await register(runtime, emailOwner);
+ const empty = await app.get(path, {cookie});
+ assert.equal(empty.status, 200);
+ const html = await empty.text();
+ assert.match(html, /href="\/app\/operations" class="active"/);
+ assert.equal(html.match(/<td>No data<\/td>/g)?.length, 4);
+ assert.match(html, /UTC start month/);
+ assert.equal((await app.get('/oidc/userinfo')).status, 401);
+ const measured = await app.get(path, {cookie});
+ assert.match(await measured.text(), /<th scope="row">UserInfo<\/th><td>1<\/td><td>\d+ ms<\/td><td>≤ 200 ms<\/td>/);
+
+ assert.equal((await app.post('/api/auth/people/invite', {email:'worker@example.com'}, cookie)).status, 201);
+ const worker = await register(runtime, await app.signIn('/app', 'worker@example.com'));
+ const refused = await app.get(path, {cookie:worker.cookie});
+ assert.equal(refused.status, 403);
+ assert.doesNotMatch(await refused.text(), /Monthly sign-in latency|href="\/app\/operations"/);
+});

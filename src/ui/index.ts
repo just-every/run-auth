@@ -1,3 +1,4 @@
+import { renderOperationsPage } from './pages/operations.js'
 import { renderRolesPage } from './pages/roles.js'
 import { renderPermissionsPage } from './pages/permissions.js'
 import { renderErasurePage } from './pages/erasure.js'
@@ -17,6 +18,7 @@ export { renderSignInPage }
 export type { AuthPage, AuthPageModel, SignInPageModel } from './model.js'
 
 const pageRenderers: Record<AuthPage, (model: AuthPageModel) => string> = {
+  operations: renderOperationsPage,
   people: renderPeoplePage,
   'move-in': renderMoveInPage,
   agents: renderAgentsPage,

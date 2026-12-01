@@ -33,7 +33,8 @@ export async function invokeHooks(ctx,point,payload={}) {
   // A hook disabled during an earlier call must not run from a stale list.
   if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))continue;
   const id='hook_'+random(),start=Date.now();let result,error,outcome='allowed';
-  try {result=await withinTimeout(hook.timeout_ms,signal=>call(ctx,hook,id,point,{...payload,...(out.profile??{})},signal));if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))fail('hook_changed',409);}
+  const exchange=()=>withinTimeout(hook.timeout_ms,signal=>call(ctx,hook,id,point,{...payload,...(out.profile??{})},signal));
+  try {result=await (ctx.outsideProcessing?ctx.outsideProcessing(exchange):exchange());if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))fail('hook_changed',409);}
   catch(caught) {
    error=caught.hookTimeout?new AuthError('hook_timeout',503):caught instanceof AuthError?caught:new AuthError('hook_invalid_response',403);
    outcome=error.message;

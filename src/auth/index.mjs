@@ -1,3 +1,4 @@
+import {measureProtocol,operationsReport} from './operations.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
@@ -93,6 +94,7 @@ function scopedRuntime(options) {
    if(path.startsWith('/api/auth/admin/v1'))return await adminApi(ctx,request);
    if(path==='/api/auth/preparer')return await preparer(ctx,request);
    if(request.method==='GET') {
+    if(path==='/api/auth/operations')return json(await operationsReport(ctx,request));
     if(path==='/api/auth/temporary-passes')return json(await temporaryPassesModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/onboarding'){await requireSession(ctx,request,true);return json(await onboardingModel(ctx));}
     if(path===AUTOMATIONS_READ)return await automationsRead(ctx,request);
@@ -243,6 +245,13 @@ export function createAuthRuntime(options) {
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
-  async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
+  async fetch(request){return organizationError(async()=>{
+   if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);
+   const selected=await select(request);
+   return measureProtocol(selected.ctx,selected.request,async ctx=>{
+    const response=await scopedRuntime(ctx).fetch(selected.request);
+    return organizationResponse(ctx,await refreshCors(ctx,selected.request,response));
+   });
+  });},
  };
 }
