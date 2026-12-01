@@ -1,6 +1,6 @@
 import type { AuthNotice, AuthPage, AuthPageModel } from './model.js'
 import { iconDefinitions } from './icons.js'
-import { brandName, brandStyles, brandTagline } from './branding.mjs'
+import { brandingFor, type Branding } from './branding.mjs'
 import { actionUnavailable, asArray, csrfField, escape, fullName, hasAdminRole, hostLabel, icon, initials } from './helpers.js'
 
 const navItems: Array<{ page: AuthPage; label: string; symbol: string; admin?: boolean; href: string }> = [
@@ -66,10 +66,10 @@ const modelNotices = (model: AuthPageModel): string => {
 }
 
 // The head every Auth document shares: fonts, the app stylesheet, the mark as favicon and the small client script.
-export const documentHead = (title: string): string => `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title><link rel="icon" href="/brand/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/auth-assets/auth.css"><link rel="stylesheet" href="/auth-assets/shell.css"><link rel="stylesheet" href="/auth-assets/tables.css"><link rel="stylesheet" href="/auth-assets/pages.css"><link rel="stylesheet" href="/auth-assets/signin.css"><link rel="stylesheet" href="/auth-assets/tooltips.css">${brandStyles ? '<link rel="stylesheet" href="/auth/branding.css">' : ''}<script src="/auth-assets/tooltips.js" defer></script><script src="/auth-assets/auth-ui.js" defer></script>`
+export const documentHead = (title: string, branding: Branding): string => `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title><link rel="icon" href="/brand/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rer-theme.css"><link rel="stylesheet" href="/auth-assets/auth.css"><link rel="stylesheet" href="/auth-assets/shell.css"><link rel="stylesheet" href="/auth-assets/tables.css"><link rel="stylesheet" href="/auth-assets/pages.css"><link rel="stylesheet" href="/auth-assets/signin.css"><link rel="stylesheet" href="/auth-assets/tooltips.css">${branding.styles ? '<link rel="stylesheet" href="/auth/branding.css">' : ''}<script src="/auth-assets/tooltips.js" defer></script><script src="/auth-assets/auth-ui.js" defer></script>`
 
-export const brandLockup = (tag: 'div' | 'a' = 'div'): string =>
-  `<${tag} class="brand"${tag === 'a' ? ' href="/app"' : ''}><img class="brand-mark" src="/brand/mark.svg" alt="" width="32" height="32"><span class="brand-text"><strong>${escape(brandName)}</strong><span class="brand-line">${escape(brandTagline)}</span></span></${tag}>`
+export const brandLockup = (branding: Branding, tag: 'div' | 'a' = 'div'): string =>
+  `<${tag} class="brand"${tag === 'a' ? ' href="/app"' : ''}><img class="brand-mark" src="/brand/mark.svg" alt="" width="32" height="32"><span class="brand-text"><strong>${escape(branding.name)}</strong><span class="brand-line">${escape(branding.tagline)}</span></span></${tag}>`
 
 const themeToggle = `<button class="icon-button" type="button" data-theme-toggle data-tooltip="Color theme" aria-label="Color theme" aria-pressed="false">${icon('theme')}</button>`
 
@@ -80,10 +80,10 @@ const tenantName = (model: AuthPageModel, host: string): string => {
 }
 
 // The signed-in person at the foot of the menu, with the only places to end a session.
-const ownerBlock = (model: AuthPageModel): string => {
+const ownerBlock = (model: AuthPageModel, branding: Branding): string => {
   const user = model.user ?? model.me
   if (!user) return ''
-  const everywhere = actionUnavailable(model, 'account.signout-everywhere') ? '' : `<button class="quiet-button" type="button" data-open-dialog="signout-everywhere-dialog">Sign out everywhere</button><dialog class="toolbar-dialog" id="signout-everywhere-dialog" aria-labelledby="signout-everywhere-title"><h2 id="signout-everywhere-title">Sign out everywhere?</h2><p>This ends every ${escape(brandName)} session for your account and signs you out of your linked apps.</p><form method="post" action="/api/auth/signout-everywhere" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Sign out everywhere</button></div></form></dialog>`
+  const everywhere = actionUnavailable(model, 'account.signout-everywhere') ? '' : `<button class="quiet-button" type="button" data-open-dialog="signout-everywhere-dialog">Sign out everywhere</button><dialog class="toolbar-dialog" id="signout-everywhere-dialog" aria-labelledby="signout-everywhere-title"><h2 id="signout-everywhere-title">Sign out everywhere?</h2><p>This ends every ${escape(branding.name)} session for your account and signs you out of your linked apps.</p><form method="post" action="/api/auth/signout-everywhere" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Sign out everywhere</button></div></form></dialog>`
   return `<section class="owner" aria-label="Signed in as ${escape(fullName(user))}"><div class="owner-person"><span class="initials">${escape(initials(user.name) || '•')}</span><div><strong data-person-name>${escape(fullName(user))}</strong><span class="data-meta" title="${escape(user.email)}">${escape(user.email)}</span></div></div><div class="owner-actions"><form method="post" action="/api/auth/signout" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<button class="secondary-button" type="submit">Sign out</button></form>${everywhere}</div></section>`
 }
 
@@ -94,8 +94,9 @@ export const renderShell = (model: AuthPageModel, page: AuthPage | 'not-found', 
   const nav = navItems.filter(item => inMenu(model, item.page, item.admin)).map(item =>
     `<a href="${item.href}"${item.page === page || (page === 'move-in' && item.page === 'people') ? ' class="active" aria-current="page"' : ''}>${icon(item.symbol)}<span>${item.label}</span></a>`
   ).join('')
+  const branding = brandingFor(model.organizations?.current.id)
   const accountBadge = user
     ? `<a class="initials account-initials" data-tooltip="My account" href="/app" aria-label="My account">${escape(initials(user.name) || '•')}</a>`
     : ''
-  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — ${brandName}`)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup('a')}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
+  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — ${branding.name}`, branding)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup(branding, 'a')}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model, branding)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
 }

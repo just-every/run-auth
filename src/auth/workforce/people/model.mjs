@@ -40,9 +40,9 @@ export function directoryCsv(dir,filters) {
  const header=['id','name','email','role','state',...fields];
  const rows=filterPeople(dir,filters).map(person=>{
   const values=dir.values(person);
-  return [person.id,person.name,person.email,person.role,person.state,...fields.map(key=>values[key]??'')];
+  return [person.id,values.name??person.name,person.email,person.role,person.state,...fields.map(key=>values[key]??'')];
  });
- return [header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+ return {csv:[header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n',rowCount:rows.length};
 }
 export const attributesView=dir=>[...dir.defs.values()].map(({key,label,type,choices,visibility,employeeEditable,standard})=>({key,label,type,choices:choices??null,visibility,employeeEditable,standard}));
 

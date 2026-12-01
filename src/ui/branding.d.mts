@@ -1,4 +1,9 @@
-export const brandName: string
-export const brandTagline: string
-export const signInMessage: string | undefined
-export const brandStyles: string
+export interface Branding {
+  name: string
+  tagline: string
+  signInMessage?: string
+  styles: string
+}
+
+export const defaultBranding: Branding
+export function brandingFor(organizationId?: string): Branding

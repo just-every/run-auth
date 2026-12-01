@@ -231,6 +231,14 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
  for(const cookie of [owner.cookie,adminB.cookie,memberB])assert.equal((await a.call('/api/auth/me',{cookie})).status,401,'foreign session refused');
  const importA=await command(a,adminA.cookie,'move-in/stage',{fileName:'workers.csv',exportDate:'2026-10-21',text:'user_id,email,name,email_verified\nsynthetic-auth-7,confidential@northwind.example.com,Private Contractor,true\n'},201);
  await command(a,adminA.cookie,'move-in/admit',{batchId:importA.batchId,rows:[0]});
+ await command(a,adminA.cookie,'directory/attributes',{name:'northwind_shift',label:'Northwind shift',type:'choice',choices:['northwind-closing']},201);
+ await command(a,adminA.cookie,'directory/edit',{personId:personA.id,set:{'x.northwind_shift':'northwind-closing'}});
+ const northwindCsv=await (await a.call('/api/auth/directory.csv',{cookie:adminA.cookie})).text();
+ assert.match(northwindCsv,/"x.northwind_shift"/);assert.match(northwindCsv,/"northwind-closing"/);
+ for(const [ctx,cookie] of [[b,adminB.cookie],[r,owner.cookie]]) {
+  const response=await ctx.call('/api/auth/directory.csv',{cookie});
+  assert.equal(response.status,200);assert.doesNotMatch(await response.text(),/northwind_shift|northwind-closing|confidential@northwind\.example\.com/);
+ }
  const ownExport=await a.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminA.cookie});assert.equal(ownExport.status,200);assert.ok((await ownExport.text()).includes('confidential@northwind.example.com'));
  assert.equal((await b.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminB.cookie})).status,404);
  // Populate real employer credentials before probing installation authority.
@@ -244,7 +252,7 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
   for(const secret of [connectorCredential,credentialApp.clientSecret])assert.ok(!text.includes(secret),'a public response/export excludes employer credential values');
   assert.doesNotMatch(text,/"(?:encrypted_private|encryptedPrivate|sealed_token|sealedToken|secret_hash|client_secret|clientSecret|private_key|privateKey|private_jwk|privateJwk|d|p|q|dp|dq|qi|oth|k)"\s*:/,'public issuer and directory responses expose no private key or credential fields');
  };
- const employerExports=['reports/mfa-enrollment?format=csv','roles/export?personId='+personA.id,'roles/audit/export','move-in/subjects.csv?batch='+importA.batchId];
+ const employerExports=['directory.csv','reports/mfa-enrollment?format=csv','roles/export?personId='+personA.id,'roles/audit/export','move-in/subjects.csv?batch='+importA.batchId];
  for(const path of ['me','apps','company-apps','activity',...employerExports]) {
   const response=await a.call('/api/auth/'+path,{cookie:adminA.cookie});assert.equal(response.status,200,path);assertNoCredentials(await response.text());
  }

@@ -358,6 +358,7 @@ export interface WorkforceModel {
 
 export interface SignInPageModel {
   issuer?: string
+  organizationId?: string
   returnTo?: string
   notice?: string | null
   csrf?: string

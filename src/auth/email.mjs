@@ -5,7 +5,7 @@ import {invokeHooks} from './hooks/index.mjs';
 import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
 import {escapeHtml} from '../modules/operator-auth/http.mjs';
-import {brandName} from '../ui/branding.mjs';
+import {brandingFor} from '../ui/branding.mjs';
 import {emit} from './events/store.mjs';
 import {evaluatePerson} from './workforce/people/evaluate.mjs';
 import {email,hash,random,binding,bindingName,cookie,challenge,consumeChallenge,one,run,limitState,json,createSession,audit,fail,AuthError,returnPath,session,sessionById} from './core.mjs';
@@ -15,6 +15,7 @@ export async function sendProof(ctx, person, bindingHash, amr = ['email'], retur
  const allowance=await limitState(ctx,`proof-mail:${person.id}`,5,3600000);
  if(!allowance.allowed){if(report)throw mailLimited(allowance.retryAfter);return false;}
  const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo)},900000);
+ const brandName = brandingFor(ctx.organizationId).name;
  const link = `${ctx.origin}${ctx.basePath??''}/auth/identity/email/confirm?token=${encodeURIComponent(token)}`;
  if (!ctx.mail) fail('mail_not_configured',503);
  await ctx.mail({to:person.email,subject:`Your ${brandName} sign-in link`,text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to ${escapeHtml(brandName)}</a></p>`});
@@ -101,13 +102,13 @@ async function continuingClient(ctx,token) {
 }
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));
- const name = escapeHtml(brandName);
- return new Response(framedPage(`Confirm your ${name} email`,`<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to ${name}</button></form>`),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
+ const branding = brandingFor(ctx.organizationId), name = escapeHtml(branding.name);
+ return new Response(framedPage(`Confirm your ${name} email`,`<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to ${name}</button></form>`,branding),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
 export function confirmationError(ctx,error) {
  const message=error.message==='invalid_challenge'
   ? 'This link has expired, was already used, or belongs to another browser. Open the latest link in the browser that requested it, or request a fresh link here.'
   : 'This email link can no longer confirm your sign-in. Request a fresh link and try again. If you still cannot sign in, contact your administrator.';
- return new Response(framedPage('Email link could not continue',`<h1>Email link could not continue</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">Request a fresh link</a>`),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
+ return new Response(framedPage('Email link could not continue',`<h1>Email link could not continue</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">Request a fresh link</a>`,brandingFor(ctx.organizationId)),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
 }

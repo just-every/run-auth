@@ -4,7 +4,7 @@ Use the [local setup guide](../README.md#start-locally-with-your-own-owner-email
 
 ## Brand sign-in and the app
 
-Edit `src/branding.json` in your installation's checkout. It contains public presentation values.
+Edit `src/branding.json` in your installation's checkout. These public settings apply to the root organization. Isolated employers keep the default Auth sign-in.
 
 | Key | Where it is used |
 | --- | --- |
@@ -19,11 +19,13 @@ Fresh setup reads the name and colour as defaults and keeps both copy fields. Fo
 
 Sign in as an owner or administrator using a passkey. In **Sign-in methods**, choose **Confirm my email** and complete the link in the same browser. Save administrator changes within ten minutes of confirmation.
 
-- On **People**, choose **Define directory field**. Enter a stable lowercase key and a label, and select text, number, yes/no, date or choice. For a choice, enter one value per line. Type and choices are fixed once the key is used.
+- On **People**, choose **Define directory field**. Enter a stable lowercase key and a label, and select text, number, yes/no, date or choice. For a choice, enter one value per line. Type and choices are fixed when the field is created.
 - **Onboard worker** and **Edit** show custom fields. People rows display their effective values, and the search box matches those values.
-- **Export all people CSV** downloads the current organization's entire directory as seen by an owner or administrator with a passkey. The CSV includes effective directory values and stable field keys such as `x.warehouse_shift`. Empty values produce blank cells. Use `/api/auth/directory.csv?f.x.warehouse_shift=closing` for a filtered download.
+- **Export all people CSV** downloads the current organization's roster after passkey sign-in and email confirmation within the last ten minutes. Auth records the download in Activity. The CSV includes person IDs, names, email addresses, roles, states and effective directory values keyed by field names such as `x.warehouse_shift`. Empty values produce blank cells. Auth prefixes text that a spreadsheet could interpret as a formula with an apostrophe. Use `/api/auth/directory.csv?f.x.warehouse_shift=closing` for a filtered download.
 
-For scripts using an administrator's authenticated browser session, define a field with `POST /api/auth/directory/attributes` and JSON such as `{"name":"warehouse_shift","label":"Warehouse shift","type":"choice","choices":["day","closing"],"visibility":"admin"}`. The response returns the key `x.warehouse_shift`. Send `set: {"x.warehouse_shift":"closing"}` when posting to `/api/auth/directory/onboard` or `/api/auth/directory/edit`. See `GET /api/auth/directory?f.x.warehouse_shift=closing` for exact, case-insensitive filtering. Ordinary `q` matches name and email in the API. CSV uses the same filters and includes all matching rows.
+The roster omits source values and history, field definitions, group memberships and app assignments. Move-in refuses this report. For backup and restore, follow the [installation archive guide](backup-and-restore.md).
+
+For scripts using an administrator's authenticated browser session, define a field with `POST /api/auth/directory/attributes` and JSON such as `{"name":"warehouse_shift","label":"Warehouse shift","type":"choice","choices":["day","closing"],"visibility":"admin"}`. The response returns the key `x.warehouse_shift`. Send `set: {"x.warehouse_shift":"closing"}` when posting to `/api/auth/directory/onboard` or `/api/auth/directory/edit`. See `GET /api/auth/directory?f.x.warehouse_shift=closing` for exact, case-insensitive filtering. Ordinary `q` matches name and email in the API. The CSV accepts `q`, `state`, `group`, `conflicts` and `f.<field>` and includes all matching rows.
 
 ## Make a group follow a rule
 

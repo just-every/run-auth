@@ -1,14 +1,16 @@
 import branding from '../branding.json' with { type: 'json' }
 
-export const brandName = branding.name?.replace(/\s+/g, ' ').trim() || 'Auth'
-export const brandTagline = branding.tagline ?? 'Identity for your business'
-export const signInMessage = branding.signInMessage
+export const defaultBranding = { name: 'Auth', tagline: 'Identity for your business', styles: '' }
+const accent = typeof branding.primaryColor === 'string' ? branding.primaryColor.toUpperCase() : ''
+const installation = {
+  name: typeof branding.name === 'string' ? branding.name.replace(/\s+/g, ' ').trim() || defaultBranding.name : defaultBranding.name,
+  tagline: typeof branding.tagline === 'string' ? branding.tagline : defaultBranding.tagline,
+  signInMessage: typeof branding.signInMessage === 'string' ? branding.signInMessage : undefined,
+  // Keep the seed's existing palette unless the installation chooses a colour.
+  styles: /^#[0-9A-F]{6}$/.test(accent) && accent !== '#14536E' ? buttonStyles(accent) : '',
+}
 
-// Keep the seed's existing palette unless the installation chooses a colour.
-const accent = branding.primaryColor?.toUpperCase() ?? ''
-export const brandStyles = /^#[0-9A-F]{6}$/.test(accent) && accent !== '#14536E'
-  ? buttonStyles(accent)
-  : ''
+export const brandingFor = (organizationId = 'root') => organizationId === 'root' ? installation : defaultBranding
 
 function buttonStyles(color) {
   const [red, green, blue] = [1, 3, 5].map(offset => {

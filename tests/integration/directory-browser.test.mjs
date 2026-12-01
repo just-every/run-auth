@@ -45,25 +45,25 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await page.goto(app.origin+'/app/people');
  await page.getByRole('button',{name:'Define directory field'}).click();
  const attribute=page.getByRole('dialog',{name:'Define directory field'});
- await attribute.getByLabel('Label').fill('Office rotation');
- await attribute.getByLabel('Key').fill('rotation');
+ await attribute.getByLabel('Label').fill('Warehouse shift');
+ await attribute.getByLabel('Key').fill('warehouse_shift');
  await attribute.getByLabel('Type').selectOption('choice');
- await attribute.getByLabel('Choices (one per line)').fill('early\nlate');
+ await attribute.getByLabel('Choices (one per line)').fill('day\nclosing\nweekend');
  await saved(()=>attribute.getByRole('button',{name:'Save field'}).click());
  const onboard=async(name,email,kind,employment,department,location,rotation)=>{
   await page.locator('[data-open-dialog="onboard-dialog"]').click();
   const dialog=page.locator('#onboard-dialog');
   await dialog.getByLabel('Name',{exact:true}).fill(name);await dialog.getByLabel('Work email').fill(email);await dialog.getByLabel('Worker type').selectOption(kind);await dialog.getByLabel('Employment').selectOption(employment);
   await dialog.getByLabel('Department').fill(department);await dialog.getByLabel('Location').fill(location);
-  await dialog.getByLabel('Office rotation').selectOption(rotation);
+  await dialog.getByLabel('Warehouse shift').selectOption(rotation);
   await saved(()=>dialog.getByRole('button',{name:'Onboard worker'}).click());
  };
- await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','early');
- await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','late');
+ await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','day');
+ await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','closing');
  await expect(row('Erin Park')).toContainText('Employee · Engineering · US');await expect(row('Cole Reed')).toContainText('Contractor · Engineering · UK');
- await expect(row('Cole Reed')).toContainText('Office rotation: late');
+ await expect(row('Cole Reed')).toContainText('Warehouse shift: closing');
  const search=page.getByRole('searchbox',{name:'Search people by name, email, or directory field'});
- await search.fill('late');await expect(row('Cole Reed')).toBeVisible();await expect(row('Erin Park')).toBeHidden();await search.clear();
+ await search.fill('closing');await expect(row('Cole Reed')).toBeVisible();await expect(row('Erin Park')).toBeHidden();await search.clear();
  const exportLink=page.getByRole('link',{name:'Export all people CSV'});
  const download=page.waitForEvent('download');
  await exportLink.click();
@@ -83,12 +83,31 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
  const groupRow=page.locator('.group-row',{hasText:'Engineering staff'});
  await expect(groupRow).toContainText('Matches the rule: department is Engineering');await expect(groupRow).toContainText('cole@contractors.example.com');
+ assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Warehouse closing crew'},headers:{origin:app.origin}})).status(),201);
+ await page.reload();
+ await rule.getByLabel('Group',{exact:true}).selectOption({label:'Warehouse closing crew'});
+ await rule.getByLabel('Where').selectOption({label:'Warehouse shift'});await rule.getByLabel('Value').fill('closing');
+ await rule.getByRole('button',{name:'Preview rule'}).click();
+ await expect(rule.locator('[data-rule-result]')).toContainText('cole@contractors.example.com');
+ await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
+ const closingCrew=page.locator('.group-row',{hasText:'Warehouse closing crew'});
+ await expect(closingCrew).toContainText('cole@contractors.example.com');
+ const closingCsv=async()=>{
+  const response=await context.request.get(app.origin+'/api/auth/directory.csv?f.x.warehouse_shift=closing');
+  assert.equal(response.status(),200);
+  return response.text();
+ };
+ assert.match(await closingCsv(),/"cole@contractors\.example\.com"/);
  // Rename and transfer one: same person, new name and location.
  await row('Cole Reed').getByRole('button',{name:'Edit Cole Reed'}).click();
  const edit=page.locator('#edit-dialog');
  await edit.getByLabel('Name',{exact:true}).fill('Colette Reed');await edit.getByLabel('Location').fill('US');
+ await edit.getByLabel('Warehouse shift').selectOption('weekend');
  await saved(()=>edit.getByRole('button',{name:'Save changes'}).click());
  await expect(row('Colette Reed')).toContainText('Contractor · Engineering · US');
+ await expect(row('Colette Reed')).toContainText('Warehouse shift: weekend');
+ await expect(closingCrew).toContainText('No members');
+ assert.doesNotMatch(await closingCsv(),/"cole@contractors\.example\.com"/);
  // A bulk edit previews who is affected and which groups they leave; applying it moves them.
  const bulk=page.locator('[data-directory-bulk]');
  await bulk.getByLabel('Department is').fill('Engineering');await bulk.getByLabel('Move to department').fill('Platform');

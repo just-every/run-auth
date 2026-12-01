@@ -20,7 +20,7 @@ Sources identify people by their own id, bound once and never changed. The admin
 
 ## Custom fields and export
 
-Choose **Define directory field** to add a typed field to onboarding and editing. People rows show the effective value and the search box finds it. **Export all people CSV** downloads the directory with effective values in columns keyed by each field's stable name. See [Adapting Auth](adapting-auth.md) for the API and a worked example.
+Choose **Define directory field** to add a typed field to onboarding and editing. People rows show the effective value and the search box finds it. With a passkey and a recent email confirmation, **Export all people CSV** downloads a roster report with columns keyed by each field's stable name. See [Adapting Auth](adapting-auth.md) for the API and a worked example.
 
 ## Bulk edits
 
