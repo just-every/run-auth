@@ -50,10 +50,12 @@ export async function auditPage(ctx,s,request,{exporting=false}={}) {
  const permission=exporting?'audit.export':'audit.view';
  const state=await roleState(ctx,s);assertPermission(state,permission,{write:false});
  const params=new URL(request.url).searchParams;
- for(const name of ['from','to','person','app','event','limit','cursor'])if(params.getAll(name).length>1)fail('invalid_audit_filter');
+ for(const name of ['from','to','person','app','event','denial','limit','cursor'])if(params.getAll(name).length>1)fail('invalid_audit_filter');
  const appId=params.get('app')??'';
- const filters={from:timestamp(params.get('from'),0),to:timestamp(params.get('to'),8640000000000000),person:params.get('person')??'',event:params.get('event')??'',...(appId?{app:appId}:{})};
+ const denialId=params.has('denial')?integer(params.get('denial'),1,Number.MAX_SAFE_INTEGER):null;
+ const filters={from:timestamp(params.get('from'),0),to:timestamp(params.get('to'),8640000000000000),person:params.get('person')??'',event:params.get('event')??'',...(appId?{app:appId}:{}),...(denialId?{denial:denialId}:{})};
  if(filters.from>filters.to||filters.person.length>200||appId.length>200||filters.event.length>100||filters.event&&!/^[a-zA-Z0-9_.-]+$/.test(filters.event))fail('invalid_audit_filter');
+ if(denialId&&(!filters.person||!appId))fail('invalid_audit_filter');
  if((filters.person||appId)&&!state.legacy)assertPermission(state,permission,{personId:filters.person,appId,write:false});
  const limit=integer(params.get('limit')??50,1,100),binding={issuer:ctx.issuer??ctx.origin,organization:ctx.organizationId??'root',session:s.id,epoch:state.epoch,door:exporting?'export':'view',filters,limit};
  let cursor;
@@ -121,6 +123,11 @@ export async function auditPage(ctx,s,request,{exporting=false}={}) {
   where.push("a.event!='roles.command'");
 
  }
+ if(denialId) {
+  const selected=await one(ctx,`SELECT 1 FROM auth_activity a WHERE ${where.join(' AND ')} AND a.id=? AND a.event IN (${denialEvents})`,...args,denialId);
+  if(!selected)fail('invalid_audit_filter');
+  where.push('a.id<=?');args.push(denialId);
+ }
  const predicate=where.join(' AND ');
  const {total}=await one(ctx,`SELECT COUNT(*) AS total FROM auth_activity a WHERE ${predicate}`,...args);
  const rows=await all(ctx,`SELECT a.id,a.actor_id,a.event,a.subject_id,a.created_at,p.email AS actor_email,service.name AS service_name,custodian.email AS service_owner_email,d.detail FROM auth_activity a LEFT JOIN oa_operators p ON p.id=a.actor_id LEFT JOIN auth_admin_service_apps service ON a.actor_id='admin-service:'||service.id LEFT JOIN oa_operators custodian ON custodian.id=service.owner_id LEFT JOIN auth_activity_details d ON d.activity_id=a.id WHERE ${predicate} AND a.id<? ORDER BY a.id DESC LIMIT ?`,...args,cursor.before,limit+1);
@@ -130,7 +137,7 @@ export async function auditPage(ctx,s,request,{exporting=false}={}) {
   return state.legacy?{...row,eventId,...denial}:{id:row.id,eventId,event:row.event,actor_id:row.actor_id,subject_id:state.dir.people.get(row.subject_id)?.id??[...state.dir.people.values()].find(p=>p.email===row.subject_id)?.id??row.subject_id,created_at:row.created_at,...denial};
  });
  let investigation;
- if(person&&appId&&state.apps.some(app=>app.id===appId)) {
+ if(!exporting&&person&&appId&&state.apps.some(app=>app.id===appId)) {
   const [assigned,scim]=await Promise.all([
    assignment(ctx,appId,person.id),
    one(ctx,`SELECT state,operation,event_at AS eventAt,dispatched_at AS dispatchedAt,verified_at AS verifiedAt,last_status AS httpStatus

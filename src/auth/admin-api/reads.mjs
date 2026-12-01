@@ -98,7 +98,9 @@ async function logs(ctx,p) {
   if(!kind){request=requestAudit(row,p);if(!request)continue;}
   if(['app_assigned','app_unassigned','group_member_added','group_member_removed'].includes(row.event)) {
    let detail;try{detail=JSON.parse(row.detail);}catch{continue;}
-   if(detail.person) {
+   if(typeof detail.personId==='string'&&['app_assigned','app_unassigned'].includes(row.event)) {
+    if(!p.permits('people',detail.personId))continue;
+   } else if(detail.person) {
     const person=await one(ctx,'SELECT id FROM oa_operators WHERE email=?',detail.person);
     if(!person||!p.permits('people',person.id))continue;
    } else if(detail.group) {

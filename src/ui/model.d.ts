@@ -316,7 +316,7 @@ export interface AuthPageModel {
   passkeys?: AuthPasskey[]
   canReadAudit?: boolean
   activityError?: {status: number;message: string;filters: Record<string,string>}
-  activityPage?: {events: AuthActivity[];total: number;asOf: number;limit: number;nextCursor: string | null;filters: {from: number;to: number;person: string;event: string;app?: string};investigation?: AuthSignInInvestigation}
+  activityPage?: {events: AuthActivity[];total: number;asOf: number;limit: number;nextCursor: string | null;filters: {from: number;to: number;person: string;event: string;app?: string;denial?: number};investigation?: AuthSignInInvestigation}
   activity?: AuthActivity[]
   notices?: AuthNotice[]
   recoveries?: AuthRecovery[]

@@ -34,8 +34,8 @@ function activityDetails(event: AuthActivity, investigating: boolean): string {
   const reason = denialReasons.get(event.denialReason ?? '')
   const detail = reason ?? detailText(event.detail)
   const person = event.actor_id, app = event.subject_id
-  const link = reason && !investigating && person && app && !person.startsWith('erased:') && !app.startsWith('erased:')
-    ? ` <a href="/app/activity?${escape(new URLSearchParams({person, app}).toString())}#sign-in-investigation">Investigate sign-in</a>` : ''
+  const link = reason && !investigating && person && app && event.id && !person.startsWith('erased:') && !app.startsWith('erased:')
+    ? ` <a href="/app/activity?${escape(new URLSearchParams({person, app, denial: String(event.id)}).toString())}#sign-in-investigation">Investigate sign-in</a>` : ''
   return detail ? `<span class="activity-subject" data-activity-detail>${escape(detail)}${link}</span>` : ''
 }
 const activityRows = (events: AuthActivity[], investigating: boolean): string => events.length
@@ -60,6 +60,7 @@ export function renderActivityPage(model: AuthPageModel): string {
   const date = (value: number | undefined): string => value && value < 8640000000000000 ? new Date(value).toISOString().slice(0, 16) : ''
   const dateField = (key: string, fallback: number | undefined): string => { const raw = retained?.[key]; return raw === undefined ? date(fallback) : /^\d+$/.test(raw) ? date(Number(raw)) : raw }
   const query = new URLSearchParams({from: String(filters?.from ?? 0), to: String(filters?.to ?? 8640000000000000), person: filters?.person ?? '', app: filters?.app ?? '', event: filters?.event ?? '', limit: String(history?.limit ?? 50)})
+  if (filters?.denial) query.set('denial', String(filters.denial))
   if (history?.nextCursor) query.set('cursor', history.nextCursor)
   const controls = `<form method="get" action="/app/activity" class="panel directory-form" aria-label="Filter activity"><div class="field-grid"><label class="field">From (UTC)<input type="datetime-local" name="from" value="${escape(dateField('from', filters?.from))}"></label><label class="field">Until (UTC)<input type="datetime-local" name="to" value="${escape(dateField('to', filters?.to))}"></label><label class="field">Person reference<input name="person" maxlength="200" value="${escape(field('person', filters?.person ?? ''))}"></label><label class="field">App reference<input name="app" maxlength="200" value="${escape(field('app', filters?.app ?? ''))}"></label><label class="field">Event type<input name="event" maxlength="100" value="${escape(field('event', filters?.event ?? ''))}" placeholder="email_confirmed"></label></div><div class="button-row"><button type="submit" class="quiet-button">Filter activity</button><a class="quiet-button" href="/app/activity">Newest events</a></div></form>`
   const error = model.activityError ? `<p class="notice" role="alert">${model.activityError.message === 'audit_cursor_expired' ? 'This activity snapshot expired. Start with newest events or apply your filters again.' : model.activityError.message === 'audit_cursor_authority_changed' ? 'This activity snapshot no longer matches your request or authority. Apply your filters again.' : 'Check the activity filters or start a new query. Dates use UTC, and event types use letters, numbers, dots, dashes or underscores.'}</p>` : ''

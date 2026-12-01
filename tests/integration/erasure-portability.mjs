@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {cp,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {openApp,cookieOf} from './runtime.mjs';
 import {register,authenticate} from '../auth/webauthn.mjs';
@@ -39,6 +40,33 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
+ const redirect='https://expenses.example.com/callback';
+ const oidc=await command('oidc-apps/create',{name:'Portable audit app',authMethod:'client_secret_basic',redirectUris:redirect},201);
+ await command('provisioning/connect',{appId:oidc.id,baseUrl:edge.url+'/scim/v2',token:edge.token},201);
+ const target={appId:oidc.id,principalType:'person',principalId:ownerId};
+ const activityPath='/api/auth/audit?'+new URLSearchParams({person:ownerId,app:oidc.id});
+ const readActivity=async(cookie=commandCookie)=>{
+  const response=await app.get(activityPath,{cookie});assert.equal(response.status,200);return response.json();
+ };
+ const waitForScim=async operation=>{
+  const deadline=Date.now()+5000;
+  do {
+   const result=await readActivity();
+   if(result.investigation.scim?.state==='verified'&&result.investigation.scim.operation===operation)return result;
+   await delay(100);
+  } while(Date.now()<deadline);
+  assert.fail('SCIM did not verify '+operation);
+ };
+ await command('company-apps/assign',{...target,role:'submitter'});
+ await waitForScim('create');
+ await command('company-apps/unassign',target);
+ const authorization=new URLSearchParams({client_id:oidc.clientId,redirect_uri:redirect,response_type:'code',scope:'openid'});
+ const denied=await app.get('/oidc/authorize?'+authorization,{cookie:commandCookie});
+ assert.equal(denied.status,302);assert.equal(new URL(denied.headers.get('location')).searchParams.get('error'),'access_denied');
+ const activity=await waitForScim('deactivate');
+ assert.deepEqual(activity.events.map(row=>row.event),['oidc_refused_unassigned','app_unassigned','app_assigned']);
+ assert.equal(activity.events[0].denialReason,'no_effective_assignment');
+ assert.equal(JSON.parse(activity.events[2].detail).personId,ownerId);
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -69,6 +97,9 @@ export async function erasurePortability(t) {
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
+ const restoredActivity=await readActivity(cookieOf(confirmed));
+ assert.deepEqual(restoredActivity.events,activity.events,'the restore preserves denial and assignment event fields and stable references');
+ assert.equal(restoredActivity.investigation.scim,null,'SCIM work is excluded from the portable archive');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.

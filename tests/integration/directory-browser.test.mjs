@@ -63,8 +63,13 @@ test('a scoped auditor opens a denied OIDC sign-in in Activity and reads the ver
  const authorize=new URLSearchParams({client_id:oidcApp.clientId,redirect_uri:callback,response_type:'code',scope:'openid'});
  const refusal=await employee.request.get(app.origin+'/oidc/authorize?'+authorize,{maxRedirects:0});
  assert.equal(refusal.status(),302);assert.equal(new URL(refusal.headers().location).searchParams.get('error'),'access_denied');
+ const repeated=await employee.request.get(app.origin+'/oidc/authorize?'+authorize,{maxRedirects:0});
+ assert.equal(new URL(repeated.headers().location).searchParams.get('error'),'access_denied');
  await activity.goto(app.origin+'/app/activity?event=oidc_refused_unassigned');
- await activity.getByRole('link',{name:'Investigate sign-in',exact:true}).click();
+ const links=activity.getByRole('link',{name:'Investigate sign-in',exact:true});
+ await expect(links).toHaveCount(2);
+ const selected=await links.last().locator('xpath=ancestor::tr').locator('.activity-subject').nth(1).innerText();
+ await links.last().click();
  await expect(activity.getByLabel('Person reference',{exact:true})).toHaveValue(worker.id);
  await expect(activity.getByLabel('App reference',{exact:true})).toHaveValue(oidcApp.id);
  const investigation=activity.getByRole('region',{name:'Sign-in investigation'});
@@ -73,6 +78,7 @@ test('a scoped auditor opens a denied OIDC sign-in in Activity and reads the ver
   await expect(investigation).toContainText('No effective assignment');
   await expect(investigation).toContainText('Verified · Deactivate');
   await expect(activity.locator('.activity-row')).toHaveCount(3);
+  await expect(activity.locator('.activity-row').first()).toContainText(selected);
   await expect(activity.locator('.activity-row').first()).toContainText('The person had no effective assignment to this app.');
   assert.ok(await activity.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'investigation fits the viewport');
  }

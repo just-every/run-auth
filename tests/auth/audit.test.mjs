@@ -92,6 +92,16 @@ test('a scoped Activity investigation correlates a denied OIDC sign-in with assi
  const expired=await r.call('/oidc/authorize?'+silent,{cookie:freshWorker});
  assert.equal(new URL(expired.headers.get('location')).searchParams.get('error'),'login_required');
  assert.equal((await read(r,base+pair+'&event=oidc_sign_in_denied',auditor.cookie)).events[0].denialReason,'fresh_sign_in_required');
+ const selected=await read(r,base+pair+'&denial='+first.events[0].id+'&limit=1',auditor.cookie);
+ assert.equal(selected.total,3);
+ assert.deepEqual(selected.events,first.events,'the selected denial starts the timeline even after another denial');
+ const earlier=await read(r,base+pair+'&denial='+first.events[0].id+'&limit=1&cursor='+encodeURIComponent(selected.nextCursor),auditor.cookie);
+ assert.equal(earlier.events[0].event,'app_unassigned');
+ assert.equal((await r.call(base+pair+'&denial='+earlier.events[0].id,{cookie:auditor.cookie})).status,400);
+ assert.equal((await r.call(base+pair.replace(app.id,otherApp.id)+'&denial='+first.events[0].id,{cookie:owner.cookie})).status,400);
+ const exported=await read(r,base+'/export'+pair+'&denial='+first.events[0].id,owner.cookie);
+ assert.equal(exported.events[0].denialReason,'no_effective_assignment');
+ assert.equal(exported.investigation,undefined,'native audit export releases historical events');
 });
 
 test('interactive audit finds twelve-month sign-ins and reconciles a frozen authorized set beyond the old cap across restart and concurrent appends',async t=>{

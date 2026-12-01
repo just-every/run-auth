@@ -37,10 +37,11 @@ related people and groups must also fall inside the machine credential's scope.
 Credential, factor, recovery and role events remain excluded from that door.
 
 In Activity, select **Investigate sign-in** on an OIDC denial or enter both the
-person and app references. The timeline shows their OIDC events and direct
-assignment changes recorded with a stable person reference. The denial reason
-is a fixed label. Scoped access requires a grant covering both the person and
-the app in the selected employer.
+person and app references. A link opens the timeline at the selected denial
+and includes earlier OIDC events and direct assignment changes recorded with a
+stable person reference. The API uses the native row ID as the `denial` value
+alongside `person` and `app`. The denial reason is a fixed label. Scoped access
+requires a grant covering both the person and the app in the selected employer.
 
 The investigation also shows current effective access, including a direct or
 group assignment and its app role, and the latest recorded SCIM work for that
@@ -50,9 +51,14 @@ when the page is read, while the timeline uses the selected filters and audit
 snapshot. The summary omits SCIM credentials, remote account identifiers and
 response bodies.
 
+Installation archives preserve the denial and assignment audit records. SCIM
+work is local to the installation, so the latest outcome has no record on a
+restored installation until it records new work for that person and app.
+
 Interactive view does not grant export. Use `GET /api/auth/audit/export` to
 download native activity as JSON, with the same filters, page limits and as-of
-traversal as the interactive query. Follow its `nextCursor` on this export
+traversal as the interactive query. The current assignment and SCIM summary
+are available in the Activity investigation. Follow `nextCursor` on the export
 endpoint to collect the complete authorized period; the older role-event export
 cap does not truncate this traversal. An interactive cursor cannot be used for
 export. Each page requires `audit.export`, hardware proof and local email
