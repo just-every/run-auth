@@ -68,6 +68,12 @@
     email_proof_required: 'Confirm your email in this browser first.',
     local_email_step_up_required: 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.',
     enrollment_session_changed: 'This passkey request belongs to another sign-in. Start the registration again.',
+    device_passkey_required: 'Confirm with your passkey in Sign-in methods, then try again within ten minutes.',
+    invalid_device_pairing: 'Enter a name and paste the pairing response from the Linux connector.',
+    device_pairing_expired: 'Start Linux enrollment again in this sign-in and run the new pairing command.',
+    device_unavailable: 'This connector key is already assigned to another person or its trust was revoked. Ask your administrator for help.',
+    device_not_found: 'This device is unavailable or its trust has already ended.',
+    invalid_device_policy: 'Choose a maximum check-in age from 5 to 900 seconds.',
     passkey_session_expired: 'Your passkey session has ended. Sign in with your passkey, then request a new email confirmation.',
     session_authority_changed: 'Your sign-in changed during this request. Sign in again, then request a new email confirmation.',
     invalid_domain: 'Enter a valid domain name.',
@@ -581,6 +587,16 @@
         const output = form.querySelector('[data-organization-result]')
         output.replaceChildren(Object.assign(document.createElement('a'), { href: result.signInPath, textContent: `Sign in to ${result.name} and enroll its passkey` }))
         showStatus('Organization created. Confirm your email in its sign-in page to establish your membership.', 'success')
+        return
+      }
+      if (form.hasAttribute('data-device-pair-start')) {
+        form.querySelector('[data-device-command]').textContent = `node ./linux-device.mjs pair ${result.issuer} ${result.pairing}`
+        form.querySelector('[data-device-pair-command]').hidden = false
+        const finish = document.querySelector('[data-device-pair-finish]')
+        finish.querySelector('[name="pairing"]').value = result.pairing
+        finish.hidden = false
+        showStatus('Pairing started. Run the connector command and paste its response.', 'success')
+        if (submitter) submitter.disabled = false
         return
       }
       if (form.hasAttribute('data-factor-enroll')) {

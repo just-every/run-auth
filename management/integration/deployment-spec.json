@@ -486,6 +486,12 @@
       "name": "0081_owner_signins.sql",
       "sha256": "282371e5a3e6f3bfb228eb43ed8c99f6550d43634cf1f1f34794aa819060ab9f",
       "sql": "-- One-time owner sign-in grants minted by rer signin with the deployment's\n-- Cloudflare credentials. Only the token digest is stored.\nCREATE TABLE IF NOT EXISTS oa_owner_signins (\n id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id), operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0082_auth_device_trust.sql",
+      "sha256": "c4f373d09a53da4d3f0b7f2348189dd6122b07194570a6219577ef145f76ed2a",
+      "sql": "CREATE TABLE auth_linux_devices (\n id TEXT PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n public_key TEXT NOT NULL,\n label TEXT NOT NULL,\n session_id TEXT,\n pairing_id TEXT,\n paired_at INTEGER NOT NULL,\n last_issued_at INTEGER,\n checked_at INTEGER,\n revoked_at INTEGER\n);\nCREATE INDEX auth_linux_devices_person ON auth_linux_devices(person_id, session_id);\n\nCREATE TABLE auth_oidc_device_policies (\n app_id TEXT PRIMARY KEY REFERENCES auth_oidc_clients(app_id) ON DELETE CASCADE,\n max_age_seconds INTEGER NOT NULL CHECK(max_age_seconds BETWEEN 5 AND 900)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

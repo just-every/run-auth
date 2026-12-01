@@ -1,3 +1,4 @@
+import type {DevicesModel} from './pages/devices.js'
 import type {FactorsModel} from './pages/factors.js'
 import type { AccessRequestsModel } from './pages/access-requests.js'
 import type { RetentionModel } from './pages/retention.js'
@@ -263,6 +264,8 @@ export interface FollowupModel {
 
 export interface AuthPageModel {
   factors?: FactorsModel
+  devices?: DevicesModel
+  deviceTrustRequired?: boolean
   onboarding?: Array<{person_id:string; start_local:string; time_zone:string; lead_days:number; personal_verified_at:number|null; rescinded_at:number|null; contact_authority:string|null; recovery_notices_enabled:number; temporaryPassRequired:boolean}>
   automations?: import('./pages/automations.js').AutomationsModel
   retention?: RetentionModel
@@ -334,7 +337,7 @@ export interface CompanyAppObligation {
 export interface CompanyApp {
   mapping: { version: number; versions: { version: number; program: string; created_at: number }[] }
   id: string; name: string; protocol: string; recipe?: string | null
-  oidc: { clientId: string; authMethod: string; redirectUris: string[]; postLogoutRedirectUris: string[]; requirePkce: boolean; subjectType: string; legacyFlows: boolean; frontchannelLogoutUri?: string | null; backchannelLogoutUri?: string | null; idTokenAlg: string; liveSecrets: number; previousSecretUntil?: number | null } | null; entityId: string; acs: Array<{ url: string; binding: string }>; slo?: { url: string; binding: string } | null
+  oidc: { clientId: string; authMethod: string; redirectUris: string[]; postLogoutRedirectUris: string[]; requirePkce: boolean; subjectType: string; legacyFlows: boolean; frontchannelLogoutUri?: string | null; backchannelLogoutUri?: string | null; idTokenAlg: string; liveSecrets: number; previousSecretUntil?: number | null; deviceMaxAgeSeconds?: number | null } | null; entityId: string; acs: Array<{ url: string; binding: string }>; slo?: { url: string; binding: string } | null
   nameIdFormat: string; sign: string; digest: string; encryption?: string | null; idpInitiated: boolean; version: number; status: string
   assignments: Array<{ type: string; id: string; label?: string | null; role?: string | null }>
   provisioning: { baseUrl: string; deprovision: string; groups: boolean; lastSuccessAt?: number | null; lastError?: string | null; lastReconciledAt?: number | null } | null

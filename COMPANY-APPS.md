@@ -29,6 +29,18 @@ Register an app with its redirect URIs and client authentication: `client_secret
 - **Keys:** ID tokens are RS256 by default (ES256 per app), signed with keys published in `/oidc/jwks` before use and retained until issued tokens expire.
 - The implicit and hybrid flows are available only to an app registered with them allowed, for legacy software that needs them.
 
+### Linux device trust
+
+An administrator can open **Linux device trust** on a company OIDC app and select **Required**. The default maximum check-in age is five minutes. Set this for each app that needs the policy. Employees still need an assignment.
+
+1. In the browser you use for company apps, open **Sign-in methods** and confirm your work email and passkey. Download the Linux connector and select **Start Linux enrollment**.
+2. On that Linux device, run the displayed command with Node.js 22 or later. Paste the connector response into Auth, name the device and select **Pair Linux device**.
+3. Run the displayed `watch` command and keep it running while using protected apps. It checks in every 30 seconds by default. For a shorter app window, pass a shorter interval in seconds after the issuer address. Keep the Linux device's clock synchronized.
+
+Pair again after starting a new Auth session, including after sign-out or session expiration. Employees can remove their own device in **Sign-in methods**. Administrators can revoke employee device trust there. Activity records pairing, removal, revocation, policy changes and refused launches. A revoked connector key cannot pair again. If a device needs replacing after revocation, contact the administrator before enrolling with a new connector key.
+
+The connector stores a per-issuer software key in a private file under `$XDG_STATE_HOME/run-auth-device` or `~/.local/state/run-auth-device`. It proves possession of that key through signed check-ins. Hardware-backed identity and device posture are outside this policy. Auth blocks new authorization, code redemption and UserInfo when trust is unavailable. Requiring device trust ends the app's offline grants. The relying party controls its own existing sessions.
+
 ## SCIM 2.0 provisioning
 
 Connect an app's SCIM base URL and bearer token (sealed in Auth, never shown again; replace it with **Replace token**). Auth then creates, updates (name, email, app role), deactivates or deletes, and reactivates accounts as assignments, group membership and people change, and pushes assigned groups if asked. Each change is sent when it happens and read back; the app's page shows every obligation with its event, sent and verified times, and flags anything unverified after 15 minutes. Auth adopts only accounts carrying its own external ID: an existing account with the same user name is held until an administrator binds it. Rate limits (429 with Retry-After) and outages are retried; **Reconcile now** (and a daily run) reads every page of remote users and repairs drift. **Preview changes** lists what a sync would do, marking deactivations and deletions.

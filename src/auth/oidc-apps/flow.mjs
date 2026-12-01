@@ -1,3 +1,4 @@
+import {devicePolicy,deviceTrusted,deviceTrustGuard} from '../devices/trust.mjs';
 import {factorAssurance,factorPolicyGuard,factorMethods} from '../factors/policy.mjs';
 import {appAccess,appAccessGuard} from '../onboarding/gate.mjs';
 import {offlineAuthorization,profileFor} from '../tokens/consent.mjs';
@@ -28,7 +29,7 @@ function respond(ctx,uri,mode,params) {
 async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToken,grantSid}) {
  const proof=await one(ctx,'SELECT verified_at FROM auth_emails WHERE person_id=?',s.person_id);
  const assigned=await assignment(ctx,client.app_id,s.person_id);
- if(!await factorAssurance(ctx,s,client.app_id)||!await appAccess(ctx,s)||!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||!assigned)return null;
+ if(!await deviceTrusted(ctx,s,client.app_id)||!await factorAssurance(ctx,s,client.app_id)||!await appAccess(ctx,s)||!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||!assigned)return null;
  const sub=await subjectFor(ctx,client,s.person_id),alg=client.id_token_alg,out={};
  const expiresAt=Math.min(Math.floor(ctx.now()/1000)+TOKEN_SECONDS,Math.floor(s.expires_at/1000),Math.floor((proof.verified_at+EMAIL_MAX_AGE)/1000));
  if(expiresAt<=Math.floor(ctx.now()/1000))return null;
@@ -43,6 +44,7 @@ async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToke
   out.id_token=await signToken(ctx,claims,{alg,expiresAt:Math.floor(ctx.now()/1000)+TOKEN_SECONDS});
  }
  await recheckIssuance(ctx,s,{appId:client.app_id,appVersion:client.app_version,mappingVersion:client.mapping_version,assignmentRole:assigned.role});
+ if(!await deviceTrusted(ctx,s,client.app_id))return null;
  await run(ctx,'INSERT OR IGNORE INTO auth_oidc_sessions(session_id,client_id,created_at) VALUES(?,?,?)',s.id,client.client_id,ctx.now());
  return out;
 }
@@ -81,11 +83,22 @@ export async function genericAuthorize(ctx,request,login,client) {
  if(!await appAccess(ctx,s))return error('access_denied');
  if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
  if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
- if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client);
+ if(!await deviceTrusted(ctx,s,client.app_id)) {
+  await audit(ctx,s.person_id,'oidc_device_trust_refused',client.app_id);
+  return respond(ctx,uri,mode,{error:'access_denied',error_description:'Open Sign-in methods in Auth and pair or check in your Linux device in this browser.',state});
+ }
+ if(scopes.includes('offline_access')) {
+  if(await devicePolicy(ctx,client.app_id))return error('invalid_scope');
+  return offlineAuthorization(ctx,request,s,client);
+ }
  let code;
  if(type.includes('code')) {
   code=random();
-  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);gate.clause+=` AND ${factorGate.clause}`;gate.args.push(...factorGate.args);const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause}`,await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args);if(!inserted.meta.changes)return error('access_denied');
+  const codeHash=await hash(code),gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id),deviceGate=deviceTrustGuard(ctx,s,client.app_id);
+  const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at)
+   SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${deviceGate.clause}`,
+   codeHash,client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...deviceGate.args);
+  if(!inserted.meta.changes)return error('access_denied');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
