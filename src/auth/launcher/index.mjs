@@ -1,6 +1,10 @@
-import {onboardingGate} from '../onboarding/gate.mjs';
+import {appAccessGuard,onboardingGate} from '../onboarding/gate.mjs';
 import {all,one,run,json,fail,requireSession} from '../core.mjs';
 import {assignment} from '../workforce/directory.mjs';
+
+// The RER sign-in flow records grants for each person who authorizes an app.
+const activeLinks=`SELECT c.id,c.name,c.origin FROM auth_grants g JOIN auth_clients c ON c.id=g.client_id
+ WHERE g.person_id=? AND c.linked_at IS NOT NULL AND c.disabled_at IS NULL`;
 
 // Saved preferences never create an assignment or disclose another person's tiles.
 export async function launcher(ctx,personId) {
@@ -32,9 +36,7 @@ export async function launcher(ctx,personId) {
  const bookmarks=await all(ctx,`SELECT b.* FROM auth_launcher_bookmarks b JOIN auth_group_members m ON m.group_id=b.group_id WHERE m.person_id=?`,personId);
  if(!hire) {
   tiles.push(...bookmarks.map(b=>({id:b.id,name:b.name,icon:b.icon,kind:'bookmark',state:'ready',launch:b.url})));
-  // The RER sign-in flow records grants for each person who authorizes an app.
-  const links=await all(ctx,`SELECT c.id,c.name,c.origin FROM auth_grants g JOIN auth_clients c ON c.id=g.client_id
-   WHERE g.person_id=? AND c.linked_at IS NOT NULL AND c.disabled_at IS NULL`,personId);
+  const links=await all(ctx,activeLinks,personId);
   tiles.push(...links.map(c=>({id:c.id,name:c.name,kind:'rer',state:'ready',launch:c.origin})));
  }
  const preferences=await all(ctx,'SELECT * FROM auth_launcher_preferences WHERE person_id=?',personId);
@@ -53,6 +55,16 @@ export async function launcherOpen(ctx,request) {
  const s=await requireSession(ctx,request),id=new URL(request.url).searchParams.get('id');
  const tile=(await launcher(ctx,s.person_id)).find(t=>t.id===id);
  if(!tile||tile.state!=='ready'||!tile.launch)fail('launcher_access_unavailable',403);
- await run(ctx,`INSERT INTO auth_launcher_preferences(person_id,tile_id,last_used_at) VALUES(?,?,?) ON CONFLICT(person_id,tile_id) DO UPDATE SET last_used_at=excluded.last_used_at`,s.person_id,tile.id,ctx.now());
+ const args=[s.person_id,tile.id,ctx.now()];
+ let eligible='1';
+ if(tile.kind==='rer') {
+  // Recheck the session and the exact destination when recording the open.
+  const guard=appAccessGuard(ctx,s);
+  eligible=`EXISTS(${activeLinks} AND c.id=? AND c.origin=?) AND ${guard.clause}`;
+  args.push(s.person_id,tile.id,tile.launch,...guard.args);
+ }
+ const opened=await run(ctx,`INSERT INTO auth_launcher_preferences(person_id,tile_id,last_used_at)
+  SELECT ?,?,? WHERE ${eligible} ON CONFLICT(person_id,tile_id) DO UPDATE SET last_used_at=excluded.last_used_at`,...args);
+ if(!opened.meta.changes)fail('launcher_access_unavailable',403);
  return new Response(null,{status:303,headers:{location:tile.launch,'cache-control':'no-store','referrer-policy':'no-referrer'}});
 }

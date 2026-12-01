@@ -12,6 +12,29 @@ import {requestProof,finishProof} from './policy-helpers.mjs';
 import {mint,file,preparer,approvalProof,approve} from './agents-helpers.mjs';
 const post=(data={},cookie)=>({method:'POST',data,cookie});
 async function fixture(t){const r=await openRuntime();t.after(()=>r.close());await r.person('owner','owner@example.com','owner');await r.person('member','member@example.com');return r;}
+test('a linked RER launcher open rechecks removal and its registered origin before committing',async t=>{
+ const r=await fixture(t),cookie=await emailSession(r,'member@example.com');
+ const origin='https://linked.example.com',saved='/api/auth/launcher/open?id=linked';
+ // Start with an existing registration and employee grant. Inject a concurrent
+ // link change at the preference write, after the launcher has resolved the tile.
+ await r.db.prepare(`INSERT INTO auth_clients(id,name,origin,sector_id,redirect_uris,jwks,source,created_at,linked_at)
+  VALUES('linked','Linked app',?,'sector','[]','{}','owner',?,?)`).bind(origin,r.now,r.now).run();
+ await r.db.prepare("INSERT INTO auth_grants(client_id,person_id,created_at) VALUES('linked','member',?)").bind(r.now).run();
+ const race=sql=>r.call(saved,{cookie,onboardingRace:{prefix:'INSERT INTO auth_launcher_preferences',sql}});
+ for(const sql of [
+  "UPDATE auth_clients SET origin='https://moved.example.com' WHERE id='linked'",
+  "UPDATE auth_clients SET disabled_at=1 WHERE id='linked'",
+ ]) {
+  const refused=await race(sql);
+  assert.equal(refused.status,403);
+  assert.equal(refused.headers.get('location'),null);
+  assert.equal(await r.db.prepare("SELECT last_used_at FROM auth_launcher_preferences WHERE tile_id='linked'").first(),null);
+  await r.db.prepare("UPDATE auth_clients SET origin=?,disabled_at=NULL WHERE id='linked'").bind(origin).run();
+ }
+ const opened=await r.call(saved,{cookie});
+ assert.equal(opened.status,303);
+ assert.equal(opened.headers.get('location'),origin);
+});
 test('email proof is uniform, browser bound, one use and preserves a safe return path',async t=>{
  const r=await fixture(t),known=await r.call('/auth/identity/email/request',post({email:'owner@example.com',returnTo:'/oidc/authorize?state=kept'})),unknown=await r.call('/auth/identity/email/request',post({email:'unknown@example.com'}));
  assert.equal(known.status,202);assert.equal(unknown.status,202);assert.deepEqual(await known.json(),await unknown.json());

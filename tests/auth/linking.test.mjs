@@ -57,9 +57,9 @@ test('an app links with a one-use token, signs a person in through Auth, and Sig
 });
 
 test('Your apps reopens an employee’s linked Base app and refuses a saved launcher URL after removal',async t=>{
- const {r,id,ownerCookie,employeeCookie,signInToBase}=await employeeBaseLink(t);
- const list=async cookie=>{
-  const response=await r.call('/api/auth/launcher',{cookie});assert.equal(response.status,200);
+ const {r,id,email,ownerCookie,employeeCookie,signInToBase}=await employeeBaseLink(t);
+ const list=async (cookie,call=r.call)=>{
+  const response=await call('/api/auth/launcher',{cookie});assert.equal(response.status,200);
   return (await response.json()).apps;
  };
  assert.deepEqual(await list(employeeCookie),[],'a link by itself adds no employee tile');
@@ -80,11 +80,23 @@ test('Your apps reopens an employee’s linked Base app and refuses a saved laun
  const opened=await r.call(saved+'&origin=https%3A%2F%2Fother.example.com',{cookie:employeeCookie});
  assert.equal(opened.status,303);
  assert.equal(opened.headers.get('location'),APP_ORIGIN,'the registered origin supplies the destination');
- assert.equal(await (await r.follow(AUTH_ORIGIN+saved)).text(),'App home');
+ assert.equal(await (await r.follow(AUTH_ORIGIN+saved)).text(),`App home for ${email}`);
  assert.equal((await r.call('/api/auth/launcher/favorite',{method:'POST',data:{id,favorite:true},cookie:employeeCookie})).status,200);
  const [tile]=await list(employeeCookie);
  assert.equal(tile.favorite,true);
  assert.ok(tile.lastUsedAt);
+
+ const created=await r.call('/api/auth/organizations/create',{method:'POST',data:{name:'Other company'},cookie:ownerCookie});
+ assert.equal(created.status,201);
+ const orgPath='/org/'+(await created.json()).id;
+ const other={...r,call:(path,options)=>r.call(orgPath+path,options)};
+ const otherOwner=await register(other,await emailSession(other,'owner@example.com'));
+ assert.equal((await other.call('/api/auth/organizations/invite',{method:'POST',data:{email},cookie:otherOwner.cookie})).status,201);
+ const otherEmployee=await emailSession(other,email);
+ const bothCookies=employeeCookie+'; '+otherEmployee;
+ assert.deepEqual(await list(bothCookies,other.call),[],'the same email in another company gets no tile');
+ assert.equal((await other.call(saved,{cookie:bothCookies})).status,403);
+ assert.equal((await r.call(saved,{cookie:otherEmployee})).status,401);
 
  assert.equal((await r.call('/api/auth/apps/remove',{method:'POST',data:{id},cookie:ownerCookie})).status,200);
  assert.deepEqual(await list(employeeCookie),[]);
@@ -93,6 +105,7 @@ test('Your apps reopens an employee’s linked Base app and refuses a saved laun
  assert.equal(refused.status,403);
  assert.equal(refused.headers.get('location'),null);
  assert.equal((await refused.json()).error,'launcher_access_unavailable');
+ assert.equal((await r.send(APP_ORIGIN+'/auth/session')).status,401,'removing the link also ends the Base session');
 });
 
 // An install with an owner and scripted apps; links by token as `rer setup` does.

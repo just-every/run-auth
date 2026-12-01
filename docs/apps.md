@@ -34,6 +34,8 @@ A tile shows its assigned role or explains denied access, expired temporary acce
 
 When adding a native app, administrators can set its **App sign-in URL**. SAML apps can instead permit Auth-initiated sign-in. The launcher rechecks access before opening either address.
 
+After you authorize a linked RER app through Auth, it appears under **Your apps** for that employer. **Open** takes you to the app's registered origin. Removing the link hides the tile and blocks its saved launcher address.
+
 Administrators add **Group bookmarks** on **Company apps**, choosing a name, URL, icon and group. Only current group members see these links. They carry no Auth credential or protocol assertion. Removing membership hides the tile and refuses its saved launch address. Bookmarks do not control access to the external website itself.
 
-Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. Password extension support, RER local linking and vendor qualification remain pending.
+Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. Password extension support and vendor qualification remain pending.

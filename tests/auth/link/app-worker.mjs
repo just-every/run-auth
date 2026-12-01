@@ -11,7 +11,10 @@ export default {
   const fetcher=(input,init)=>env.AUTH.fetch(new Request(input,init));
   const auth=createOperatorAuth({db:env.DB,config:{...config,SETUP_TOKEN:env.APP_SETUP_TOKEN??config.SETUP_TOKEN},clientIp:()=>'192.0.2.20',fetch:fetcher,mailSender:{send:async()=>({status:'accepted'})}});
   const dependencies=createDependencies({db:env.DB,origin:ORIGIN,name:'App',provider:AUTH_ORIGIN,auth,fetch:fetcher});
-  if(new URL(request.url).pathname==='/')return new Response('App home');
+  if(new URL(request.url).pathname==='/') {
+   const session=await auth.getSession(request);
+   return session?new Response(`App home for ${session.operator.email}`):new Response('Sign in to App',{status:401});
+  }
   return await dependencies.handle(request)??await createAuthHandler(auth)(request)??new Response(null,{status:404});
  },
 };

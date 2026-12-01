@@ -20,7 +20,7 @@ const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 const EMPLOYEE='erin@northwind.example.com';
 
 test('linked Base app opens from Your apps on desktop and mobile and disappears after removal',async t=>{
- const {r,id,ownerCookie,signInToBase}=await employeeBaseLink(t,{browser:true});
+ const {r,id,email,ownerCookie,signInToBase}=await employeeBaseLink(t,{browser:true});
  await signInToBase();
  // Both registered HTTPS names resolve to the local Miniflare listener.
  const hosts=[AUTH_ORIGIN,APP_ORIGIN].map(origin=>`MAP ${new URL(origin).hostname} ${r.listener.host}`).join(',');
@@ -46,7 +46,7 @@ test('linked Base app opens from Your apps on desktop and mobile and disappears 
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`launcher fits ${width}px in ${colorScheme}`);
   await open.click();
   await expect(page).toHaveURL(APP_ORIGIN+'/');
-  await expect(page.getByText('App home')).toBeVisible();
+  await expect(page.getByText(`App home for ${email}`,{exact:true})).toBeVisible();
  }
  assert.equal((await r.call('/api/auth/apps/remove',{method:'POST',data:{id},cookie:ownerCookie})).status,200);
  await page.goto(AUTH_ORIGIN+'/app/account');

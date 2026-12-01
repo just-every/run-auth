@@ -29,7 +29,7 @@ export async function employeeBaseLink(t,options) {
  const employeeCookie=await emailSession(r,email);
  r.jar[APP_ORIGIN].clear();r.jar[AUTH_ORIGIN].set(...employeeCookie.split('='));
 
- return {r,id,ownerCookie:owner.cookie,employeeCookie,async signInToBase(){
+ return {r,id,email,ownerCookie:owner.cookie,employeeCookie,async signInToBase(){
   const signedIn=await r.follow(APP_ORIGIN+'/auth/oidc/auth/start',{method:'POST',json:{returnTo:'/'}});
   assert.equal(signedIn.status,200,await signedIn.clone().text());
   const session=await r.send(APP_ORIGIN+'/auth/session');
