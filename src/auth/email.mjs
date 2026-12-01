@@ -1,4 +1,4 @@
-import branding from '../branding.json' with { type: 'json' };
+import {brandingFor} from './branding.mjs';
 import {escapeHtml} from '../modules/operator-auth/http.mjs';
 import {notificationApp} from './notifications/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
@@ -17,6 +17,7 @@ export async function sendProof(ctx, person, bindingHash, amr = ['email'], retur
  const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo)},900000);
  const link = `${ctx.origin}${ctx.basePath??''}/auth/identity/email/confirm?token=${encodeURIComponent(token)}`;
  if (!ctx.mail) fail('mail_not_configured',503);
+ const branding=brandingFor(ctx.organizationId);
  await ctx.mail({to:person.email,subject:`Your ${branding.name} sign-in link`,text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to ${escapeHtml(branding.name)}</a></p>`});
 }
 function mailLimited(seconds) {
@@ -101,12 +102,13 @@ async function continuingClient(ctx,token) {
 }
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));
- return new Response(framedPage(`Confirm your ${escapeHtml(branding.name)} email`,`<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to ${escapeHtml(branding.name)}</button></form>`),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
+ const branding=brandingFor(ctx.organizationId);
+ return new Response(framedPage(`Confirm your ${escapeHtml(branding.name)} email`,`<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to ${escapeHtml(branding.name)}</button></form>`,branding),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
 export function confirmationError(ctx,error) {
  const message=error.message==='invalid_challenge'
   ? 'This link has expired, was already used, or belongs to another browser. Open the latest link in the browser that requested it, or request a fresh link here.'
   : 'This email link can no longer confirm your sign-in. Request a fresh link and try again. If you still cannot sign in, contact your administrator.';
- return new Response(framedPage('Email link could not continue',`<h1>Email link could not continue</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">Request a fresh link</a>`),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
+ return new Response(framedPage('Email link could not continue',`<h1>Email link could not continue</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">Request a fresh link</a>`,brandingFor(ctx.organizationId)),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
 }

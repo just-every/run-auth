@@ -51,6 +51,20 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await attribute.getByLabel('Choices (one per line)').fill('Packing\nShop floor');
  await saved(()=>attribute.getByRole('button',{name:'Save attribute'}).click());
  await expect(page.getByText('Shift area (x.shift_area)')).toBeVisible();
+ await page.getByText('Define an attribute',{exact:true}).click();
+ await attribute.getByLabel('Field key').fill('shift_area');
+ await attribute.getByLabel('Field label').fill('Unintended replacement');
+ await attribute.getByLabel('Field type').selectOption('choice');
+ await attribute.getByLabel('Choices (one per line)').fill('Packing\nShop floor');
+ await attribute.getByLabel('Who can see it').selectOption('employee');
+ await attribute.getByRole('button',{name:'Save attribute'}).click();
+ await expect(attribute.getByRole('alert')).toHaveText('This field key is already in use. Enter a new key.');
+ await expect(page.getByText('Shift area (x.shift_area)')).toBeVisible();
+ await attribute.getByLabel('Field key').fill('weekend_shift');
+ await attribute.getByLabel('Field label').fill('Weekend shift');
+ await attribute.getByLabel('Field type').selectOption('boolean');
+ await attribute.getByLabel('Who can see it').selectOption('admin');
+ await saved(()=>attribute.getByRole('button',{name:'Save attribute'}).click());
  assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Packing shift'},headers:{origin:app.origin}})).status(),201);
  await page.reload();
  const rule=page.locator('[data-group-rule]');
@@ -58,18 +72,21 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await rule.getByRole('button',{name:'Preview rule'}).click();
  await expect(rule.locator('[data-rule-result]')).toContainText('Joins: no one');
  await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
- const onboard=async(name,email,kind,employment,department,location,area)=>{
+ const onboard=async(name,email,kind,employment,department,location,area,weekend)=>{
   await page.locator('[data-open-dialog="onboard-dialog"]').click();
   const dialog=page.locator('#onboard-dialog');
   await dialog.getByLabel('Name',{exact:true}).fill(name);await dialog.getByLabel('Work email').fill(email);await dialog.getByLabel('Worker type').selectOption(kind);await dialog.getByLabel('Employment').selectOption(employment);
   await dialog.getByLabel('Department').fill(department);await dialog.getByLabel('Location').fill(location);
   await dialog.getByLabel('Shift area').selectOption(area);
+  await dialog.getByLabel('Weekend shift').selectOption(weekend);
   await saved(()=>dialog.getByRole('button',{name:'Onboard worker'}).click());
  };
- await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','packing');
- await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','shop floor');
+ await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','packing','false');
+ await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','shop floor','true');
  await expect(row('Erin Park')).toContainText('Employee · Engineering · US');await expect(row('Cole Reed')).toContainText('Contractor · Engineering · UK');
  await expect(row('Erin Park')).toContainText('Shift area: packing');
+ await expect(row('Erin Park')).toContainText('Weekend shift: No');
+ await expect(row('Cole Reed')).toContainText('Weekend shift: Yes');
  const search=page.getByRole('searchbox',{name:'Search people'});
  await search.fill('packing');await expect(row('Erin Park')).toBeVisible();await expect(row('Cole Reed')).toBeHidden();
  await search.clear();await expect(row('Cole Reed')).toBeVisible();
@@ -84,6 +101,14 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  const exported=await context.request.get(app.origin+'/api/auth/roles/export?personId='+packer.id);
  assert.equal(exported.status(),200);
  assert.equal((await exported.json()).people[0].fields['x.shift_area'],'packing');
+ const updateShift=async area=>{
+  await row('Erin Park').getByRole('button',{name:'Edit Erin Park'}).click();
+  const dialog=page.locator('#edit-dialog');
+  await dialog.getByLabel('Shift area').selectOption(area);
+  await saved(()=>dialog.getByRole('button',{name:'Save changes'}).click());
+ };
+ await updateShift('shop floor');await expect(packing).not.toContainText('erin@northwind.example.com');
+ await updateShift('packing');await expect(packing).toContainText('erin@northwind.example.com');
  // Erin accepts her invitation: the same member, now active.
  const employee=await browser.newContext();
  assert.equal((await employee.request.post(app.origin+'/auth/identity/email/request',{data:{email:'erin@northwind.example.com'},headers:{origin:app.origin}})).status(),202);

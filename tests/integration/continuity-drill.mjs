@@ -27,6 +27,26 @@ export async function continuityDrill(t) {
  const owner=await register(runtime,await app.signIn()),spare=await register(runtime,owner.cookie);
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
+ const workerId=(await(await app.get('/api/auth/me',{cookie:worker.cookie})).json()).user.id;
+ const saveDirectory=async(path,data,status)=>{
+  const result=await app.post('/api/auth/'+path,data,owner.cookie);assert.equal(result.status,status,path);return result.json();
+ };
+ await saveDirectory('directory/attributes',{name:'team_assignment',label:'Team assignment',type:'choice',choices:['wholesale','retail'],visibility:'admin'},201);
+ await saveDirectory('directory/source',{source:'hr',records:[{sourceId:'continuity-worker',personId:workerId,fields:{'x.team_assignment':'retail'}}]},200);
+ await saveDirectory('directory/edit',{personId:workerId,set:{'x.team_assignment':'wholesale'}},200);
+ const group=await saveDirectory('groups/create',{name:'Wholesale operations'},201);
+ await saveDirectory('groups/rule',{groupId:group.id,rule:{match:'all',conditions:[{field:'x.team_assignment',op:'eq',value:'wholesale'}]}},200);
+ const directorySnapshot=async cookie=>{
+  const directory=await app.get('/api/auth/directory?q='+workerEmail,{cookie});assert.equal(directory.status,200);
+  const {attributes,people}=await directory.json();assert.equal(people.length,1);
+  const groups=await app.get('/api/auth/directory/groups',{cookie});assert.equal(groups.status,200);
+  return {attribute:attributes.find(item=>item.key==='x.team_assignment'),field:people[0].fields['x.team_assignment'],
+   group:(await groups.json()).groups.find(item=>item.id===group.id)};
+ };
+ const beforeLoss=await directorySnapshot(owner.cookie);
+ assert.deepEqual(beforeLoss.attribute,{key:'x.team_assignment',label:'Team assignment',type:'choice',choices:['wholesale','retail'],visibility:'admin',employeeEditable:false,standard:false});
+ assert.deepEqual(beforeLoss.field,{value:'wholesale',source:'manual',also:[{source:'hr',value:'retail'}]});
+ assert.deepEqual(beforeLoss.group.members.map(member=>[member.id,member.via]),[[workerId,'rule']]);
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -87,6 +107,7 @@ export async function continuityDrill(t) {
  const replacement=await register(runtime,restored);
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
  const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
+ assert.deepEqual(await directorySnapshot(replacement.cookie),beforeLoss,'the archive restores the field definition, source values, rule and membership');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
  t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
  t.diagnostic('UNMEASURED isolated employer-owner archive/restore (AUTH-TRANSFER-002), remotely hosted issuer disaster recovery (AUTH-OPS-001); AUTH-IDENTITY-001 explicitly permits the local owner emergency token, and this rehearsal grants no new recovery authority');

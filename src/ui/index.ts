@@ -34,6 +34,7 @@ export function renderAuthPage(model: AuthPageModel): string {
   const user = model.user ?? model.me ?? null
   if (!user) return renderSignInPage({
     issuer: model.issuer,
+    organizationId: model.organizations?.current.id,
     returnTo: model.returnTo,
     notice: typeof model.notice === 'string' ? model.notice : undefined,
     csrf: model.csrf,

@@ -37,7 +37,7 @@ export const editDialog = (model: AuthPageModel): string => {
   return `<dialog class="toolbar-dialog directory-dialog" id="edit-dialog" aria-labelledby="edit-dialog-title"><h2 id="edit-dialog-title">Edit person</h2><p data-edit-sources>Values you change here override what a source sends; the source's value stays visible until you accept it.</p><form method="post" action="/api/auth/directory/edit" data-directory-edit>${csrfField(model.csrf)}<input type="hidden" name="personId"><div class="directory-fields">${fields}</div><div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Save changes</button></div></form></dialog>`
 }
 
-// The line under a person's name: type, department, location, and a flag when sources disagree.
+// The values under a person's name, with a flag when sources disagree.
 export const personDetail = (person: DirectoryPerson | undefined, attributes: DirectoryAttribute[]): string => {
   if (!person) return ''
   const value = (key: string) => person.fields[key]?.value
@@ -45,7 +45,7 @@ export const personDetail = (person: DirectoryPerson | undefined, attributes: Di
   const conflict = person.conflicts.length ? `<span class="finding finding-conflict">Source conflict: ${escape(person.conflicts.map(c => c.field).join(', '))}</span>` : ''
   const state = person.state === 'terminated' ? ' <span class="muted">Terminated</span>' : ''
   const custom = attributes.filter(a => !a.standard && value(a.key) != null)
-    .map(a => `<span class="person-detail">${escape(a.label)}: ${escape(a.type === 'boolean' ? (value(a.key) ? 'Yes' : 'No') : value(a.key))}</span>`)
+    .map(a => `<span class="person-detail">${escape(a.label)}: ${escape(a.type === 'boolean' ? (value(a.key) === 'true' ? 'Yes' : 'No') : value(a.key))}</span>`)
     .join('')
   return `<span class="person-detail">${parts}${state}</span>${custom}${conflict}`
 }
@@ -74,11 +74,12 @@ function attributePanel(attributes: DirectoryAttribute[]): string {
       <form class="directory-form" method="post" action="/api/auth/directory/attributes" data-directory-attribute>
         <div class="directory-fields">
           ${input('attribute-key', 'name', 'Field key', 'text', 'pattern="[a-z][a-z0-9_]{0,31}" aria-describedby="attribute-key-help" required')}
-          ${input('attribute-label', 'label', 'Field label', 'text', 'required')}
+          ${input('attribute-label', 'label', 'Field label', 'text', 'maxlength="80" required')}
           ${select('attribute-type', 'type', 'Field type', [['text', 'Text'], ['choice', 'Choice'], ['number', 'Number'], ['boolean', 'Yes or no'], ['date', 'Date']])}
           ${select('attribute-visibility', 'visibility', 'Who can see it', [['admin', 'Administrators'], ['employee', 'Administrators and the person']])}
           <div class="field" data-attribute-choices hidden><label for="attribute-choices">Choices (one per line)</label><textarea id="attribute-choices" name="choices" rows="4" disabled></textarea></div>
           <label class="checkbox-row" data-attribute-editable hidden><input type="checkbox" name="employeeEditable" disabled> Let people edit their own value</label>
+          <p data-attribute-error role="alert" hidden></p>
         </div>
         <p id="attribute-key-help">Use up to 32 lowercase letters, digits or underscores. Start with a letter. The type and choices are fixed once saved.</p>
         <button class="primary-button" type="submit">Save attribute</button>

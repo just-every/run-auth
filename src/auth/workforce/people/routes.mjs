@@ -98,11 +98,12 @@ export async function directoryAction(ctx,request,path,data,{notify,additionalGu
   if(!CUSTOM_NAME.test(name)||!label||!['text','number','boolean','date','choice'].includes(type))fail('invalid_attribute');
   const choices=type==='choice'?(Array.isArray(data.choices)?data.choices.map(c=>String(c).trim().toLowerCase()).filter(Boolean).slice(0,50):[]):null;
   if(type==='choice'&&!choices.length)fail('invalid_attribute');
+  const createOnly=data.createOnly===true;
   const done=await ctx.db.prepare(`INSERT INTO auth_attribute_defs(name,label,type,choices,visibility,employee_editable,created_by,created_at)
    SELECT ?,?,?,?,?,?,?,? WHERE ${guard.clause}
    ON CONFLICT(name) DO UPDATE SET label=excluded.label,visibility=excluded.visibility,employee_editable=excluded.employee_editable
-   WHERE auth_attribute_defs.type=excluded.type AND auth_attribute_defs.choices IS excluded.choices`).bind(name,label,type,choices?JSON.stringify(choices):null,visibility,data.employeeEditable===true?1:0,s.person_id,ctx.now(),...guard.args).run();
-  if(!done.meta.changes){await requireAuthority(ctx,s,guard);fail('attribute_type_fixed',409);}
+   WHERE ?=0 AND auth_attribute_defs.type=excluded.type AND auth_attribute_defs.choices IS excluded.choices`).bind(name,label,type,choices?JSON.stringify(choices):null,visibility,data.employeeEditable===true?1:0,s.person_id,ctx.now(),...guard.args,Number(createOnly)).run();
+  if(!done.meta.changes){await requireAuthority(ctx,s,guard);fail(createOnly?'attribute_exists':'attribute_type_fixed',409);}
   await auditDetail(ctx,s.person_id,'attribute_defined',name,{label,type,visibility,employeeEditable:data.employeeEditable===true});
   return json({key:'x.'+name},201);
  }

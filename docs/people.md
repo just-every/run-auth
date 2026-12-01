@@ -18,7 +18,9 @@ Sign in as an owner or administrator with a passkey. In **Sign-in methods**, cho
 
 In **People → Directory attributes → Define an attribute**, choose a field key such as `team_assignment`, a visible label and a type. For **Choice**, enter one option per line. Auth stores choices in lowercase. Choose **Administrators** for internal fields, or allow each person to see their own value. The field's type and choices are fixed once saved.
 
-Use **Onboard worker** or **Edit** to set a value. The simpler **Invite person** form takes a name and an email address. Saved values appear under the name in **People**, and the search box matches those values. In **Roles**, **Export scoped people** downloads JSON for people your role can export. Values appear under `fields` with the `x.` prefix, for example `fields["x.team_assignment"]`. The installation's `rer export` backup also includes attribute definitions and values, subject to the [backup boundaries](/docs/backup-and-restore).
+Use **Onboard worker** or **Edit** to set a value. The simpler **Invite person** form takes a name and an email address. Saved values appear under the name in **People**, and the search box matches those values. In **Roles**, **Export scoped people** downloads a JSON report for people your role can export. Values appear under `fields` with the `x.` prefix, for example `fields["x.team_assignment"]`.
+
+To move those definitions and values with their sources and group rules, use the installation's `rer export` and `rer import` commands. Auth has no importer for scoped people reports. See [backup and restore](/docs/backup-and-restore) for isolated employer and restore limits.
 
 For automation operating with a passkey-admin session and fresh email confirmation, send same-origin JSON to `POST /api/auth/directory/attributes`:
 

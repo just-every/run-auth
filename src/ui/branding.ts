@@ -1,17 +1,14 @@
-import branding from '../branding.json'
+import { brandingFor, defaultBranding } from '../auth/branding.mjs'
 import { ink } from '../base/theme-frame.js'
 
-export const brandingStylesheetPath = '/brand/palette.css'
-export const brandingStylesheet = `<link rel="stylesheet" href="${brandingStylesheetPath}">`
-
-const accent = branding.primaryColor
+const accent = brandingFor('root').primaryColor
 // Keep the edition's existing light and dark palettes for the Auth default.
-export const brandingCss = /^#[0-9a-f]{6}$/i.test(accent) && accent.toLowerCase() !== '#14536e'
-  ? `.primary-button, .inline-form button, .signin-card form .primary-button, .signin-card form button {
+export const brandingCss = /^#[0-9a-f]{6}$/i.test(accent) && accent.toLowerCase() !== defaultBranding.primaryColor.toLowerCase()
+  ? `.primary-button, .inline-form button, .signin-card form .primary-button {
   background: ${accent};
   color: ${ink(accent)};
 }
-.primary-button:hover, .inline-form button:hover, .signin-card form button:hover {
+.primary-button:hover, .inline-form button:hover, .signin-card form .primary-button:hover {
   background: color-mix(in srgb, ${accent} 90%, ${ink(accent) === '#ffffff' ? '#000000' : '#ffffff'});
 }`
   : ''

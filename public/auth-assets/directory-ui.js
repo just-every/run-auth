@@ -23,7 +23,8 @@
       const message = body?.error === 'local_email_step_up_required'
         ? 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.'
         : body?.error === 'preview_changed' ? 'The directory changed since this preview. Preview again.'
-        : body?.error === 'attribute_type_fixed' ? 'This field key already has a type and choices. Use a new key to define a different field.'
+        : body?.error === 'attribute_exists' ? 'This field key is already in use. Enter a new key.'
+        : body?.error === 'invalid_attribute' ? 'Check the field key, label and choices.'
         : refusals || body?.error || 'Auth could not complete that request.'
       throw new Error(message)
     }
@@ -36,6 +37,11 @@
   if (attribute) {
     const choices = attribute.querySelector('[data-attribute-choices]')
     const editable = attribute.querySelector('[data-attribute-editable]')
+    const feedback = attribute.querySelector('[data-attribute-error]')
+    const showError = message => {
+      feedback.textContent = message
+      feedback.hidden = !message
+    }
     const update = () => {
       choices.hidden = attribute.elements.type.value !== 'choice'
       attribute.elements.choices.disabled = choices.hidden
@@ -50,20 +56,21 @@
       const button = event.submitter
       const { name, label, type, visibility } = Object.fromEntries(new FormData(attribute))
       const values = attribute.elements.choices.value.split('\n').map(value => value.trim()).filter(Boolean)
-      if (type === 'choice' && !values.length) {
-        status('Enter at least one choice.', 'error')
+      if (type === 'choice' && (values.length < 1 || values.length > 50)) {
+        showError('Enter between 1 and 50 choices.')
         return
       }
+      showError('')
       if (button) button.disabled = true
       try {
         await post(attribute.action, {
-          name, label, type, visibility,
+          name, label, type, visibility, createOnly: true,
           choices: type === 'choice' ? values : undefined,
           employeeEditable: visibility === 'employee' && attribute.elements.employeeEditable.checked,
         })
         window.location.reload()
       } catch (error) {
-        status(error.message, 'error')
+        showError(error.message)
         if (button) button.disabled = false
       }
     })

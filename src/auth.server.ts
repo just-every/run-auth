@@ -7,7 +7,8 @@ import { operatorMail } from './mail.server.mjs'
 import { createD1DevelopmentOutbox, createDevelopmentOutboxHandler } from './modules/mail/src/development/index.mjs'
 import { createAuthRuntime, type AuthRuntimeOptions } from './auth/index.mjs'
 import { renderAuthPage, renderNotFoundPage, renderSignInPage, type AuthPage } from './ui/index'
-import { brandingStylesheetPath, brandingCss } from './ui/branding'
+import { brandingFor, brandingStylesheetPath } from './auth/branding.mjs'
+import { brandingCss } from './ui/branding'
 import { pageAvailable } from './ui/shell'
 import { escape, localReturnTo } from './ui/helpers'
 import { session } from './auth/core.mjs'
@@ -78,12 +79,14 @@ export async function openSessionResponse(request: Request, original: Bindings, 
  return redirect('/app')
 }
 // Auth's card for a short document (a missing address, the privacy note): a title, one line and the way back.
-const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string) =>
- new Response(method === 'HEAD' ? null : framedPage(`${title} — ${escape(branding.name)}`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${action.label}</a>`), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
+const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string, organizationId?: string) => {
+ const brand = brandingFor(organizationId)
+ return new Response(method === 'HEAD' ? null : framedPage(`${title} — ${escape(brand.name)}`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${escape(action.label)}</a>`, brand), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
+}
 // An address outside the app that nothing answers.
 export const notFoundDocument = (request: Request, response: Response): Response =>
  response.status === 404 && ['GET', 'HEAD'].includes(request.method) && response.headers.get('content-type')?.includes('text/html')
-  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: 'Back to Auth' }, 404, request.method)
+  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${branding.name}` }, 404, request.method)
   : response
 const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure'])
 
@@ -118,6 +121,7 @@ export async function authResponse(request: Request, original: Bindings, executi
  if (!ownsIdentity && !ownsPage) return null
  if (url.origin !== env.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== url.host.toLowerCase())) return new Response(null, { status: 403, headers: privateHeaders })
  if (path === brandingStylesheetPath) {
+  if (env.AUTH_ORGANIZATION_ID) return devNotFound()
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
   return new Response(request.method === 'HEAD' ? null : brandingCss, { headers: { ...privateHeaders, 'content-type': 'text/css; charset=utf-8' } })
  }
@@ -125,7 +129,7 @@ export async function authResponse(request: Request, original: Bindings, executi
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))
  if (ownsIdentity) return await auth.fetch(request) ?? devNotFound()
  if (!['GET', 'HEAD'].includes(request.method) && path !== '/setup') return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
- if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method)
+ if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method, env.AUTH_ORGANIZATION_ID)
  if (path === '/signin') {
   // Confirming an email or stepping up to a passkey are the reasons to meet the form while signed in.
   if (!url.searchParams.has('reproof') && !url.searchParams.has('stepup') && (await auth.model(request, 'account')).user) {
@@ -133,7 +137,7 @@ export async function authResponse(request: Request, original: Bindings, executi
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
  }
  // My account has one address.
  if (path === '/app/account' || path === '/app/') return redirect('/app' + url.search)
@@ -142,7 +146,7 @@ export async function authResponse(request: Request, original: Bindings, executi
  const model = await auth.model(request, known ? page : 'account')
  if (page === 'methods' && model.user) model.providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
  if (!env.AUTH_ORGANIZATION_ID && !model.user && path === '/setup' && request.method === 'POST') return firstRunResponse(request, env, { getSession: async () => null }, { theme })
-if (!known && !model.user) return cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: 'Back to Auth' }, 404, request.method)
+ if (!known && !model.user) return cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${brandingFor(env.AUTH_ORGANIZATION_ID).name}` }, 404, request.method, env.AUTH_ORGANIZATION_ID)
  if (!model.user) return redirect(`/signin?returnTo=${encodeURIComponent(path === '/' ? '/setup' : path + url.search)}`)
  // The shared first-run form consumes Auth's real person, never a Base session.
  // It deliberately permits first email enrollment: administrative actions still
