@@ -1164,7 +1164,7 @@
       "executable": false
     },
     "scripts/test-budget.mjs": {
-      "sha256": "47281bdc880fe413d17d45400a7b5449c2b915635e11d6c1f06f0feee0a49905",
+      "sha256": "780e694a83edee02665537aa8327c36d0bb5fa28ab53c20cb06e1f75adf0c860",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
