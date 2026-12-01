@@ -36,7 +36,10 @@ export async function factorsJourney(t) {
  await panel().getByText('Settings: app assurance',{exact:true}).click();
  await panel().getByLabel('App',{exact:true}).selectOption(appInfo.id);await panel().getByLabel('Required assurance').selectOption('passkey');
  await panel().getByLabel('Maximum proof age in seconds').fill('300');await action('/factors/policy',panel().getByRole('button',{name:'Save app assurance'}),true);
- await expect(panel()).toContainText('Passkey required');await capture('policy',async()=>{const details=panel().locator('details');if(!await details.evaluate(el=>el.open))await details.locator('summary').click();});
+ await expect(panel()).toContainText('Passkey required');await capture('policy',async()=>{
+  const summary=panel().getByText('Settings: app assurance',{exact:true});
+  if(!await summary.evaluate(el=>el.closest('details').open))await summary.click();
+ });
  // Employee recovery uses an ordinary invited member, preserving the
  // separate protected recovery process for administrators.
  email='synthetic-auth-20'+'@'+'example.test';
