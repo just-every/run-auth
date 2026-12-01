@@ -1,3 +1,4 @@
+import {expectDelayedHover} from './tooltip.mjs';
 import {requestRefreshSignIn} from './refresh-signin.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -54,7 +55,7 @@ export async function refreshJourney(t) {
   await page.setViewportSize({width,height:1000});await page.reload();
   const controls=page.locator('[data-tooltip]:visible');
   for(let index=0;index<await controls.count();index++){
-   const control=controls.nth(index);await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await expect(page.getByRole('tooltip')).not.toBeEmpty();
+   const control=controls.nth(index);await expectDelayedHover(page,control);await expect(page.getByRole('tooltip')).not.toBeEmpty();
    await page.mouse.move(0,0);await control.focus();assert.equal(await page.locator('#auth-tooltip').isVisible(),true,'keyboard focus shows the tooltip immediately');assert.ok((await page.locator('#auth-tooltip').textContent()).trim());await page.screenshot({path:join(directory,`refresh-keyboard-tooltip-${width}-${index}.png`)});
    await page.keyboard.press('Escape');await expect(page.getByRole('tooltip')).toBeHidden();await control.blur();
   }

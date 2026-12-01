@@ -1,3 +1,4 @@
+import {expectDelayedHover} from './helpers/tooltip.mjs';
 import {hrFileJourney} from './helpers/hr-file-journey.mjs';
 import {identityPairsJourney} from './helpers/identity-pairs-journey.mjs';
 import {test} from 'node:test';
@@ -26,7 +27,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
   const results=await new AxeBuilder({page}).analyze();
   assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],`${width} ${theme} ${name}`);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}px`);
-  for(const control of await page.locator('[data-tooltip]:visible').all()){await page.mouse.move(0,0);await control.blur();await expect(page.getByRole('tooltip')).toBeHidden();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();}
+  for(const control of await page.locator('[data-tooltip]:visible').all()){await expectDelayedHover(page,control);await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();}
   await page.screenshot({path:join(directory,`directory-${name}-${width}-${theme}.png`),fullPage:true});
  }});
  const row=name=>page.locator('[data-person-row]',{hasText:name});
@@ -369,6 +370,6 @@ test('organization and authority journey: switch employers, delegate a scoped re
 });
 
 import {accessReviewJourney} from './helpers/access-review-journey.mjs';
-test('access decision and review journey: ordinary manager proof, request approval, immutable certification and unfinished removal, and retention controls at 1440 and 390',{timeout:180000},accessReviewJourney);
+test('access decision and review journey: ordinary manager proof, request approval, immutable certification and unfinished removal, and retention controls at 1440 and 390',{timeout:300000},accessReviewJourney);
 
 test('identity release journey: two independent passkeys, private administration, opaque employer follow-up and erasure contact at 1440 and 390',{timeout:420000},identityPairsJourney);

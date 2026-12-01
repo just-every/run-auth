@@ -4,8 +4,7 @@ import {ownerInstall,stage,staged,review,byEmail,count,table,post} from './move-
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 // Every source reads into the same staged shape.
-async function expectSource(t,files,expected) {
- const {r,cookie}=await ownerInstall(t);
+async function expectSource({r,cookie},files,expected) {
  for(const file of files) {
   const response=await stage(r,cookie,file);assert.equal(response.status,201,`${file}: ${await response.clone().text()}`);
   const {batchId,source}=await response.json();assert.equal(source,expected.system,file);
@@ -13,25 +12,42 @@ async function expectSource(t,files,expected) {
   assert.deepEqual(rows.map(row=>row.email),[ADA,GRACE,MOLLY],file);
   assert.deepEqual(rows.map(row=>row.displayName),expected.names??['Ada Lovelace','Grace Hopper','Mary Jackson'],file);
   assert.deepEqual(rows.map(row=>row.disabled),expected.disabled[file]??expected.disabled.all,file);
-  assert.ok(rows.every(row=>expected.ids?typeof row.sourceId==='string'&&row.sourceId.length>0:row.sourceId===null),`${file}: source ids`);
-  if(expected.context)assert.deepEqual(rows[0].groups,[expected.context],file);
+  assert.deepEqual(rows.map(row=>row.sourceId),expected.ids,`${file}: source ids`);
+  const contexts=expected.contexts?.[file]??expected.contexts?.all??[null,null,null];
+  assert.deepEqual(rows.map(row=>row.groups),contexts.map(label=>label?[label]:[]),`${file}: review context`);
   const batch=await r.db.prepare('SELECT * FROM auth_import_batches WHERE id=?').bind(batchId).first();
   assert.equal(batch.source_system,expected.system);assert.equal(batch.export_date,'2026-10-11');assert.equal(batch.file_name,file);
   if(expected.verify)await expected.verify(rows);
  }
 }
 
-test('Google Workspace JSON export stages through the route',t=>expectSource(t,['google-users.json'],{system:'google',ids:true,context:'Org unit /Engineering',disabled:{all:[false,true,true]}}));
-test('Microsoft Entra CSV stages through the route',t=>expectSource(t,['entra-users.csv'],{system:'microsoft',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
-test('Auth0 CSV and NDJSON exports stage through the route',t=>expectSource(t,['auth0-users.csv','auth0-users.ndjson'],{system:'auth0',ids:true,
- disabled:{'auth0-users.csv':[false,true,false],'auth0-users.ndjson':[false,true,null]},
- verify:rows=>assert.deepEqual(rows.map(row=>row.sourceId),['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3'])}));
-test('Okta Users API list stages through the route',t=>expectSource(t,['okta-users.json'],{system:'okta',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
-test('JumpCloud CSV and JSON exports stage through the route',t=>expectSource(t,['jcuserlist_20261011.csv','jcuserlist_20261011.json'],{system:'jumpcloud',ids:true,context:'Department Engineering',disabled:{all:[false,true,false]}}));
+const orgUnits={all:['Org unit /Engineering','Org unit /Engineering','Org unit /Sales']};
+const department='Department Engineering',sales='Department Sales';
 
-// The Google CSV fixture carries an unconfirmed Status column marking Grace suspended: it is read as absent.
-test('Google Workspace CSV export stages through the route without a source id or disabled state',t=>expectSource(t,['google-users.csv'],{system:'google',ids:false,context:'Org unit /Engineering',
- names:['Ada Lovelace','Grace Hopper','Mary "Molly" Jackson'],disabled:{all:[null,null,null]},verify:rows=>assert.ok(!byEmail(rows,GRACE).reasons.includes('disabled_at_source'))}));
+test('Google Workspace JSON export stages through the route',async t=>expectSource(await ownerInstall(t),['google-users.json'],{system:'google',
+ ids:['104550000000000000001','104550000000000000002','104550000000000000003'],contexts:orgUnits,disabled:{all:[false,true,true]}}));
+test('Auth0 CSV and NDJSON exports stage through the route',async t=>expectSource(await ownerInstall(t),['auth0-users.csv','auth0-users.ndjson'],{system:'auth0',
+ disabled:{'auth0-users.csv':[false,true,false],'auth0-users.ndjson':[false,true,null]},
+ ids:['auth0|64f0000000000000000000a1','google-oauth2|10000000000000000002','auth0|64f0000000000000000000a3']}));
+
+test('Entra, Okta, JumpCloud and Google Workspace exports stage through the same route',async t=>{
+ const install=await ownerInstall(t);
+ const disabled={all:[false,true,false]};
+ const sources=[
+  [['entra-users.csv'],{system:'microsoft',disabled,
+   ids:['6f1e0d6a-0000-4000-8000-000000000001','6f1e0d6a-0000-4000-8000-000000000002','6f1e0d6a-0000-4000-8000-000000000003'],
+   contexts:{all:[department,department,sales]}}],
+  [['okta-users.json'],{system:'okta',disabled,ids:['00u1ada0000000000001','00u1grace00000000002','00u1molly00000000003'],
+   contexts:{all:[department,null,sales]}}],
+  [['jcuserlist_20261011.csv','jcuserlist_20261011.json'],{system:'jumpcloud',disabled,
+   ids:['5f0000000000000000000a01','5f0000000000000000000a02','5f0000000000000000000a03'],
+   contexts:{'jcuserlist_20261011.csv':[department,department,sales],'jcuserlist_20261011.json':[department,null,sales]}}],
+  // Google CSV's unconfirmed Status column does not mark Grace as suspended.
+  [['google-users.csv'],{system:'google',ids:[null,null,null],contexts:orgUnits,names:['Ada Lovelace','Grace Hopper','Mary "Molly" Jackson'],
+   disabled:{all:[null,null,null]},verify:rows=>assert.ok(!byEmail(rows,GRACE).reasons.includes('disabled_at_source'))}],
+ ];
+ for(const [files,expected] of sources)await expectSource(install,files,expected);
+});
 
 test('hostile files: formula cells, bad addresses, duplicates, lookalike domains, oversize and unknown files',async t=>{
  const {r,cookie}=await ownerInstall(t),rows=await review(r,cookie,await staged(r,cookie,'hostile-entra.csv'));

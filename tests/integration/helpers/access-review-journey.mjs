@@ -1,3 +1,4 @@
+import {expectDelayedHover} from './tooltip.mjs';
 import {hrFileJourney} from './hr-file-journey.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -22,12 +23,11 @@ export async function accessReviewJourney(t) {
   await page.waitForURL(app.origin+'/app/methods');await page.waitForLoadState('load');
   const response=page.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify')),loaded=page.waitForEvent('load');await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await response).status(),200);await loaded;
  };
- const shoot=async(name,page,panels,prepare=async()=>{})=>{for(const width of [1440,390]){
+ const shoot=async(name,page,panels,prepare=async()=>{})=>{await page.bringToFront();for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await page.reload();await prepare();await expect(page.locator('h1')).toBeVisible();
   for(const control of await page.locator('[data-tooltip]:visible').all()){
-   await page.mouse.move(0,0);await control.blur();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
+   await expectDelayedHover(page,control);await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
   }
-  await page.screenshot({path:join(directory,`access-${name}-${width}.png`),fullPage:true});
   const layout=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,overflow:[...document.querySelectorAll('main *')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible').slice(-6).map(e=>({tag:e.tagName,classes:e.className,text:e.textContent.slice(0,100),width:e.clientWidth,scroll:e.scrollWidth}))}));
   assert.ok(layout.fits,name+' fits '+width+' '+JSON.stringify(layout));
   const axe=await new AxeBuilder({page}).analyze();assert.deepEqual(axe.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],name+' '+width);

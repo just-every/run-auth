@@ -132,7 +132,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a5eaa9dc7677b6ab7299cafd88731659207a062ff6047e130a5d53ddce3cc261",
+      "sha256": "8617d8f4317152183a7c770f8183647b13421812d871e3d438c2b8a761ac52a2",
       "executable": false
     },
     ".gitignore": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
+      "sha256": "2f93fb1574bb78e087803484c7412b878180a90afb9a48811a58bf5a667b29bf",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -708,7 +708,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "cccf282c73786d10c82bdc3201af5d522d3c744b9ebc111ea9bb610450faea26",
+      "sha256": "fc73a0932152788f906ae74484a874fefe0f7a6fc0f964ae566a144e44ecfaf8",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -1163,6 +1163,10 @@
       "sha256": "371d6599c8578425daf65b745c20db7150bcc4ffd0d099317510a1ea6467fae8",
       "executable": false
     },
+    "scripts/test-budget.mjs": {
+      "sha256": "780e694a83edee02665537aa8327c36d0bb5fa28ab53c20cb06e1f75adf0c860",
+      "executable": false
+    },
     "SEED-COMMAND-CONTRACT.md": {
       "sha256": "608f647d6c86c74b96eafc3ee16bea7e89c69d2917e4c61eabc359ea24f9d0a5",
       "executable": false
@@ -1472,7 +1476,7 @@
       "executable": false
     },
     "src/auth/DEPENDENCIES.md": {
-      "sha256": "3d8a6fa031c536d3dab5fe10698da8088abe1ef1e9b9bfc4c9cb46da3d3aa9b9",
+      "sha256": "c93502bf73e4b9c5cfeb91f4ac8aeb8ab6bd286bb6edeea15f556cc7faf2816e",
       "executable": false
     },
     "src/auth/directory-sources/apply.mjs": {
@@ -3807,6 +3811,10 @@
       "sha256": "3020b58a006e15ded9e8d0ca1f8552a5389981c47d7f9569f64857c4bffc46f7",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "3a17ee7c95105f20443c7c086280f2fd1d1bd05ed2652ee76abb96a634be7304",
+      "executable": false
+    },
     "tests/agent-door/audit-targets.test.mjs": {
       "sha256": "59ad1950d7b9acc18fc92303c9bee203ae4cb79aca9eead675568dfcb51ca91f",
       "executable": false
@@ -3848,7 +3856,7 @@
       "executable": false
     },
     "tests/auth/agents-proposals.test.mjs": {
-      "sha256": "3839391fac40246554f127745ddfeded5e00eb75337b9a7e952499ee30d783db",
+      "sha256": "37f968840cfed56a6c2eaba631f1e970cedcd3d3ba940d3df644b750beea6001",
       "executable": false
     },
     "tests/auth/audit.test.mjs": {
@@ -3865,10 +3873,6 @@
     },
     "tests/auth/automations.test.mjs": {
       "sha256": "d006eff54458ab3422baffb86bd9bb830f5da65777d2776136fac694f8ca7513",
-      "executable": false
-    },
-    "tests/auth/browser.test.mjs": {
-      "sha256": "3065a1627cf57c0dc4b50c1f8729ec3eaad99a307d61e8040d2178679964a55e",
       "executable": false
     },
     "tests/auth/campaign-flow.mjs": {
@@ -4012,7 +4016,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "887c3ed9ebb6502e0776cc387eb96f5a7ab32e6fb42e45637c5e522a1a113913",
+      "sha256": "88c1551b263eb7168a9c7a8a7f5863f771f4766284409df76517c959021cda42",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4292,7 +4296,7 @@
       "executable": false
     },
     "tests/integration/browser.test.mjs": {
-      "sha256": "fb99b6b4d6becd04b5db32725c1483cba66216d7b29c1ab37a9bc9f6ae2685c7",
+      "sha256": "20251213fe4b1fde81a6f2fabfd3d401f08bc3f4b026da78b1196cd3ba5d33ec",
       "executable": false
     },
     "tests/integration/company-apps-browser.test.mjs": {
@@ -4304,7 +4308,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "060b00741b207cf83ded436fefbf0e8c0bbf34537391f8f782499a522887b67d",
+      "sha256": "96bcd7286d7243cb01b6c9bea7c1648e6a6b814688a982e50215146ec00c8811",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
@@ -4312,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
-      "sha256": "4a8ae8b5b9b41e3baa6c3a52f8b77cb2b93c4212ef64100eeb4e9dd2b4acd19d",
+      "sha256": "3b254ac2b3b9d5db86e934d24e894ad3331000a9c7f16a405f0c071cb1f5a1bc",
       "executable": false
     },
     "tests/integration/helpers/campaign-journey.mjs": {
@@ -4324,7 +4328,7 @@
       "executable": false
     },
     "tests/integration/helpers/delegation-journey.mjs": {
-      "sha256": "944843ebe4e5f820935b5152bfa7f5eb5176cc7fcdf6e376c814443856001b04",
+      "sha256": "ec1aa6ee7c6a406575055c8b349b350bff289428e1132787345d1afd7fa17499",
       "executable": false
     },
     "tests/integration/helpers/delivery-journey.mjs": {
@@ -4332,7 +4336,7 @@
       "executable": false
     },
     "tests/integration/helpers/diagnostic-journey.mjs": {
-      "sha256": "f05d308c8cbe348f44c86d1db8161356992e173a2ba944f0e3abce018b377989",
+      "sha256": "e30bd6f90e6528be556498b14310a4e0a2fd8c791d0580e72133200b092265be",
       "executable": false
     },
     "tests/integration/helpers/docs-journey.mjs": {
@@ -4348,7 +4352,7 @@
       "executable": false
     },
     "tests/integration/helpers/followup-roles-journey.mjs": {
-      "sha256": "68655a443466e417d1b98916747e18e48c8f2d09de837c8c78b12d9de0747725",
+      "sha256": "f38f2a456dea45c40bc194137d4777a5159711a6578480ee2ac5c4e4434db9b8",
       "executable": false
     },
     "tests/integration/helpers/hr-file-journey.mjs": {
@@ -4356,7 +4360,7 @@
       "executable": false
     },
     "tests/integration/helpers/identity-pairs-journey.mjs": {
-      "sha256": "db28930dd73068eb60870e893a846ba93dffe922ac6fbbf915ea956441d67481",
+      "sha256": "61b6b200320a4b89cae3257bed570e69e806e56f51bcf30e43eab0c6e87f121a",
       "executable": false
     },
     "tests/integration/helpers/migration-journey.mjs": {
@@ -4368,7 +4372,7 @@
       "executable": false
     },
     "tests/integration/helpers/refresh-journey.mjs": {
-      "sha256": "c0b531885f25621d1e379bec5f996582c06acbd07fab5fc7513b9a59a01386ab",
+      "sha256": "42d0e2342adb1a61470e793119ef1253822d04363cc22708b3d7ca63f89bd030",
       "executable": false
     },
     "tests/integration/helpers/refresh-signin.mjs": {
@@ -4385,6 +4389,10 @@
     },
     "tests/integration/helpers/terraform-journey.mjs": {
       "sha256": "67238ecd78676bfc4aba8af7808da8343c59b12f6b668c310135b3aa4b19ea2a",
+      "executable": false
+    },
+    "tests/integration/helpers/tooltip.mjs": {
+      "sha256": "8736896580fdef9ee05f92f6c352ac3b52fc28acadefd70a8eb8bd23b7c7ade0",
       "executable": false
     },
     "tests/integration/http.test.mjs": {

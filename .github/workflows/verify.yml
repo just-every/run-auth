@@ -1,10 +1,14 @@
 name: Verify Auth
 on:
   push:
-  pull_request:
+    branches: ['**']
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
+  group: verify-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   plan:
@@ -23,17 +27,13 @@ jobs:
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
           WF_REF: ${{ github.workflow_ref }}
         run: |
           set -euo pipefail
           wf="${WF_REF%@*}"; wf="${wf##*/}"
-          # Evidence is only a push run of this workflow from this repository, never this run: a pull request
-          # tests its merge ref, a dispatch may run a subset, and a PR run of this workflow may itself be a skip.
-          # Prints "<status> <conclusion>" of the newest such run on SHA $1, or nothing (any API error: nothing).
+          # Only reuse this workflow's push evidence from this repository on the requested SHA.
+          # An API error leaves the full suite enabled.
           newest_push() {
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$1&event=push&per_page=100" \
               --jq "[.workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .id != $GITHUB_RUN_ID)] | max_by(.id) | select(. != null) | \"\(.status) \(.conclusion)\"" || true
@@ -41,24 +41,10 @@ jobs:
           green() { [ "$(newest_push "$1")" = "completed success" ]; }
           skip=false
           # C1: main push of a SHA whose newest push run of this workflow (a branch run) is green.
-          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && green "$GITHUB_SHA"; then skip=true; fi
+          if [ "$REF" = refs/heads/main ] && green "$GITHUB_SHA"; then skip=true; fi
           # C3 (exact): same tree as the parent, and the parent's newest push run is green (e.g. an empty commit).
-          if [ "$skip" = false ] && [ "$EVENT" = push ] && parent=$(git rev-parse -q --verify HEAD~1) \
+          if [ "$skip" = false ] && parent=$(git rev-parse -q --verify HEAD~1) \
              && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD~1^{tree}')" ] && green "$parent"; then skip=true; fi
-          # C2: same-repository PR. The lander takes any green same-repo run on the exact SHA as evidence,
-          # pull_request runs included, so this run may pass without shards only when the push run on the
-          # PR head is green: wait for it (at most 25 minutes).
-          # No push run, any other result, or the wait running out: run in full.
-          if [ "$EVENT" = pull_request ] && [ "$SAME_REPO" = true ]; then
-            for _ in $(seq 1 50); do
-              state=$(newest_push "$PR_HEAD")
-              case "$state" in
-                'completed success') skip=true; break ;;
-                ''|completed\ *) break ;;
-                *) sleep 30 ;;
-              esac
-            done
-          fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
   shards:
     needs: plan
@@ -72,6 +58,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [app, protocol, workforce]
+    outputs:
+      app: ${{ steps.count.outputs.app }}
+      protocol: ${{ steps.count.outputs.protocol }}
+      workforce: ${{ steps.count.outputs.workforce }}
     permissions:
       contents: read
     env:
@@ -116,18 +106,36 @@ jobs:
       - name: Check provider and actual Terraform and OpenTofu journeys
         if: matrix.shard == 'workforce'
         run: |
-          go -C packages/terraform-provider test ./...
-          pnpm run test:terraform
+          go -C packages/terraform-provider test -v ./... | tee "$RUNNER_TEMP/auth-go-test-results"
+          pnpm run test:terraform | tee -a "$RUNNER_TEMP/auth-test-results"
       - if: matrix.shard == 'app'
         run: pnpm exec rer check --profile first-party
       - if: matrix.shard != 'protocol'
         run: pnpm run build
       - if: matrix.shard == 'app'
-        run: pnpm run typecheck && pnpm run test:runtime && pnpm run test:email-link && pnpm run test:site
+        run: |
+          pnpm run typecheck
+          pnpm run test:runtime
+          pnpm run test:email-link
+          pnpm run test:site | tee -a "$RUNNER_TEMP/auth-test-results"
       - if: matrix.shard == 'protocol'
-        run: pnpm run test:auth:protocol
+        run: pnpm run test:auth:protocol | tee -a "$RUNNER_TEMP/auth-test-results"
       - if: matrix.shard == 'workforce'
-        run: pnpm run test:auth:workforce
+        run: pnpm run test:auth:workforce | tee -a "$RUNNER_TEMP/auth-test-results"
+      - id: count
+        run: |
+          reports=1
+          extra=0
+          case '${{ matrix.shard }}' in
+            app) extra=2 ;; # The runtime and email-link smoke tests each run one standalone script.
+            workforce)
+              reports=2 # Terraform and Auth workforce both report Node totals.
+              extra=$(node scripts/test-budget.mjs count go < "$RUNNER_TEMP/auth-go-test-results")
+              ;;
+          esac
+          count=$(node scripts/test-budget.mjs count node "$reports" < "$RUNNER_TEMP/auth-test-results")
+          count=$((count + extra))
+          echo '${{ matrix.shard }}='"$count" >> "$GITHUB_OUTPUT"
   browser:
     needs: plan
     if: needs.plan.outputs.skip != 'true'
@@ -141,6 +149,11 @@ jobs:
       fail-fast: false
       matrix:
         suite: [ui, workforce-agents, workforce-apps, static]
+    outputs:
+      ui: ${{ steps.count.outputs.ui }}
+      workforce-agents: ${{ steps.count.outputs.workforce-agents }}
+      workforce-apps: ${{ steps.count.outputs.workforce-apps }}
+      static: ${{ steps.count.outputs.static }}
     permissions:
       contents: read
     env:
@@ -169,12 +182,20 @@ jobs:
           python3 scripts/install-terraform-tools.py "$RUNNER_TEMP/auth-iac"
           echo "$RUNNER_TEMP/auth-iac" >> "$GITHUB_PATH"
       - run: pnpm run build
-      - run: pnpm run test:browser:${{ matrix.suite }}
+      - run: pnpm run test:browser:${{ matrix.suite }} | tee "$RUNNER_TEMP/auth-test-results"
+      - id: count
+        run: |
+          reports=1
+          if [ '${{ matrix.suite }}' = static ]; then reports=2; fi # Offline and docs.
+          count=$(node scripts/test-budget.mjs count node "$reports" < "$RUNNER_TEMP/auth-test-results")
+          echo '${{ matrix.suite }}='"$count" >> "$GITHUB_OUTPUT"
   verify:
     needs: [plan, shards, browser]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 1
+    timeout-minutes: 2
+    permissions:
+      contents: read
     steps:
       - name: Require the plan and every shard
         env:
@@ -185,3 +206,18 @@ jobs:
           test "$PLAN" = success
           if [ "$SKIP" = true ]; then exit 0; fi
           for result in $RESULTS; do test "$result" = success; done
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+      - name: Enforce the test budget
+        if: needs.plan.outputs.skip != 'true'
+        env:
+          APP: ${{ needs.shards.outputs.app }}
+          PROTOCOL: ${{ needs.shards.outputs.protocol }}
+          WORKFORCE: ${{ needs.shards.outputs.workforce }}
+          UI: ${{ needs.browser.outputs.ui }}
+          WORKFORCE_AGENTS: ${{ needs.browser.outputs.workforce-agents }}
+          WORKFORCE_APPS: ${{ needs.browser.outputs.workforce-apps }}
+          STATIC: ${{ needs.browser.outputs.static }}
+        run: node scripts/test-budget.mjs check "$APP" "$PROTOCOL" "$WORKFORCE" "$UI" "$WORKFORCE_AGENTS" "$WORKFORCE_APPS" "$STATIC"

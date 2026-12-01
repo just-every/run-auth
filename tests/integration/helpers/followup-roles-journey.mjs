@@ -61,8 +61,13 @@ async function followupRolesAtWidth({app,browser,owner,page,shoot,width,fixtureB
   await who.page.goto(app.origin+'/app/account');
   const card=who.page.locator(`[data-followup-id="${id}"]`);
   await expect(card).toBeVisible();await expect(card.getByRole('button',{name:'Send reminder early',exact:true})).toBeVisible();
-  const before=new Set(await outbox()),sent=who.page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/send'));
-  await card.getByRole('button',{name:'Send reminder early',exact:true}).click();assert.equal((await sent).status(),200);
+  const before=new Set(await outbox());
+  // The page refreshes after a successful send. Let that navigation finish before capturing it.
+  await Promise.all([
+   who.page.waitForEvent('load'),
+   who.page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/send')).then(response=>assert.equal(response.status(),200)),
+   card.getByRole('button',{name:'Send reminder early',exact:true}).click(),
+  ]);
   return before;
  };
  try {
@@ -87,8 +92,11 @@ async function followupRolesAtWidth({app,browser,owner,page,shoot,width,fixtureB
   await settings.locator('input[name=recipients][value=help_desk]').check();
   await settings.locator(`input[name=escalationRecipients][value="${ownerId}"]`).check();
   await settings.getByLabel('I authorize this reminder policy and these recipients.',{exact:true}).check();
-  const saved=manager.page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/settings'));
-  await settings.getByRole('button',{name:'Save follow-up settings'}).click();assert.equal((await saved).status(),200);
+  await Promise.all([
+   manager.page.waitForEvent('load'),
+   manager.page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/settings')).then(response=>assert.equal(response.status(),200)),
+   settings.getByRole('button',{name:'Save follow-up settings'}).click(),
+  ]);
   await shoot('followup-custom-manager-settings',manager.page,showSettings);
 
   const enrollment=(await read(employee.context)).obligations.find(ob=>ob.kind==='enrollment'&&ob.person_id===employee.id&&ob.state==='open');assert.ok(enrollment);
