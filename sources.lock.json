@@ -132,7 +132,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a5eaa9dc7677b6ab7299cafd88731659207a062ff6047e130a5d53ddce3cc261",
+      "sha256": "fe279ec3c94dbd696c3d657cc8e073037a7a44c40a6816e63ba8edc61160229d",
       "executable": false
     },
     ".gitignore": {
@@ -708,7 +708,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1b9fc72af3bf36837c608b328336de82934cfb620ae3776127259438493496fb",
+      "sha256": "92faf84cbb14b519ae53a87ac8597735469abf9a535f06cc4b2e52f8fcd8e73f",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -1161,6 +1161,10 @@
     },
     "scripts/site-docs/render.mjs": {
       "sha256": "371d6599c8578425daf65b745c20db7150bcc4ffd0d099317510a1ea6467fae8",
+      "executable": false
+    },
+    "scripts/test-budget.mjs": {
+      "sha256": "2d7346d7e64ad51e80a1ef84289aef52b777b965a61d627004d48f2006e0c758",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
@@ -3807,6 +3811,10 @@
       "sha256": "3020b58a006e15ded9e8d0ca1f8552a5389981c47d7f9569f64857c4bffc46f7",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "3a17ee7c95105f20443c7c086280f2fd1d1bd05ed2652ee76abb96a634be7304",
+      "executable": false
+    },
     "tests/agent-door/audit-targets.test.mjs": {
       "sha256": "288af08f31668cb9303590f0eeec77de6484e56a1fa2bb3d7fb19ca08b9f917c",
       "executable": false
@@ -3848,7 +3856,7 @@
       "executable": false
     },
     "tests/auth/agents-proposals.test.mjs": {
-      "sha256": "3839391fac40246554f127745ddfeded5e00eb75337b9a7e952499ee30d783db",
+      "sha256": "0f9884a70b0ccda31472361052a83cd1b99207159611c31c3976969a28fbb426",
       "executable": false
     },
     "tests/auth/audit.test.mjs": {
@@ -3865,10 +3873,6 @@
     },
     "tests/auth/automations.test.mjs": {
       "sha256": "d006eff54458ab3422baffb86bd9bb830f5da65777d2776136fac694f8ca7513",
-      "executable": false
-    },
-    "tests/auth/browser.test.mjs": {
-      "sha256": "3065a1627cf57c0dc4b50c1f8729ec3eaad99a307d61e8040d2178679964a55e",
       "executable": false
     },
     "tests/auth/campaign-flow.mjs": {
@@ -4012,7 +4016,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "887c3ed9ebb6502e0776cc387eb96f5a7ab32e6fb42e45637c5e522a1a113913",
+      "sha256": "98d4fe2f7ea8fc29b3b31310eb05797b78f0772611f8584d28f3ea9a9725d991",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
