@@ -192,9 +192,10 @@
     challenge: decodeBase64Url(options.challenge),
     allowCredentials: (options.allowCredentials || []).map(item => ({ ...item, id: decodeBase64Url(item.id) })),
   })
-  const passkeyError = error => {
-    if (error?.name === 'NotAllowedError') return 'The passkey request was canceled or no credential was selected.'
-    if (error?.name === 'NotSupportedError') return 'This browser does not support passkey sign-in.'
+  const passkeyError = (error, copy) => {
+    if (error?.name === 'NotAllowedError') return copy?.passkeyCanceled ?? 'The passkey request was canceled or no credential was selected.'
+    if (error?.name === 'NotSupportedError') return copy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.'
+    if (copy) return localizedError(copy, error)
     return error instanceof Error ? error.message : 'Auth could not complete the passkey request.'
   }
   const enrollPasskey = async button => {
@@ -242,10 +243,9 @@
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      const message = signInCopy
-        ? error?.name === 'NotAllowedError' ? signInCopy.passkeyCanceled
-          : error?.name === 'NotSupportedError' ? signInCopy.passkeyUnsupported : localizedError(signInCopy, error)
-        : error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.' : passkeyError(error)
+      const message = !signInCopy && error?.code === 'invalid_passkey'
+        ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.'
+        : passkeyError(error, signInCopy)
       showStatus(message, 'error')
       button.disabled = false
     }
@@ -652,6 +652,11 @@
 
   const launcher = document.querySelector('[data-launcher]')
   if (launcher) {
+    const dates = launcher.querySelectorAll('time[datetime] > bdi')
+    if (dates.length) {
+      const format = new Intl.DateTimeFormat(launcher.lang, { dateStyle: 'medium', timeStyle: 'long' })
+      for (const date of dates) date.textContent = format.format(new Date(date.parentElement.dateTime))
+    }
     const search = launcher.querySelector('[data-launcher-search]'), filter = launcher.querySelector('[data-launcher-filter]')
     const update = () => {
       const tiles = [...launcher.querySelectorAll('[data-launcher-tile]')]
