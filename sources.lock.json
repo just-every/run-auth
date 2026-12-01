@@ -4060,7 +4060,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "3a17ee7c95105f20443c7c086280f2fd1d1bd05ed2652ee76abb96a634be7304",
+      "sha256": "4a60eaecaa8d0b2a837c5126a07a54557ac183ac333be15bc0c6539a7ae4ae9d",
       "executable": false
     },
     "tests/agent-door/audit-targets.test.mjs": {
