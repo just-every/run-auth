@@ -29,17 +29,23 @@ Auth reads the user list your provider exports, stages it for your review, and l
 
 ## Export routes, per provider
 
-The routes and fields below were read on 11 October 2026 (fields re-checked on 13 October 2026). Providers change their consoles; if Auth refuses your file, it says why in plain words.
+The original routes and fields below were checked in October 2026. The Okta Admin Console export was checked against Okta's public documentation in December 2026. If Auth refuses your file, it says why in plain words.
 
 | Provider | How to export | What Auth reads | Not in the export, or not read |
 |---|---|---|---|
 | **Google Workspace** | Admin console, Directory, Users, Download users, as CSV or JSON. A Google Sheets download is read by saving the sheet as CSV. [Google: download a list of users](https://knowledge.workspace.google.com/admin/users/advanced/download-a-list-of-users?hl=en) | CSV: email, first and last name, org unit. JSON: id, primary email, name, suspended or archived, org unit. | The CSV's status column is not documented, so a CSV gives no disabled state and no source id. Use the JSON download if you want suspended people marked. |
 | **Microsoft Entra** | Entra admin center, Users, All users, Download users, CSV. [Microsoft: download a list of users](https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download) | object id, mail (or user principal name when mail is empty), display name, account enabled, department. | Group membership, licences and app assignments. |
 | **Auth0** | Management API bulk user export job, CSV or JSON (newline-delimited). Include at least `user_id`, `email`, `name` and `blocked`. [Auth0: bulk user exports](https://auth0.com/docs/manage-users/user-migration/bulk-user-exports) | user id, email, name, blocked. | Password hashes (ordinary exports omit them, and Auth uses no passwords anyway), factors, organizations, connections, callbacks. |
-| **Okta** | Save the JSON response of the Users API list (`GET /api/v1/users`). There is no console file export. [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | id, status (suspended and deprovisioned count as disabled), profile email or login, names, department. | Group membership needs separate API calls and is not read. Factors and app assignments. |
+| **Okta Workforce Identity** | Download the User Accounts CSV as described below. Auth also accepts a saved JSON response from the Users API list (`GET /api/v1/users`). [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | User id, primary email or email-shaped login, full name and disabled state. The API JSON also provides department. | Status-change timestamps, groups, factors and app assignments. |
 | **JumpCloud** | Admin portal, Identity Management, Users, Export, All Data, as CSV or JSON (`jcuserlist_yyyymmdd`). [JumpCloud: users list](https://jumpcloud.com/support/admin-portal-users-list) | id, username, email, names, state or suspended, department. The export date is taken from the file name. | JumpCloud's page lists no columns; Auth reads JumpCloud's documented API field names. Check your first real file stages correctly. Devices and policies never move. |
 
 The test fixtures that match these formats, and which columns could not be confirmed, are listed in [tests/fixtures/move-in/README.md](tests/fixtures/move-in/README.md).
+
+### Import an Okta User Accounts CSV
+
+In the Okta Admin Console, open **Reports → Reports → Entitlements and Access → User Accounts**. Apply an unfiltered report for the full directory and click **CSV Export**. [Okta: User Accounts report](https://help.okta.com/oie/en-us/Content/topics/reports/access/user-account-report.htm)
+
+In the destination employer in Auth, sign in with your administrator passkey and confirm your email under **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the original CSV, enter the day you downloaded it and click **Stage file**. Review and admit the people you want. Suspended and deactivated accounts start unselected. Rows without a valid address show an error in the review.
 
 ## The order that keeps you safe
 

@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
+      "sha256": "1a0833b06eafb9913109f461805058daa6c6e6ef51a5cd36e60c6951b8211769",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1896,7 +1896,7 @@
       "executable": false
     },
     "src/auth/move-in/parse.mjs": {
-      "sha256": "e4a957eff035a812c61de0098e94b7a3867515b5eb914e90ff1e33c19cc60efa",
+      "sha256": "115f75b0b825373a0e3634e204ef80b00678663de0fea81362d2933edeaa5f9f",
       "executable": false
     },
     "src/auth/move-in/review.mjs": {
@@ -1908,7 +1908,7 @@
       "executable": false
     },
     "src/auth/move-in/sources.mjs": {
-      "sha256": "e7106c8a9479448b1ca126f1365b847529937357b874f08ad5068f48d64b52b0",
+      "sha256": "134fca73ccc75aa54637ce82d47837aa04d8beea5f8178df59504bfaa1f8b3a9",
       "executable": false
     },
     "src/auth/notifications/app.mjs": {
@@ -3752,7 +3752,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "9e467dabf5306a742028b54c9c9584d4058c16e7f29cef2244c0a6ef725352d2",
+      "sha256": "def17dc9d2926c3c76f46410d9f548f61c160a05dfcdf9aea7a76d033098de30",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4012,7 +4012,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "887c3ed9ebb6502e0776cc387eb96f5a7ab32e6fb42e45637c5e522a1a113913",
+      "sha256": "fe3bcb6489afc0790e92d1fab6775048e214900a0c6871b74ce088ee78c6c2da",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "tests/auth/security.test.mjs": {
-      "sha256": "c23de93dc9201f5cf77fabea6e974b3c70a3058cf9e317ef8333b71d3521b49b",
+      "sha256": "26fb555e536c20d32e0f75f9df3c5646b0806e9ac6eabf1bbbba724d3a3b725a",
       "executable": false
     },
     "tests/auth/signed-token.mjs": {
@@ -4275,12 +4275,16 @@
       "sha256": "1d1f2bb480f2e4be458e2679b06dace0981f41e43512ffacf01b348e4974b5b8",
       "executable": false
     },
+    "tests/fixtures/move-in/okta-user-accounts.csv": {
+      "sha256": "21ef33a1127fa9c2cbd632f34b67d086ec5226fef1ff09777858ec9e844c2f4a",
+      "executable": false
+    },
     "tests/fixtures/move-in/okta-users.json": {
       "sha256": "8f0e3ce929a7fa3b7f8ad3f0da1e1002c89c1a4c49580672cd3839619ec2e9ff",
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "f403d181c1bdae24cd4dab201bd23dfd127fdf758cb79ac3ed358ed580b12655",
+      "sha256": "4d42c025c60b3ca1c6f0ae9588dac7a3ea9f32134ee4f00a3d877851338a92e5",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {

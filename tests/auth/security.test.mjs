@@ -10,6 +10,7 @@ import {openRuntime,cookieOf,emailSession} from './runtime.mjs';
 import {authenticator,register,authenticate} from './webauthn.mjs';
 import {requestProof,finishProof} from './policy-helpers.mjs';
 import {mint,file,preparer,approvalProof,approve} from './agents-helpers.mjs';
+import {fixture as moveInFixture} from './move-in-helpers.mjs';
 const post=(data={},cookie)=>({method:'POST',data,cookie});
 async function fixture(t){const r=await openRuntime();t.after(()=>r.close());await r.person('owner','owner@example.com','owner');await r.person('member','member@example.com');return r;}
 test('email proof is uniform, browser bound, one use and preserves a safe return path',async t=>{
@@ -233,6 +234,24 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
  await command(a,adminA.cookie,'move-in/admit',{batchId:importA.batchId,rows:[0]});
  const ownExport=await a.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminA.cookie});assert.equal(ownExport.status,200);assert.ok((await ownExport.text()).includes('confidential@northwind.example.com'));
  assert.equal((await b.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminB.cookie})).status,404);
+
+ const report={fileName:'okta-user-accounts.csv',exportDate:'2026-11-30',text:await moveInFixture('okta-user-accounts.csv')};
+ const oktaA=await command(a,adminA.cookie,'move-in/stage',report,201);
+ assert.equal(oktaA.source,'okta');
+ const lookup='move-in?batch='+oktaA.batchId;
+ const foreignReview=await(await b.call('/api/auth/'+lookup,{cookie:adminB.cookie})).json();
+ assert.equal(foreignReview.batch,null);assert.deepEqual(foreignReview.rows,[]);
+ assert.ok(!foreignReview.batches.some(batch=>batch.id===oktaA.batchId));
+ assert.equal((await b.call('/api/auth/move-in/admit',post({batchId:oktaA.batchId,rows:[0]},adminB.cookie))).status,404);
+ assert.equal((await command(a,adminA.cookie,'move-in/admit',{batchId:oktaA.batchId,rows:[0]})).admitted,1);
+ const imported=async(client,cookie)=>(await(await client.call('/api/auth/people',{cookie})).json()).find(person=>person.email==='amara.okafor@northwind.example.com');
+ const importedA=await imported(a,adminA.cookie);assert.equal(importedA.status,'invited');
+ assert.equal(await imported(b,adminB.cookie),undefined,'an Okta invitation in A creates no person in B');
+ const oktaB=await command(b,adminB.cookie,'move-in/stage',report,201);
+ assert.notEqual(oktaB.batchId,oktaA.batchId,'identical CSV bytes have an independent batch in B');
+ assert.equal((await command(b,adminB.cookie,'move-in/admit',{batchId:oktaB.batchId,rows:[0]})).admitted,1);
+ assert.notEqual((await imported(b,adminB.cookie)).id,importedA.id,'identical Okta rows produce independent people');
+
  // Populate real employer credentials before probing installation authority.
  // Only the remote SCIM server is faked; Auth seals and uses its credential.
  const connectorCredential='synthetic-auth-tenancy-1',scim=await (await import('./scim-server.mjs')).scimServer(t,connectorCredential);r.scimServer=scim.url;
