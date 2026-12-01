@@ -46,7 +46,7 @@ Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-To exercise first enrollment, open the private `RER_OPEN` URL and go to `/__dev/outbox` on the same localhost address. Follow **Request an Auth sign-in link in this browser** at the top of the outbox and enter your owner email. Return to the outbox in that same browser. Choose **Read message** on the newest sign-in message, then **Open this link**. Confirm your email, finish `/setup`, then register a passkey in **Sign-in methods**. Subsequent administrator sign-in requires a passkey. The local outbox sends no external mail.
+To exercise first enrollment, open the private `RER_OPEN` URL and wait for Auth to open. Go to `/__dev/outbox` on the same localhost address. Follow **Request an Auth sign-in link in this browser** at the top of the outbox and enter your owner email. Return to the outbox in that same browser. Choose **Read message** on the newest sign-in message, then **Open this link**. Confirm your email, finish `/setup`, then register a passkey in **Sign-in methods**. Subsequent administrator sign-in requires a passkey. The local outbox sends no external mail.
 
 ## Adapt Auth to your business
 

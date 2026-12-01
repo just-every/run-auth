@@ -21,7 +21,7 @@ Auth listens on `localhost` rather than an IP address because browsers only allo
 
 ## Finish setup and register a passkey
 
-1. Open `RER_OPEN` in a browser on the same computer. Go to `/__dev/outbox` on the same localhost address and choose **Request an Auth sign-in link in this browser**. Enter the owner's email address. Auth delivers the message to the local outbox.
+1. Open `RER_OPEN` in a browser on the same computer and wait for Auth to open. Go to `/__dev/outbox` on the same localhost address and choose **Request an Auth sign-in link in this browser**. Enter the owner's email address. Auth delivers the message to the local outbox.
 2. Return to the outbox in the same browser. Choose **Read message** on the newest sign-in message and select **Open this link**, then **Continue to Auth**.
 3. On **Finish setup**, check the owner name and email. Tick **I confirm this owner account is ready to use.** and choose **Finish setup**.
 4. Open **Sign-in methods**, choose **Register a passkey** and confirm with your fingerprint, face or device PIN.

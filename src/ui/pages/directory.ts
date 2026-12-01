@@ -10,7 +10,7 @@ const STATES = [['active', 'Active'], ['suspended', 'Suspended'], ['terminated',
 const STATE_LABELS: Record<string, string> = { invited: 'Invited', active: 'Active', suspended: 'Suspended', terminated: 'Terminated' }
 
 const options = (list: string[][], blank?: string): string => `${blank === undefined ? '' : `<option value="">${escape(blank)}</option>`}${list.map(([value, label]) => `<option value="${escape(value)}">${escape(label)}</option>`).join('')}`
-const input = (id: string, name: string, label: string, type = 'text', extra = ''): string => `<div class="field"><label for="${id}">${escape(label)}</label><input id="${id}" name="${escape(name)}" type="${type}" maxlength="160" ${extra}></div>`
+const input = (id: string, name: string, label: string, type = 'text', extra = '', maxLength = 160): string => `<div class="field"><label for="${id}">${escape(label)}</label><input id="${id}" name="${escape(name)}" type="${type}" maxlength="${maxLength}" ${extra}></div>`
 const select = (id: string, name: string, label: string, list: string[][], blank?: string): string => `<div class="field"><label for="${id}">${escape(label)}</label><select id="${id}" name="${escape(name)}">${options(list, blank)}</select></div>`
 
 const customInput = (prefix: string, attribute: DirectoryAttribute): string => {
@@ -74,7 +74,7 @@ function attributePanel(attributes: DirectoryAttribute[]): string {
       <form class="directory-form" method="post" action="/api/auth/directory/attributes" data-directory-attribute>
         <div class="directory-fields">
           ${input('attribute-key', 'name', 'Field key', 'text', 'pattern="[a-z][a-z0-9_]{0,31}" aria-describedby="attribute-key-help" required')}
-          ${input('attribute-label', 'label', 'Field label', 'text', 'maxlength="80" required')}
+          ${input('attribute-label', 'label', 'Field label', 'text', 'required', 80)}
           ${select('attribute-type', 'type', 'Field type', [['text', 'Text'], ['choice', 'Choice'], ['number', 'Number'], ['boolean', 'Yes or no'], ['date', 'Date']])}
           ${select('attribute-visibility', 'visibility', 'Who can see it', [['admin', 'Administrators'], ['employee', 'Administrators and the person']])}
           <div class="field" data-attribute-choices hidden><label for="attribute-choices">Choices (one per line)</label><textarea id="attribute-choices" name="choices" rows="4" disabled></textarea></div>
