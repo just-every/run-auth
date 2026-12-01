@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "bdd5c48f809bb385d6ba962225c2c683541990aad2c1bb946a6f4df444be6c02",
+      "sha256": "1be89df67f7b8559105a25f15e6414594abae3759fbf3739d7d5b1dde7b2fe8d",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {
