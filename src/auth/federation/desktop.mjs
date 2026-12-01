@@ -1,6 +1,7 @@
 import {compactDecrypt} from 'jose';
-import {AuthError,audit,challenge,consumeChallenge,cookie,cookies,createSession,fail,hash,one,random,returnPath,scopedCookieName} from '../core.mjs';
+import {AuthError,audit,challenge,consumeChallenge,cookie,cookies,createSession,fail,hash,json,one,random,returnPath,scopedCookieName} from '../core.mjs';
 import {pendingAuthorizationLogin} from '../authorization-login.mjs';
+import {publicPath} from '../tenancy/context.mjs';
 import {notificationApp} from '../notifications/index.mjs';
 import {FRAME_SOURCES,framedPage} from '../page-frame.mjs';
 import {DESKTOP_ALGORITHMS,DESKTOP_NEGOTIATE,DESKTOP_PATH,DESKTOP_PROOF_AGE,DESKTOP_TYPE,desktopKey,desktopNonce,desktopPrincipal,desktopRealm,desktopUrl} from './desktop-protocol.mjs';
@@ -12,7 +13,8 @@ const bindingCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_desktop':'__Host-a
 const redirect=(location,headers={})=>new Response(null,{status:303,headers:{...noStore,location,...headers}});
 
 export function desktopConfiguration(ctx) {
- const config=ctx.desktopSso;
+ let config=ctx.desktopSso;
+ if(typeof config==='string')try{config=JSON.parse(config);}catch{return null;}
  if(!config||config.organizationId!==ctx.organizationId)return null;
  const url=desktopUrl(config.connectorOrigin,ctx.local),key=desktopKey(config.key);
  if(!url||url.pathname!=='/'||url.hostname===new URL(ctx.origin).hostname||!key||!desktopRealm(config.realm)||
@@ -25,7 +27,7 @@ export async function desktopStart(ctx,request,data) {
  if(!config)fail('not_found',404);
  const path=returnPath(typeof data?.returnTo==='string'&&data.returnTo.length<=4096?data.returnTo:undefined);
  const returnTo=path.startsWith('//')||path.startsWith('/org/')?'/app':path;
- if((await pendingAuthorizationLogin(ctx,request,returnTo))?.reauthenticate)return fallback(returnTo);
+ if((await pendingAuthorizationLogin(ctx,request,returnTo))?.reauthenticate)return redirect(fallbackPath(returnTo));
  const browser=random(),state=await challenge(ctx,purpose,null,await hash(browser),{returnTo},lifetime);
  const target=new URL(DESKTOP_NEGOTIATE,config.connectorOrigin);
  target.searchParams.set('state',state);
@@ -35,10 +37,10 @@ export async function desktopStart(ctx,request,data) {
 export function desktopReturn(ctx) {
  if(!desktopConfiguration(ctx))fail('not_found',404);
  // Read the encrypted proof from the fragment so intermediaries never receive it
- // in the callback URL. The same-origin form submits it with the binding cookie.
- const body=framedPage('Company desktop sign-in — Auth',`<h1>Finishing company desktop sign-in</h1><form method="post" action="${DESKTOP_PATH}/complete" id="desktop-sso"><input type="hidden" name="proof"></form><p><a href="/signin?desktop=unavailable">Return to sign-in</a></p><script src="/auth-assets/desktop-sso.js" defer></script>`);
- return new Response(body,{headers:{...noStore,'content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff',
-  'content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
+ // in the callback URL. The same-origin request carries the binding cookie.
+ const body=framedPage('Company desktop sign-in — Auth',`<h1>Finishing company desktop sign-in</h1><form method="post" action="${DESKTOP_PATH}/complete" id="desktop-sso"></form><p><a href="/signin?desktop=unavailable">Return to sign-in</a></p><script src="/auth-assets/desktop-sso.js" defer></script>`);
+ return new Response(body,{headers:{...noStore,'referrer-policy':'same-origin','content-type':'text/html; charset=utf-8','x-content-type-options':'nosniff',
+  'content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
 async function connectorProof(ctx,config,proof) {
@@ -54,10 +56,10 @@ async function connectorProof(ctx,config,proof) {
  return claims;
 }
 
-function fallback(returnTo,headers) {
+function fallbackPath(returnTo) {
  const query=new URLSearchParams({desktop:'unavailable'});
  if(returnTo)query.set('returnTo',returnTo);
- return redirect('/signin?'+query,headers);
+ return '/signin?'+query;
 }
 
 export async function desktopComplete(ctx,request,data) {
@@ -79,12 +81,12 @@ export async function desktopComplete(ctx,request,data) {
   // proof, and applies the employer's required-provider policy.
   const session=await createSession(ctx,person.id,['kerberos'],null,{personVersion:person.version,request,app:await notificationApp(ctx,returnTo,request)});
   await audit(ctx,person.id,'kerberos_authenticated');
-  const response=redirect(returnTo,headers);
+  const response=json({returnTo:publicPath(ctx,returnTo)},200,headers);
   response.headers.append('set-cookie',session.header);
   if(session.deviceHeader)response.headers.append('set-cookie',session.deviceHeader);
   return response;
  } catch(error) {
   if(!(error instanceof AuthError))throw error;
-  return fallback(returnTo,headers);
+  return json({returnTo:publicPath(ctx,fallbackPath(returnTo))},200,headers);
  }
 }

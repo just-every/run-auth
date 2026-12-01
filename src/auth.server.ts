@@ -61,7 +61,7 @@ export function operatorAuth(env: Bindings) {
 }
 export function identityAuth(original: Bindings, allowDevSession?: AuthRuntimeOptions['allowDevSession'], waitUntil?: (work: Promise<unknown>) => void) {
  const env = runtimeBindings(original)
- return createAuthRuntime({ mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, desktopSso: env.AUTH_DESKTOP_SSO ? JSON.parse(env.AUTH_DESKTOP_SSO) : undefined, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
+ return createAuthRuntime({ mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, desktopSso: env.AUTH_DESKTOP_SSO, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
   const sender = operatorMail({ ...env, DB: store?.db ?? env.DB })
   if (!sender || !env.MAIL_FROM) throw new Error('Auth mail is not configured')
   return sender.send({ ...message, deliveryId: message.deliveryId, from: env.MAIL_FROM, to: [message.to], headers: {} })
@@ -129,7 +129,7 @@ export async function authResponse(request: Request, original: Bindings, executi
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  const desktopOrigin = !url.searchParams.has('reproof') && !url.searchParams.has('stepup') ? auth.desktopConnectorOrigin() : null
+  const desktopOrigin = !url.searchParams.has('reproof') && !url.searchParams.has('stepup') && url.searchParams.get('desktop') !== 'unavailable' ? auth.desktopConnectorOrigin() : null
   const passkeyStepUp = url.searchParams.get('stepup') === 'passkey'
   const notice = url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.'
    : url.searchParams.get('desktop') === 'unavailable' ? 'Company desktop sign-in could not be completed. Try another sign-in method.' : undefined

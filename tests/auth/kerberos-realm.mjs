@@ -9,7 +9,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 export const realm='DESKTOP.TEST';
 export const connectorHost='desktop.localhost';
-const config=(key,value)=>value===undefined?{}:{[key]:value};
 
 function command(file,args,{env=process.env,input}={}) {
  return new Promise((resolve,reject)=>{
@@ -26,7 +25,11 @@ export async function kerberosRealm(t) {
  const root=new URL('../../.cache/',import.meta.url).pathname;
  await mkdir(root,{recursive:true});
  const directory=await mkdtemp(join(root,'kerberos-realm-'));
- t.after(()=>rm(directory,{recursive:true,force:true}));
+ let kdc,finished;
+ t.after(async()=>{
+  if(kdc){kdc.kill();await finished;}
+  await rm(directory,{recursive:true,force:true});
+ });
  const reserve=createServer().listen(0,'127.0.0.1');await once(reserve,'listening');
  const port=reserve.address().port;await new Promise(resolve=>reserve.close(resolve));
  const krbConf=join(directory,'krb5.conf'),kdcConf=join(directory,'kdc.conf'),keytab=join(directory,'http.keytab');
@@ -62,9 +65,8 @@ ${modules?`[dbmodules]\n db_module_dir = ${modules}\n`:''}`);
  await add(`HTTP/${connectorHost}`,keytab);
  const users=['ada','unmapped','suspended'];
  for(const user of users)await add(user,join(directory,`${user}.keytab`));
- const kdc=spawn('krb5kdc',['-n'],{env,stdio:'ignore'});
- const finished=once(kdc,'close');
- t.after(async()=>{kdc.kill();await finished;});
+ kdc=spawn('krb5kdc',['-n'],{env,stdio:'ignore'});
+ finished=once(kdc,'close');
  const credentials=user=>({...env,KRB5CCNAME:`FILE:${join(directory,`${user}.cache`)}`});
  const kinit=user=>command('kinit',['-k','-t',join(directory,`${user}.keytab`),user],{env:credentials(user)});
  for(let attempt=0;;attempt++) {
@@ -77,7 +79,7 @@ ${modules?`[dbmodules]\n db_module_dir = ${modules}\n`:''}`);
  await command('cc',['-Wall','-Wextra','-Werror','-o',helper,new URL('../../connectors/kerberos/accept.c',import.meta.url).pathname,...flags]);
  const previous=Object.fromEntries(['KRB5_CONFIG','KRB5_KTNAME','KRB5RCACHETYPE','KRB5RCACHEDIR'].map(key=>[key,process.env[key]]));
  for(const key of Object.keys(previous))process.env[key]=env[key];
- t.after(()=>{for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else Object.assign(process.env,config(key,value));}});
+ t.after(()=>{for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
  return {helper,credentials,async negotiate(url,user){
   const location=await command('curl',['--silent','--show-error','--noproxy','*','--negotiate','-u',':','--output','/dev/null','--write-out','%{http_code}\n%{redirect_url}',
    '--resolve',`${url.hostname}:${url.port}:127.0.0.1`,url.href],{env:credentials(user)});

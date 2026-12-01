@@ -1,4 +1,5 @@
-import {requireFactorAssurance} from '../factors/policy.mjs';
+import {desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
+import {factorAssurance,requireFactorAssurance} from '../factors/policy.mjs';
 import {requireAppAccess} from '../onboarding/gate.mjs';
 // SAML single sign-on: SP-initiated requests over HTTP-Redirect and HTTP-POST,
 // and IdP-initiated launches an app explicitly permits.
@@ -66,7 +67,8 @@ export async function sso(ctx,request) {
 async function park(ctx,pending,login) {
  const browser=random(),transaction=await challenge(ctx,'saml-sso',null,await hash(browser),pending,REQUEST_LIFETIME);
  const resume=`${RESUME_PATH}?transaction=${encodeURIComponent(transaction)}`;
- return new Response(null,{status:303,headers:{location:login?`/signin?returnTo=${encodeURIComponent(resume)}`:resume,'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),'cache-control':'no-store','referrer-policy':'no-referrer'}});
+ const stepup=pending.passkeyPersonId?'stepup=passkey&':'';
+ return new Response(null,{status:303,headers:{location:login?`/signin?${stepup}returnTo=${encodeURIComponent(resume)}`:resume,'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),'cache-control':'no-store','referrer-policy':'no-referrer'}});
 }
 export async function resume(ctx,request) {
  const browser=cookies(request)[loginCookie(ctx)];
@@ -74,15 +76,20 @@ export async function resume(ctx,request) {
  return answer(ctx,request,proof.payload);
 }
 
-async function answer(ctx,request,pending) {
- const app=await activeApp(ctx,'id',pending.app);
+async function answer(ctx,request,pending,knownSession,knownApp) {
+ const app=knownApp??await activeApp(ctx,'id',pending.app);
  if(!app||app.version!==pending.version)return samlPage('This app changed','Its sign-in settings changed while you were signing in. Start again from the app.',409);
  const reply=element=>sendMessage(ctx,{kind:'SAMLResponse',element,relayState:pending.relayState,endpoint:pending.acs,digest:app.digest,sign:app.sign!=='assertion'});
  if(pending.formatRefused)return reply(statusResponse(ctx,{acs:pending.acs,inResponseTo:pending.request,code:'Requester',detail:'InvalidNameIDPolicy'}));
- const s=await session(ctx,request);
+ const s=knownSession??await session(ctx,request);
+ if(pending.passkeyPersonId&&!matchesPasskeyStepUp(s,pending.passkeyPersonId))return samlPage('Passkey required','Open the app again and use the passkey for your signed-in account.',403);
  if(!s||(pending.forceAuthn&&s.created_at<pending.startedAt)) {
   if(pending.isPassive)return reply(statusResponse(ctx,{acs:pending.acs,inResponseTo:pending.request,code:'Responder',detail:'NoPassive'}));
   return park(ctx,pending,true);
+ }
+ if(!pending.isPassive&&!pending.passkeyPersonId&&desktopSession(s)&&!await factorAssurance(ctx,s,app.id)&&await assignment(ctx,app.id,s.person_id)) {
+  await requireAppAccess(ctx,s);
+  return park(ctx,{...pending,passkeyPersonId:s.person_id},true);
  }
  return issue(ctx,app,s,pending.acs,pending.request,pending.relayState,reply);
 }
@@ -105,6 +112,5 @@ export async function launch(ctx,request,appId) {
  if(!s)return new Response(null,{status:303,headers:{location:`/signin?returnTo=${encodeURIComponent(`/saml/launch/${appId}`)}`,'cache-control':'no-store'}});
  const app=await activeApp(ctx,'id',appId);
  if(!app||!app.idp_initiated)return samlPage('This app cannot be opened from Auth','Open it from its own sign-in page.',404);
- const acs=defaultAcs(app);
- return issue(ctx,app,s,acs,null,app.relay_state,element=>sendMessage(ctx,{kind:'SAMLResponse',element,relayState:app.relay_state,endpoint:acs,digest:app.digest,sign:app.sign!=='assertion'}));
+ return answer(ctx,request,{app:app.id,version:app.version,acs:defaultAcs(app),request:null,relayState:app.relay_state},s,app);
 }

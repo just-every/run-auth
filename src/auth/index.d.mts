@@ -10,7 +10,7 @@ export interface AuthRuntimeOptions {
  waitUntil?: (work: Promise<unknown>) => void;
  upstreamProviders?: Array<import('../modules/operator-auth/index.mjs').IdentityProviderConfig|FederationProviderConfig>;
  upstreamFetch?: typeof fetch;
- desktopSso?: {organizationId:string; connectorOrigin:string; realm:string; key:string; principals:Record<string,string>};
+ desktopSso?: string|{organizationId:string; connectorOrigin:string; realm:string; key:string; principals:Record<string,string>};
  /** Outbound requests to linked apps (pull, callback, logout); defaults to fetch. */
  linkFetch?: typeof fetch;
  /** Outbound requests to provisioning connectors (SCIM); defaults to fetch. */

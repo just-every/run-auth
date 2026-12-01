@@ -1,3 +1,4 @@
+import {desktopSession} from './authorization-login.mjs';
 import {enrollmentGuard as temporaryEnrollmentGuard,completeEnrollment as completeTemporaryEnrollment} from './temporary-passes/enrollment.mjs';
 import {enrollmentGuard,completeEnrollment} from './recovery-cases/index.mjs';
 import {notifySecurity,notificationApp} from './notifications/index.mjs';
@@ -59,13 +60,20 @@ export async function registrationVerify(ctx,request,data) {
 }
 export async function authenticationOptions(ctx,request,data={}) {
  const current=await session(ctx,request);
- const raw=random(), options=await generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required'});
- const token=await challenge(ctx,'authenticate',null,await hash(raw),{challenge:options.challenge,returnTo:returnPath(data.returnTo),upstreamProofId:current?.upstream_proof_id||null,localEmailSessionId:freshLocalEmail(ctx,current)?current.id:null});
+ const stepUp=data?.desktopStepUp===true;
+ if(stepUp&&!desktopSession(current))fail('step_up_session_required',403);
+ const credentials=stepUp?await all(ctx,'SELECT id,transports FROM auth_passkeys WHERE person_id=?',current.person_id):null;
+ if(credentials&&!credentials.length)fail('step_up_passkey_unavailable',403);
+ const raw=random(), options=await generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required',
+  ...(credentials?{allowCredentials:credentials.map(key=>({id:key.id,transports:JSON.parse(key.transports)}))}:{})});
+ const token=await challenge(ctx,'authenticate',stepUp?current.person_id:null,await hash(raw),{challenge:options.challenge,returnTo:returnPath(data?.returnTo),upstreamProofId:current?.upstream_proof_id||null,localEmailSessionId:freshLocalEmail(ctx,current)?current.id:null,desktopSessionId:stepUp?current.id:null});
  return json({options,transaction:token},200,{'set-cookie':cookie(ctx,bindingName(ctx),raw,600)});
 }
 export async function authenticationVerify(ctx,request,data) {
  const bound=await binding(ctx,request),tx=await consumeChallenge(ctx,data.transaction,'authenticate',bound);
  const key=await one(ctx,'SELECT * FROM auth_passkeys WHERE id=?',data.response?.id || ''); if(!key) fail('invalid_passkey');
+ const desktop=tx.payload.desktopSessionId?await session(ctx,request):null;
+ if(tx.payload.desktopSessionId&&(desktop?.id!==tx.payload.desktopSessionId||tx.person_id!==key.person_id))fail('invalid_passkey');
  let checked; try {checked=await verifyAuthenticationResponse({response:data.response,expectedChallenge:tx.payload.challenge,expectedOrigin:ctx.origin,expectedRPID:new URL(ctx.origin).hostname,requireUserVerification:true,credential:{id:key.id,publicKey:unb64(key.public_key),counter:key.counter,transports:JSON.parse(key.transports)}});} catch{fail('invalid_passkey');}
  if(!checked.verified) fail('invalid_passkey');
  const person=await one(ctx,"SELECT * FROM oa_operators WHERE id=? AND status='active'",key.person_id);if(!person)fail('account_unavailable',403);
@@ -76,5 +84,6 @@ export async function authenticationVerify(ctx,request,data) {
  if(!proof || ctx.now()-proof.verified_at>=EMAIL_MAX_AGE){await sendProof(ctx,person,bound,tx.payload.upstreamProofId?['oidc','hwk','email']:['hwk','email'],tx.payload.returnTo,tx.payload.upstreamProofId);return json({reproof:true},202);}
  const emailSession=await sessionById(ctx,request,tx.payload.localEmailSessionId);
  const localEmailVerifiedAt=emailSession?.person_id===person.id&&freshLocalEmail(ctx,emailSession)?emailSession.local_email_verified_at:null;
- const s=await createSession(ctx,person.id,tx.payload.upstreamProofId?['oidc','hwk']:['hwk'],tx.payload.upstreamProofId,{request,app:await notificationApp(ctx,tx.payload.returnTo,request),localEmailVerifiedAt,sourceSession:localEmailVerifiedAt?emailSession:null,personVersion:person.version,passkeyVerifiedAt:ctx.now()});await audit(ctx,person.id,'passkey_authenticated');const response=json({ok:true,returnTo:returnPath(tx.payload.returnTo)},200,{'set-cookie':s.header});if(s.deviceHeader)response.headers.append('set-cookie',s.deviceHeader);return response;
+ const methods=desktop?['kerberos','hwk']:tx.payload.upstreamProofId?['oidc','hwk']:['hwk'];
+ const s=await createSession(ctx,person.id,methods,tx.payload.upstreamProofId,{request,app:await notificationApp(ctx,tx.payload.returnTo,request),localEmailVerifiedAt,sourceSession:desktop??(localEmailVerifiedAt?emailSession:null),personVersion:person.version,passkeyVerifiedAt:ctx.now()});await audit(ctx,person.id,'passkey_authenticated');const response=json({ok:true,returnTo:returnPath(tx.payload.returnTo)},200,{'set-cookie':s.header});if(s.deviceHeader)response.headers.append('set-cookie',s.deviceHeader);return response;
 }

@@ -12,7 +12,7 @@ const providerAction = (provider: AuthProvider): string | null => {
 export function renderSignInPage(model: SignInPageModel): string {
   const returnTo = localReturnTo(model.returnTo)
   const notice = model.notice ? noticeBox(model.notice) : ''
-  const passkey = `<button class="secondary-button" type="button" data-passkey-authenticate data-return-to="${escape(returnTo)}">Continue with a passkey</button>`
+  const passkey = `<button class="secondary-button" type="button" data-passkey-authenticate${model.passkeyStepUp ? ' data-desktop-step-up' : ''} data-return-to="${escape(returnTo)}">Continue with a passkey</button>`
   if (model.passkeyStepUp) return `<!doctype html><html lang="en"><head>${documentHead('Use your passkey — Auth')}</head><body><main class="app-signin"><img class="signin-door" src="/brand/door.webp" alt="" width="620" height="910"><section class="signin-card" aria-labelledby="signin-title">${brandLockup()}<h1 id="signin-title">Use your passkey</h1><p>This app requires a passkey to continue.</p><div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div>${passkey}<p class="signin-host"><a href="/app">Back to Auth</a></p></section></main></body></html>`
   const providers = (model.providers ?? []).flatMap(provider => {
     if (provider.visible !== true) return []
