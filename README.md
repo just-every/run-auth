@@ -48,3 +48,9 @@ People, **Move people in** stages a user list exported from Google Workspace, Mi
 See [Auth commands](AUTH-COMMANDS.md) for browser sign-in, recovery, private settings and the exceptions to the copied [Base command contract](SEED-COMMAND-CONTRACT.md). [Acceptance](ACCEPTANCE.md) names the real checks and remaining dependencies.
 
 Hosted mail and deployment inputs are documented in [Host Auth](HOSTING.md).
+
+## Maintain an adapted installation
+
+See [upgrade an adapted copy](docs/upgrading-an-adapted-copy.md),
+[backup and restore](docs/backup-and-restore.md), and
+[scoped administrator roles](docs/administrator-roles.md).
