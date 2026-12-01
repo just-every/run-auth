@@ -1,3 +1,4 @@
+import {expectDelayedHover} from './tooltip.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -26,7 +27,7 @@ export async function diagnosticJourney(t) {
    const axe=await new AxeBuilder({page}).analyze();assert.deepEqual(axe.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id),[],name+' accessibility');
    for(const control of await page.locator('button,a').all())if(await control.isVisible()&&!(await control.innerText()).trim())assert.ok(await control.getAttribute('data-tooltip'),'icon-only controls have a tooltip');
    for(const control of await page.locator('[data-tooltip]:visible').all()) {
-    await page.mouse.move(0,0);await control.blur();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
+    await expectDelayedHover(page,control);await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
    }
    await page.screenshot({path:join(directory,`diagnostic-${name}-${width}.png`),fullPage:true});
    if(await page.locator('.proposal-review').count())await page.locator('.proposal-review').screenshot({path:join(directory,`diagnostic-${name}-${width}-panel.png`)});

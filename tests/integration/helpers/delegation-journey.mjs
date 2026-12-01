@@ -1,3 +1,4 @@
+import {expectDelayedHover} from './tooltip.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {generateKeyPair,exportJWK,SignJWT} from 'jose';
@@ -136,7 +137,7 @@ export async function delegatedAssignmentJourney({app,browser,owner,page,shoot})
   await worker.page.goto(app.origin+'/app/account');const externalRow=worker.page.locator(`[data-delegated-task="${grant.grantId}"]`);await expect(externalRow).toContainText('approved');
   await shoot(kind+'-task-active',worker.page,async page=>{
    for(const control of await page.locator('[data-tooltip]:visible').all()) {
-    await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();
+    await expectDelayedHover(page,control);
     await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true,'keyboard tooltip appears immediately');await page.keyboard.press('Escape');await control.blur();
    }
   });

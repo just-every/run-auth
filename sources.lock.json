@@ -4308,7 +4308,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "060b00741b207cf83ded436fefbf0e8c0bbf34537391f8f782499a522887b67d",
+      "sha256": "bdd47d583c35c2a1ed08a996b316e7caace380dd0df3b8de57d8cda1c9a9d644",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
-      "sha256": "4a8ae8b5b9b41e3baa6c3a52f8b77cb2b93c4212ef64100eeb4e9dd2b4acd19d",
+      "sha256": "f594a7241f7220b9b2e7e81f6984f9f10f9e58d605596ebf6819eecec73a9732",
       "executable": false
     },
     "tests/integration/helpers/campaign-journey.mjs": {
@@ -4328,7 +4328,7 @@
       "executable": false
     },
     "tests/integration/helpers/delegation-journey.mjs": {
-      "sha256": "944843ebe4e5f820935b5152bfa7f5eb5176cc7fcdf6e376c814443856001b04",
+      "sha256": "ec1aa6ee7c6a406575055c8b349b350bff289428e1132787345d1afd7fa17499",
       "executable": false
     },
     "tests/integration/helpers/delivery-journey.mjs": {
@@ -4336,7 +4336,7 @@
       "executable": false
     },
     "tests/integration/helpers/diagnostic-journey.mjs": {
-      "sha256": "f05d308c8cbe348f44c86d1db8161356992e173a2ba944f0e3abce018b377989",
+      "sha256": "e30bd6f90e6528be556498b14310a4e0a2fd8c791d0580e72133200b092265be",
       "executable": false
     },
     "tests/integration/helpers/docs-journey.mjs": {
@@ -4360,7 +4360,7 @@
       "executable": false
     },
     "tests/integration/helpers/identity-pairs-journey.mjs": {
-      "sha256": "db28930dd73068eb60870e893a846ba93dffe922ac6fbbf915ea956441d67481",
+      "sha256": "61b6b200320a4b89cae3257bed570e69e806e56f51bcf30e43eab0c6e87f121a",
       "executable": false
     },
     "tests/integration/helpers/migration-journey.mjs": {
@@ -4372,7 +4372,7 @@
       "executable": false
     },
     "tests/integration/helpers/refresh-journey.mjs": {
-      "sha256": "c0b531885f25621d1e379bec5f996582c06acbd07fab5fc7513b9a59a01386ab",
+      "sha256": "42d0e2342adb1a61470e793119ef1253822d04363cc22708b3d7ca63f89bd030",
       "executable": false
     },
     "tests/integration/helpers/refresh-signin.mjs": {
@@ -4389,6 +4389,10 @@
     },
     "tests/integration/helpers/terraform-journey.mjs": {
       "sha256": "67238ecd78676bfc4aba8af7808da8343c59b12f6b668c310135b3aa4b19ea2a",
+      "executable": false
+    },
+    "tests/integration/helpers/tooltip.mjs": {
+      "sha256": "8736896580fdef9ee05f92f6c352ac3b52fc28acadefd70a8eb8bd23b7c7ade0",
       "executable": false
     },
     "tests/integration/http.test.mjs": {
