@@ -39,6 +39,17 @@ test('department moves prepare one scoped run across event replay and call the s
  await maintain();
  assert.deepEqual(await runs(),[]);
 
+ // A failed approval insert rolls the field write and retained event back too.
+ const before=await watermark();
+ await r.db.prepare("CREATE TRIGGER synthetic_automation_abort BEFORE INSERT ON auth_automation_steps BEGIN SELECT json('invalid'); END").run();
+ try {
+  assert.equal((await r.admin('directory/edit',{personId:'ada',set:{department:'Support'}})).status,500);
+  assert.deepEqual(await watermark(),before);
+  assert.deepEqual(await runs(),[]);
+ } finally {
+  await r.db.prepare('DROP TRIGGER synthetic_automation_abort').run();
+ }
+
  await edit('ada',{department:'Support'});
  const moved=await watermark();
  assert.deepEqual(moved.data,{fields:['department'],source:'manual'});
@@ -66,7 +77,8 @@ test('department moves prepare one scoped run across event replay and call the s
  assert.equal(remote.calls.length,3);
 
  await edit('ada',{department:'Engineering'});
- await edit('ada',{department:'Support'});
+ // Clearing the manual override exposes the HR value through the scoped role door.
+ await ok(await r.admin('roles/profile',{personId:'ada',fields:{department:null}}));
  const reentry=(await runs()).find(run=>run.state==='awaiting_approval');
  assert.notEqual(reentry.id,pending.id);
  await edit('ada',{department:'Engineering'});

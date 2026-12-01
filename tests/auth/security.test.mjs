@@ -178,6 +178,24 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
  const memberB=await emailSession(b,'contractor@example.com');
  const personA=(await (await a.call('/api/auth/me',{cookie:memberA})).json()).user,personB=(await (await b.call('/api/auth/me',{cookie:memberB})).json()).user;
  assert.notEqual(personA.id,personB.id,'same-email memberships keep independent identities');
+ const departmentWorkflow=async(client,admin,groupId,personId)=>{
+  const {host,credentials}=await import('./automations-service.mjs');
+  const paths=['/first','/second'];
+  await command(client,admin.cookie,'groups/add',{groupId,personId});
+  const connection=await command(client,admin.cookie,'automations/connect',{name:'Department workflow',groupId,origin:host,tokenUrl:host+'/token',paths,...credentials,grant:true},201);
+  await command(client,admin.cookie,'automations/save',{id:connection.id,version:0,name:'Department workflow',paths,responseField:'id',trigger:'person.department_changed',department:'Support'},201);
+  return connection.id;
+ };
+ const peerGroup=await command(b,adminB.cookie,'groups/create',{name:'Confidential Northwind'},201);
+ const automationA=await departmentWorkflow(a,adminA,group.id,personA.id);
+ await departmentWorkflow(b,adminB,peerGroup.id,personB.id);
+ await command(a,adminA.cookie,'directory/edit',{personId:personA.id,set:{department:'Support'}});
+ const automationRuns=async(client,cookie)=>(await (await client.call('/api/auth/automations',{cookie})).json()).runs;
+ const pendingA=await automationRuns(a,adminA.cookie);
+ assert.deepEqual(pendingA.map(run=>[run.automation_id,run.person_id,run.state]),[[automationA,personA.id,'awaiting_approval']]);
+ assert.deepEqual(await automationRuns(b,adminB.cookie),[]);
+ assert.deepEqual(await automationRuns(r,owner.cookie),[]);
+ assert.equal((await b.call('/api/auth/automations/approve',post({id:automationA,runId:pendingA[0].id,confirm:pendingA[0].id},adminB.cookie))).status,404);
  await scopedUpstreamFlow({r,a,b,adminA,adminB,owner,personA,personB});
  const inB=cookie=>cookie.replaceAll('_'+north.id+'=','_'+south.id+'=');
  assert.equal((await b.call('/api/auth/me',{cookie:inB(memberA)})).status,401,'renaming a synthetic session cookie cannot transplant its authority');

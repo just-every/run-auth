@@ -9,7 +9,7 @@ import {addRuleMember,dropRuleMember} from './groups.mjs';
 import {planEdit} from './plan.mjs';
 import {fencePerson} from '../../links/logout.mjs';
 import {personChanged,groupChanged} from '../../provisioning/obligations.mjs';
-import {emit,emitPersonUpdated,personSubject} from '../../events/store.mjs';
+import {departmentUpdate,dispatchEvents,emit,personSubject} from '../../events/store.mjs';
 
 const EVENTS={suspend:'person.suspended',terminate:'person.terminated',restore:'person.restored',rehire:'person.restored'};
 const REASONS={suspend:'person_suspended',terminate:'person_terminated',restore:'person_restored',rehire:'person_restored'};
@@ -41,7 +41,7 @@ function entryStatements(ctx,g,actorId,dir,e) {
 const touched=e=>e.writes.length||e.state||e.emailChange||e.nameChange||e.bind||e.groups.added.length||e.groups.removed.length;
 
 // Effects that follow a committed change. Identity fences go out for anything that ends sessions.
-async function afterwards(ctx,actorId,e,bulk) {
+async function afterwards(ctx,actorId,e,bulk,update,updateData) {
  const id=e.personId,subject=await personSubject(ctx,id);
  if(e.state){
   if(e.state.kind==='suspend'||e.state.kind==='terminate')await fencePerson(ctx,id);
@@ -49,7 +49,8 @@ async function afterwards(ctx,actorId,e,bulk) {
  }
  if(e.emailChange){await fencePerson(ctx,id);await personChanged(ctx,id,'person_email_changed');}
  else if(e.nameChange&&!e.state)await personChanged(ctx,id,'person_name_changed');
- if(e.writes.length||e.nameChange||e.emailChange)await emitPersonUpdated(ctx,subject,{fields:[...new Set([...e.writes.map(w=>w.field),...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source},e.changes);
+ if(update)await dispatchEvents(ctx);
+ else if(updateData.fields.length)await emit(ctx,'person.updated',subject,updateData);
  for(const [list,type,reason] of [[e.groups.added,'group.member_added','group_member_added'],[e.groups.removed,'group.member_removed','group_member_removed']])
   for(const gr of list){await emit(ctx,type,subject,{group:gr.id,via:'rule'});await groupChanged(ctx,gr.id,[id],reason);}
  await auditDetail(ctx,actorId,e.state?`person_${e.state.kind==='terminate'?'terminated':e.state.kind==='suspend'?'suspended':e.state.kind==='rehire'?'rehired':'restored'}`:'directory_person_updated',id,{source:e.source,bulk,changes:e.changes,state:e.state,email:e.emailChange,groups:{added:e.groups.added.map(g=>g.name),removed:e.groups.removed.map(g=>g.name)},apps:e.apps});
@@ -62,7 +63,13 @@ export async function applyAuthorizedPlan(ctx,actor,guard,dir,planned,{bulk=fals
  const results=[];
  for(const e of planned.entries) {
   if(!touched(e)){results.push({personId:e.personId,changed:false});continue;}
-  const build=g=>[...entryStatements(ctx,g,actor.actorId,dir,e).statements,...(actor.receiptStatements?.(g,e.personId)??[])];
+  const fields=e.writes.map(w=>w.field);
+  const updateData={fields:[...new Set([...fields,...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source};
+  const update=fields.includes('department')?departmentUpdate(ctx,e.personId,updateData):null;
+  const build=g=>{
+   const {statements}=entryStatements(ctx,g,actor.actorId,dir,e);
+   return [...(update?update(g,statements):statements),...(actor.receiptStatements?.(g,e.personId)??[])];
+  };
   const {stateAt}=entryStatements(ctx,guard,actor.actorId,dir,e),statements=build(guard);
   let done;
   try {
@@ -75,8 +82,8 @@ export async function applyAuthorizedPlan(ctx,actor,guard,dir,planned,{bulk=fals
    throw error;
   }
   await actor.assertAuthority();
-  if(stateAt>=0&&!done[stateAt].meta.changes)fail('person_changed',409);
-  await afterwards(ctx,actor.actorId,e,bulk);
+  if(stateAt>=0&&!done[stateAt+(update?1:0)].meta.changes)fail('person_changed',409);
+  await afterwards(ctx,actor.actorId,e,bulk,update,updateData);
   results.push({personId:e.personId,changed:true});
  }
  return results;

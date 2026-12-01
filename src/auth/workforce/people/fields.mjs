@@ -6,6 +6,10 @@ import {one,all,fail} from '../../core.mjs';
 // Highest precedence first: an administrator's override, then the HR system, the
 // directory feed, and last the employee's own entry.
 export const SOURCES=['manual','hr','directory','self'];
+// SQL counterpart to winning(), for guards that must read inside a write batch.
+export const effectiveFieldSql=(personId,field)=>`(SELECT f.value FROM auth_person_fields f
+ WHERE f.person_id=${personId} AND f.field='${field}'
+ ORDER BY CASE f.source ${SOURCES.map((source,i)=>`WHEN '${source}' THEN ${i}`).join(' ')} END LIMIT 1)`;
 export const FEED_SOURCES=['hr','directory'];
 const OWNING=['manual','hr','directory'];
 const text=max=>({type:'text',max});

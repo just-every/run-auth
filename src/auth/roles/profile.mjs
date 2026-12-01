@@ -5,7 +5,7 @@ import {planEdit} from '../workforce/people/plan.mjs';
 import {setStatement,clearStatement,effective,written} from '../workforce/people/fields.mjs';
 import {matches} from '../workforce/people/groups.mjs';
 import {personChanged,groupChanged} from '../provisioning/obligations.mjs';
-import {emit,emitPersonUpdated,personSubject} from '../events/store.mjs';
+import {departmentUpdate,dispatchEvents,emit,personSubject} from '../events/store.mjs';
 
 export async function editProfile(ctx,s,data) {
  const personId=String(data.personId??''),guard=await requireRolePermission(ctx,s,'people.profile.edit',{personId,write:true}),{state}=guard;
@@ -30,15 +30,21 @@ export async function editProfile(ctx,s,data) {
   if(after.has(g.id)&&!row)added.push(g);
   if(!after.has(g.id)&&row?.source==='rule')removed.push(g);
  }
- const {operationId}=await commit(ctx,s,guard,'roles.profile.edit',personId,{plan,groups:{added:added.map(g=>g.id),removed:removed.map(g=>g.id)}},(g,q)=>[
-  ...plan.writes.map(w=>w.value===null?clearStatement(ctx,g,personId,w.field,'manual'):setStatement(ctx,g,personId,w.field,'manual',w.value,s.person_id)),
-  ...(plan.nameChange?[q(`UPDATE oa_operators SET display_name=? WHERE id=? AND ${g.clause}`,plan.nameChange.to,personId,...g.args)]:[]),
-  ...added.map(gr=>q(`INSERT INTO auth_group_members(group_id,person_id,added_by,added_at,source) SELECT ?,?,?,?,'rule' WHERE ${g.clause} ON CONFLICT DO NOTHING`,gr.id,personId,s.person_id,ctx.now(),...g.args)),
-  ...removed.map(gr=>q(`DELETE FROM auth_group_members WHERE group_id=? AND person_id=? AND source='rule' AND ${g.clause}`,gr.id,personId,...g.args)),
- ]);
+ const updateData={fields:plan.writes.map(w=>w.field),source:'manual'};
+ const update=updateData.fields.includes('department')?departmentUpdate(ctx,personId,updateData):null;
+ const {operationId}=await commit(ctx,s,guard,'roles.profile.edit',personId,{plan,groups:{added:added.map(g=>g.id),removed:removed.map(g=>g.id)}},(g,q)=>{
+  const writes=[
+   ...plan.writes.map(w=>w.value===null?clearStatement(ctx,g,personId,w.field,'manual'):setStatement(ctx,g,personId,w.field,'manual',w.value,s.person_id)),
+   ...(plan.nameChange?[q(`UPDATE oa_operators SET display_name=? WHERE id=? AND ${g.clause}`,plan.nameChange.to,personId,...g.args)]:[]),
+   ...added.map(gr=>q(`INSERT INTO auth_group_members(group_id,person_id,added_by,added_at,source) SELECT ?,?,?,?,'rule' WHERE ${g.clause} ON CONFLICT DO NOTHING`,gr.id,personId,s.person_id,ctx.now(),...g.args)),
+   ...removed.map(gr=>q(`DELETE FROM auth_group_members WHERE group_id=? AND person_id=? AND source='rule' AND ${g.clause}`,gr.id,personId,...g.args)),
+  ];
+  return update?update(g,writes):writes;
+ });
  await personChanged(ctx,personId,'person_profile_changed');
  const subject=await personSubject(ctx,personId);
- await emitPersonUpdated(ctx,subject,{fields:plan.writes.map(w=>w.field),source:'manual'},plan.changes);
+ if(update)await dispatchEvents(ctx);
+ else await emit(ctx,'person.updated',subject,updateData);
  for(const [groups,type,reason] of [[added,'group.member_added','group_member_added'],[removed,'group.member_removed','group_member_removed']])for(const g of groups){await groupChanged(ctx,g.id,[personId],reason);await emit(ctx,type,subject,{group:g.id,via:'rule'});}
  return json({ok:true,operationId});
 }

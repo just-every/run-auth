@@ -51,6 +51,7 @@ test('automation editor publishes a department trigger, previews a person and re
   }
   await page.setViewportSize({width:1440,height:1000});
  };
+ await expect(panel().getByLabel('Target department',{exact:true})).toBeHidden();
  await panel().getByLabel('Trigger',{exact:true}).selectOption({label:'Employee moves into a department'});
  await panel().getByLabel('Target department',{exact:true}).fill('Support');
  await snapshots('editor');
@@ -74,6 +75,10 @@ test('automation editor publishes a department trigger, previews a person and re
  await expect(panel().getByText('uncertain',{exact:true})).toBeVisible();await expect(panel().getByRole('alert')).toContainText('unresolved obligation');
  assert.deepEqual(remote.state,[{path:'/first',personId:mover.id},{path:'/second',personId:mover.id,responseId:'remote-record-1'}]);
  await snapshots('failure');
+ await panel().locator('form[action$="/prepare"] select[name="personId"]').selectOption(mover.id);
+ await panel().getByRole('button',{name:'Prepare run'}).click();
+ await expect(panel().getByRole('button',{name:'Approve this run'})).toBeVisible();
+ assert.equal(remote.calls.length,3);
  // Shared shell icon controls have delayed hover and immediate focus tooltips.
  for(const control of await page.locator('[data-tooltip]:visible').all()) {
   const label=await control.getAttribute('data-tooltip');await control.hover();await page.waitForTimeout(350);await expect(page.getByRole('tooltip')).toHaveText(label);

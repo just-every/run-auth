@@ -2,24 +2,25 @@ import {one,all,run,random,fail} from '../core.mjs';
 import {unseal} from '../keys.mjs';
 import {DEPARTMENT_TRIGGER,executionAuthority,loadAutomation} from './authority.mjs';
 import {requestJson,signedHeaders} from './network.mjs';
-import {SOURCES,STANDARD} from '../workforce/people/fields.mjs';
+import {effectiveFieldSql,STANDARD} from '../workforce/people/fields.mjs';
 
 const groupTrigger="json_extract(a.config,'$.trigger')='group.member_added'";
-const effectiveField=field=>`(SELECT f.value FROM auth_person_fields f WHERE f.person_id=p.id AND f.field='${field}'
- ORDER BY CASE f.source ${SOURCES.map((source,i)=>`WHEN '${source}' THEN ${i}`).join(' ')} END LIMIT 1)`;
+const currentDepartment=effectiveFieldSql('p.id','department');
 
 // These statements commit with the native event, selecting only versions and
 // group grants in effect at recording time. The event ID also keys the run.
-export function departmentRunStatements(ctx,eventId,personId,department,now) {
+export function departmentRunStatements(ctx,eventId,personId) {
  return [
   ctx.db.prepare(`INSERT INTO auth_automation_runs(id,automation_id,automation_version,connection_version,person_id,person_version,event_id,state,created_at)
-   SELECT lower(hex(randomblob(24))),a.id,a.version,c.version,p.id,p.version,?,'awaiting_approval',?
+   SELECT lower(hex(randomblob(24))),a.id,a.version,c.version,p.id,p.version,e.id,'awaiting_approval',e.occurred_at
    FROM oa_operators p JOIN auth_group_members m ON m.person_id=p.id
    JOIN auth_automation_connections c ON c.group_id=m.group_id AND c.revoked_at IS NULL
    JOIN auth_automations a ON a.id=c.id
-   WHERE p.id=? AND p.status='active' AND COALESCE(${effectiveField('kind')},?)='employee'
-    AND ${effectiveField('department')}=? AND json_extract(a.config,'$.trigger')=? AND json_extract(a.config,'$.department')=?
-   ON CONFLICT(automation_id,event_id) DO NOTHING`).bind(eventId,now,personId,STANDARD.kind.default,department,DEPARTMENT_TRIGGER,department),
+   JOIN auth_events e ON e.id=?
+   WHERE p.id=? AND p.status='active' AND COALESCE(${effectiveFieldSql('p.id','kind')},?)='employee'
+    AND json_extract(a.config,'$.trigger')=? AND json_extract(a.config,'$.department')=${currentDepartment}
+    AND json_extract(e.data,'$.before') IS NOT json_extract(a.config,'$.department')
+   ON CONFLICT(automation_id,event_id) DO NOTHING`).bind(eventId,personId,STANDARD.kind.default,DEPARTMENT_TRIGGER),
   ctx.db.prepare(`INSERT INTO auth_automation_steps(run_id,ordinal,state)
    SELECT r.id,n.ordinal,'intended' FROM auth_automation_runs r CROSS JOIN (SELECT 1 AS ordinal UNION ALL SELECT 2) n
    WHERE r.event_id=? ON CONFLICT(run_id,ordinal) DO NOTHING`).bind(eventId),
