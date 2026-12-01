@@ -32,15 +32,22 @@ export async function readBounded(response,signal,maximum=32768) {
  } finally {signal.removeEventListener('abort',cancel);cancel();}
 }
 
+// Only outbound I/O pauses protocol timing. Validation and signing run on Auth.
+export const hookIO = (ctx, signal, work) => ctx.outsideProcessing ? ctx.outsideProcessing(signal, work) : work();
+
 async function resolvePublic(ctx,hostname,signal) {
  const addresses=[];
  for(const type of ['A','AAAA']) {
   const url=new URL('https://cloudflare-dns.com/dns-query');url.searchParams.set('name',hostname);url.searchParams.set('type',type);
-  let response;
-  try {response=await (ctx.connectorFetch||fetch)(url.href,{headers:{accept:'application/dns-json'},redirect:'manual',signal});}
-  catch {fail('hook_dns_unavailable',503);}
-  if(response.status!==200){await response.body?.cancel();fail('hook_dns_unavailable',503);}
-  let result;try{result=JSON.parse(await readBounded(response,signal));}catch{fail('hook_dns_unavailable',503);}
+  let result;
+  try {
+   const body=await hookIO(ctx,signal,async()=>{
+    const response=await (ctx.connectorFetch||fetch)(url.href,{headers:{accept:'application/dns-json'},redirect:'manual',signal});
+    if(response.status!==200){await response.body?.cancel();fail('hook_dns_unavailable',503);}
+    return readBounded(response,signal);
+   });
+   result=JSON.parse(body);
+  } catch {fail('hook_dns_unavailable',503);}
   if(result.Status!==0||result.TC||!Array.isArray(result.Answer??[]))fail('hook_dns_unavailable',503);
   for(const record of result.Answer??[]) {
    if(record.type===1||record.type===28)addresses.push(record.data);
@@ -57,7 +64,7 @@ async function resolvePublic(ctx,hostname,signal) {
 export async function checkedDestination(ctx,value,signal) {
  const url=outboundUrl({...ctx,local:false},value,'invalid_hook_url');
  let addresses;
- try {addresses=ctx.hookResolve?await ctx.hookResolve(url.hostname,{signal}):await resolvePublic(ctx,url.hostname,signal);}
+ try {addresses=ctx.hookResolve?await hookIO(ctx,signal,()=>ctx.hookResolve(url.hostname,{signal})):await resolvePublic(ctx,url.hostname,signal);}
  catch(error){if(error instanceof AuthError)throw error;fail('hook_dns_unavailable',503);}
  if(!Array.isArray(addresses)||!addresses.length||!addresses.every(publicAddress))fail('invalid_hook_url');
  return url.href;

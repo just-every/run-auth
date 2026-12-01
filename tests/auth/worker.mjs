@@ -78,7 +78,7 @@ export default {async fetch(request,env,execution) {
  if(envelope.action==='retire'){await retireSigningKey(runtime.context,envelope.kid);return Response.json({ok:true});}
  if(envelope.action==='recovery-token'){await installRecoveryToken(env.DB,envelope.token,envelope.now);return Response.json({ok:true});}
  if(envelope.action==='signed-token')return Response.json({token:await signedToken(runtime.context,envelope.claims,envelope.options,envelope.tokenIssuer)});
- const response=await runtime.fetch(new Request(new URL(envelope.path,runtime.context.origin),{method:envelope.method,headers:envelope.headers,body:envelope.body})) || new Response(null,{status:404});
+ const response=await runtime.fetch(new Request(new URL(envelope.path,runtime.context.origin),{method:envelope.method,headers:envelope.headers,body:envelope.body}),envelope.started) || new Response(null,{status:404});
  // Tests observe finished deliveries unless one asks to time the response alone.
  if(!envelope.detached)await Promise.allSettled(background);
  return response;

@@ -1,4 +1,5 @@
-import {measureProtocol,operationsReport} from './operations.mjs';
+import {measureProtocol,operationsReport,requestStart} from './operations.mjs';
+export {requestStart};
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
@@ -245,10 +246,10 @@ export function createAuthRuntime(options) {
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
-  async fetch(request){return organizationError(async()=>{
+  async fetch(request,started=requestStart(root.now,root.performanceNow)){return organizationError(async()=>{
    if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);
    const selected=await select(request);
-   return measureProtocol(selected.ctx,selected.request,async ctx=>{
+   return measureProtocol(selected.ctx,selected.request,started,async ctx=>{
     const response=await scopedRuntime(ctx).fetch(selected.request);
     return organizationResponse(ctx,await refreshCors(ctx,selected.request,response));
    });

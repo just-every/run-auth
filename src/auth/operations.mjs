@@ -17,23 +17,36 @@ function endpointOf(request) {
  return null;
 }
 
-export async function measureProtocol(ctx, request, dispatch) {
+export function requestStart(now = Date.now, clock = () => performance.now()) {
+ return {time: now(), tick: clock()};
+}
+
+export async function measureProtocol(ctx, request, started, dispatch) {
  const endpoint = endpointOf(request);
  if (!endpoint) return dispatch(ctx);
- const month = utcMonth(ctx.now());
+ const month = utcMonth(started.time);
  const clock = ctx.performanceNow ?? (() => performance.now());
- const start = clock();
  let excluded = 0;
  // Hook exchanges are awaited sequentially inside the measured request.
- const outsideProcessing = async work => {
+ const outsideProcessing = async (signal, work) => {
   const before = clock();
+  let waiting = true;
+  // A timed-out exchange may settle after Auth has already resumed processing.
+  const resume = () => {
+   if (waiting) excluded += clock() - before;
+   waiting = false;
+  };
+  signal.addEventListener('abort', resume, {once: true});
   try { return await work(); }
-  finally { excluded += clock() - before; }
+  finally {
+   signal.removeEventListener('abort', resume);
+   resume();
+  }
  };
  try {
   return await dispatch({...ctx, outsideProcessing});
  } finally {
-  const duration = Math.max(0, Math.round(clock() - start - excluded));
+  const duration = Math.max(0, Math.round(clock() - started.tick - excluded));
   const write = run(ctx, `INSERT INTO auth_protocol_latency(month, endpoint, duration_ms, samples)
     VALUES (?, ?, ?, 1) ON CONFLICT(month, endpoint, duration_ms)
     DO UPDATE SET samples = samples + 1`, month, endpoint, duration)
@@ -57,12 +70,19 @@ export async function operationsReport(ctx, request) {
   WHERE cumulative * 100 >= total * 95
   GROUP BY month, endpoint, total ORDER BY month DESC`);
  const current = utcMonth(ctx.now());
- const months = new Map([[current, new Map()]]);
+ // Keep empty calendar months visible between the first observation and today.
+ const months = new Map();
+ const oldest = rows.at(-1)?.month ?? current;
+ const cursor = new Date(current + '-01T00:00:00Z');
+ do {
+  months.set(utcMonth(cursor), new Map());
+  cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+ } while (utcMonth(cursor) >= oldest);
  for (const row of rows) {
   if (!months.has(row.month)) months.set(row.month, new Map());
   months.get(row.month).set(row.endpoint, row);
  }
- return {months: Array.from(months, ([month, counts]) => ({
+ return {operator: ctx.installationOperator ?? 'Installation owner', months: Array.from(months, ([month, counts]) => ({
   month, metrics: endpoints.map(endpoint => {
    const row = counts.get(endpoint);
    return {endpoint, samples: row?.samples ?? 0, p95Ms: row?.p95Ms ?? null};

@@ -12,7 +12,7 @@ interface Month {
   month: string
   metrics: Array<{ endpoint: keyof typeof endpoints; samples: number; p95Ms: number | null }>
 }
-export interface OperationsReport { months: Month[] }
+export interface OperationsReport { operator: string; months: Month[] }
 
 function monthTable({ month, metrics }: Month): string {
   const rows = metrics.map(({ endpoint, samples, p95Ms }) => {
@@ -25,7 +25,7 @@ function monthTable({ month, metrics }: Month): string {
 export function renderOperationsPage(model: AuthPageModel): string {
   const report = model.operations
   if (!report) return ''
-  return `<section class="panel stacked"><div class="panel-header"><div><h2>Monthly sign-in latency</h2><p>Each sample times one protocol request handled by this issuer, including redirects and refusals. Authorization and SAML sign-in continuations count as separate requests. Time between requests and external sign-in hook exchanges is excluded.</p><p>Requests are grouped by their UTC start month. The p95 is the smallest whole-millisecond duration that covers at least 95% of samples.</p></div></div>
+  return `<section class="panel stacked"><div class="panel-header"><div><h2>Monthly sign-in latency</h2><p>Installation operator: ${escape(report.operator)}</p><p>Each sample times one protocol request handled by this issuer, including redirects and refusals. Authorization and SAML sign-in continuations count as separate requests. Timing starts when the Worker receives the request and ends when Auth prepares its response. Browser interaction and time waiting on external sign-in hooks are excluded.</p><p>Requests are grouped by their UTC start month. The p95 is the smallest whole-millisecond duration that covers at least 95% of samples. Timing history stays on this installation and is excluded from exports.</p></div></div>
     ${report.months.map((month, index) => index === 0
       ? `<h3>${escape(month.month)} (UTC)</h3>${monthTable(month)}`
       : `<details><summary>${escape(month.month)} (UTC)</summary>${monthTable(month)}</details>`).join('')}

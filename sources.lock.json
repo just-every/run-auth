@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1e2d7518996a273663fbf9b11c2c34cdfe7e7009e44a3b17de09be8246f3248d",
+      "sha256": "20d055db12d0dd6549b06d4c356cfac9f54ea811b30fa286f1c66e3164fcf754",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "760123a14150e4e584cb57e024013a3b4b9304d1e3f9570579555826f8b27ba0",
+      "sha256": "db78639a86ef3254fced32c0698619b9b19d19f14358fe5079a2afa5a9192034",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1212,7 +1212,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "591818ab2481e398f7c63e267a60c5d5c154409af94b89ffb9d391fbd4df8fe5",
+      "sha256": "2750a2fca87f00b681b306fbce469d7e12aec93d33e82676e143c17242613bc1",
       "executable": false
     },
     "src/auth/abuse/index.mjs": {
@@ -1764,11 +1764,11 @@
       "executable": false
     },
     "src/auth/hooks/invoke.mjs": {
-      "sha256": "ea68b9203333196922bcc72f304aa169174b9b1ec89e7a3f4680278d07152e34",
+      "sha256": "3b672e049edcf9c76940368c914c916a71dfa1f2720930eac5ed6c24a8951ceb",
       "executable": false
     },
     "src/auth/hooks/network.mjs": {
-      "sha256": "b4a358990288f27341c909a791ac7ceeaaa6dba1defb7adf0d59daa6c9857dc3",
+      "sha256": "88ef0a6d75684f922f56a409f60fad622b8001a4ba312c8fd60d01b1afd44d08",
       "executable": false
     },
     "src/auth/hooks/policy.mjs": {
@@ -1804,11 +1804,11 @@
       "executable": false
     },
     "src/auth/index.d.mts": {
-      "sha256": "77036e9d3344890d484e83beba1ed5ce3412d93e4a1c1914805c55177432fa0b",
+      "sha256": "6d7e6a5966bd082bcce0bc6ecf923297daa1364ec19971233599e0fdf72147a8",
       "executable": false
     },
     "src/auth/index.mjs": {
-      "sha256": "58a61d34aa891dfb8b7dda46e103083a64d488c66dfeb52f61a0c4defa3e2e85",
+      "sha256": "23c1bb5e62944f82de976088576593777e2eb9c65caa7b2c8cc08db688eff0e4",
       "executable": false
     },
     "src/auth/keys.mjs": {
@@ -2048,7 +2048,7 @@
       "executable": false
     },
     "src/auth/operations.mjs": {
-      "sha256": "e86127a87ccaae8c94bd8fa0c2985c8c34c77fed137b0efd2f0a99424ee4c4b0",
+      "sha256": "d94b926cbc38e5072a3a43bb50d906efc662567588abfddf476bbfaefef17e5d",
       "executable": false
     },
     "src/auth/outbound.mjs": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "0a60e327945dfbb3e88fb6b88ce4628ab2a4d833b5383ba4fe5736274ce9704a",
+      "sha256": "643c2fc77e004aa2b6a70d3f498f63ff40c85fa8cf9a616a7efe5f0d085cdfb5",
       "executable": false
     },
     "src/site/docs/docs.css": {
@@ -3772,7 +3772,7 @@
       "executable": false
     },
     "src/ui/pages/operations.ts": {
-      "sha256": "d0bfe4b69ca7570e338bd499ce021b3b6673b24e213ab95017be0d0e9a1c1e28",
+      "sha256": "f995786b0e8dec19d2b0684da3dcec6367998972e432b787d65eb92aefea2755",
       "executable": false
     },
     "src/ui/pages/organizations.ts": {
@@ -4048,7 +4048,7 @@
       "executable": false
     },
     "tests/auth/operations.test.mjs": {
-      "sha256": "b9a4979c9e768830ba5a5db2c32740bdbb495522064f4978da67532d03d97bf8",
+      "sha256": "72ba96ae85c798f30d90a5f80ccf6f2a87bd453dc335f45f5e5d32d7b29dd8aa",
       "executable": false
     },
     "tests/auth/policy-helpers.mjs": {
@@ -4172,7 +4172,7 @@
       "executable": false
     },
     "tests/auth/worker.mjs": {
-      "sha256": "42acfe4ad6d5c396d012ba3052f669d9b32079448c84c955915731739a082028",
+      "sha256": "08ebf067d1ca2376f2f88c911784cbf712baa423d34301f3387574b15d8ccadb",
       "executable": false
     },
     "tests/conformance/auth-fixture.mjs": {
@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/integration/continuity-drill.mjs": {
-      "sha256": "f3f1651525f39c30833fecb34b8aab174f2eb842d1eb2ad8959a1ecebdb48913",
+      "sha256": "07261f4a8f991cd62f0abd6e4ef49966420645d1a120e3ea59d7878464a8d2e6",
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
@@ -4404,7 +4404,7 @@
       "executable": false
     },
     "tests/integration/http.test.mjs": {
-      "sha256": "f6749b5b9c96f5dfc3e2f57557b48ab86f0dda653e7b42f0d7248c43481a61ea",
+      "sha256": "408aee66cd7680e69ec8c91226a5d8c7ebef8becd2236cb80f30c2609ba0b165",
       "executable": false
     },
     "tests/integration/mail-off.test.mjs": {

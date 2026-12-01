@@ -1,16 +1,12 @@
 import {all,one,random,fail,AuthError,auditDetail} from '../core.mjs';
 import {unseal} from '../keys.mjs';
 import {POINTS,minimalPayload,validateOutput} from './policy.mjs';
-import {checkedDestination,readBounded,withinTimeout} from './network.mjs';
+import {checkedDestination,hookIO,readBounded,withinTimeout} from './network.mjs';
 import {signature} from './signing.mjs';
 
-async function call(ctx,hook,id,point,payload,signal) {
- const url=await checkedDestination(ctx,hook.url,signal);
- const body=JSON.stringify({id,version:1,point,occurredAt:new Date(ctx.now()).toISOString(),data:minimalPayload(point,payload)});
- const timestamp=String(Math.floor(ctx.now()/1000)),secret=await unseal(ctx,'hooks:'+hook.id,hook.sealed_secret);
- const signed=await signature(secret,id,timestamp,body);
+async function exchange(ctx,url,options) {
  let response;
- try {response=await (ctx.connectorFetch||fetch)(url,{method:'POST',redirect:'manual',signal,body,headers:{'content-type':'application/json',accept:'application/json','webhook-id':id,'webhook-timestamp':timestamp,'webhook-signature':signed}});}
+ try {response=await (ctx.connectorFetch||fetch)(url,options);}
  catch {fail('hook_unavailable',503);}
  if(response.status<200||response.status>=300) {
   await response.body?.cancel();
@@ -18,8 +14,19 @@ async function call(ctx,hook,id,point,payload,signal) {
   fail(response.status>=500||[408,429].includes(response.status)?'hook_unavailable':'hook_invalid_response',response.status>=500||[408,429].includes(response.status)?503:403);
  }
  if(!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')){await response.body?.cancel();fail('hook_invalid_response',403);}
+ try {return await readBounded(response,options.signal);}
+ catch(error){if(options.signal.aborted)throw error;fail('hook_invalid_response',403);}
+}
+
+async function call(ctx,hook,id,point,payload,signal) {
+ const url=await checkedDestination(ctx,hook.url,signal);
+ const body=JSON.stringify({id,version:1,point,occurredAt:new Date(ctx.now()).toISOString(),data:minimalPayload(point,payload)});
+ const timestamp=String(Math.floor(ctx.now()/1000)),secret=await unseal(ctx,'hooks:'+hook.id,hook.sealed_secret);
+ const signed=await signature(secret,id,timestamp,body);
+ const options={method:'POST',redirect:'manual',signal,body,headers:{'content-type':'application/json',accept:'application/json','webhook-id':id,'webhook-timestamp':timestamp,'webhook-signature':signed}};
+ const text=await hookIO(ctx,signal,()=>exchange(ctx,url,options));
  let value;
- try {value=JSON.parse(await readBounded(response,signal));}
+ try {value=JSON.parse(text);}
  catch(error){if(signal.aborted)throw error;fail('hook_invalid_response',403);}
  return validateOutput(point,value,JSON.parse(hook.allowed_fields));
 }
@@ -33,8 +40,7 @@ export async function invokeHooks(ctx,point,payload={}) {
   // A hook disabled during an earlier call must not run from a stale list.
   if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))continue;
   const id='hook_'+random(),start=Date.now();let result,error,outcome='allowed';
-  const exchange=()=>withinTimeout(hook.timeout_ms,signal=>call(ctx,hook,id,point,{...payload,...(out.profile??{})},signal));
-  try {result=await (ctx.outsideProcessing?ctx.outsideProcessing(exchange):exchange());if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))fail('hook_changed',409);}
+  try {result=await withinTimeout(hook.timeout_ms,signal=>call(ctx,hook,id,point,{...payload,...(out.profile??{})},signal));if(!await one(ctx,'SELECT id FROM auth_hooks WHERE id=? AND disabled_at IS NULL',hook.id))fail('hook_changed',409);}
   catch(caught) {
    error=caught.hookTimeout?new AuthError('hook_timeout',503):caught instanceof AuthError?caught:new AuthError('hook_invalid_response',403);
    outcome=error.message;

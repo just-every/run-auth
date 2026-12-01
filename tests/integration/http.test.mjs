@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {appendFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {openApp,cookieOf} from './runtime.mjs';
 
 test('emitted Auth protects private documents and Base authority seams; email proof belongs to the requesting browser',async t=>{
@@ -63,6 +65,7 @@ test('Operations page shows measured requests to a passkey owner and refuses oth
  assert.match(html, /href="\/app\/operations" class="active"/);
  assert.equal(html.match(/<td>No data<\/td>/g)?.length, 4);
  assert.match(html, /UTC start month/);
+ assert.match(html, /Installation operator: Installation owner/);
  assert.equal((await app.get('/oidc/userinfo')).status, 401);
  const measured = await app.get(path, {cookie});
  assert.match(await measured.text(), /<th scope="row">UserInfo<\/th><td>1<\/td><td>\d+ ms<\/td><td>≤ 200 ms<\/td>/);
@@ -82,4 +85,11 @@ test('Operations page shows measured requests to a passkey owner and refuses oth
  const adminCookie = cookieOf(signedIn.response);
  assert.equal((await app.get('/app/people', {cookie:adminCookie})).status, 200);
  await assertRefused(adminCookie);
+
+ await app.pause();
+ await appendFile(join(app.directory,'.dev.vars'), 'RER_INSTALLATION_ID=ops-test\nRER_MANAGEMENT_ORIGIN=https://managed.example.com\n');
+ await app.resume();
+ const managed = await app.get(path, {cookie});
+ assert.equal(managed.status, 200);
+ assert.match(await managed.text(), /Installation operator: RER Managed/);
 });

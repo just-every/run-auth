@@ -43,6 +43,7 @@ export async function continuityDrill(t) {
   assert.ok(!output.includes(token),'recovery command never prints its token');return token;
  };
 
+ assert.equal((await app.get('/oidc/userinfo')).status,401);
  await app.pause();const preLossToken=await installRecovery();
  await cli('export','--output','exports/synthetic-auth-12.rer');
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
@@ -55,6 +56,7 @@ export async function continuityDrill(t) {
   }
  }
  assert.ok(manifest&&rows>=2,'the real archive contains the scoped test accounts');
+ assert.ok(manifest.excludedTables.includes('auth_protocol_latency'),'archive declares installation-local timings excluded');
  assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings'].includes(table.name)),'archive is not live session or private-key authority');
  await app.resume();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},worker.cookie)).status,403,'ordinary worker cannot redeem installation recovery');

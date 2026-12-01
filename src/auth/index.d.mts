@@ -5,6 +5,7 @@ export interface FederationProviderConfig {
 }
 export interface AuthRuntimeOptions {
  db: D1Database; origin: string; organizationId?: string; secret: string; local?: boolean; now?: () => number; performanceNow?: () => number;
+ installationOperator?: 'Installation owner' | 'RER Managed' | 'Unknown';
  mailEventInstallationId?: string; mailProvider?: string; sendgridWebhookKey?: string;
  mail?: (message: {to: string; subject: string; text: string; html: string; deliveryId: string; customArgs?: Record<string,string>}, store?: {db:D1Database;organizationId:string}) => Promise<unknown>;
  waitUntil?: (work: Promise<unknown>) => void;
@@ -24,7 +25,9 @@ export interface AuthRuntimeOptions {
  rerTrustKeys?: string;
  allowDevSession?: (request: Request) => boolean | Promise<boolean>;
 }
-export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
+export interface RequestStart { time: number; tick: number }
+export function requestStart(): RequestStart;
+export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request,started?:RequestStart):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
 export function createAuthRuntime(options:AuthRuntimeOptions):AuthRuntime;
 export function stageSigningKey(context:AuthRuntime['context'],algorithm?:'ES256'|'RS256'):Promise<{kid:string;useAfter:number}>;
 export function retireSigningKey(context:AuthRuntime['context'],kid:string):Promise<void>;

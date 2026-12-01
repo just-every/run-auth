@@ -2,10 +2,10 @@ import { organizationDatabase } from './auth/tenancy/storage.mjs'
 import { organizationRequest, organizationResponse } from './auth/tenancy/context.mjs'
 import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
-import { createOperatorAuth, createAuthHandler, devGate, devNotFound, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOperatorAuth, createAuthHandler, devGate, devNotFound, isLoopbackHost, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import { createD1DevelopmentOutbox, createDevelopmentOutboxHandler } from './modules/mail/src/development/index.mjs'
-import { createAuthRuntime, type AuthRuntimeOptions } from './auth/index.mjs'
+import { createAuthRuntime, type AuthRuntimeOptions, type RequestStart } from './auth/index.mjs'
 import { renderAuthPage, renderNotFoundPage, renderSignInPage, type AuthPage } from './ui/index'
 import { pageAvailable } from './ui/shell'
 import { localReturnTo } from './ui/helpers'
@@ -58,9 +58,15 @@ export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORI
 export function operatorAuth(env: Bindings) {
  return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
+// Managed installations have both an installation id and a remote management origin.
+function installationOperator(env: Bindings): AuthRuntimeOptions['installationOperator'] {
+ if (!env.RER_INSTALLATION_ID || !env.RER_MANAGEMENT_ORIGIN) return 'Installation owner'
+ try { return isLoopbackHost(new URL(env.RER_MANAGEMENT_ORIGIN).hostname) ? 'Installation owner' : 'RER Managed' }
+ catch { return 'Unknown' }
+}
 export function identityAuth(original: Bindings, allowDevSession?: AuthRuntimeOptions['allowDevSession'], waitUntil?: (work: Promise<unknown>) => void) {
  const env = runtimeBindings(original)
- return createAuthRuntime({ mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
+ return createAuthRuntime({ installationOperator: installationOperator(env), mailProvider: env.MAIL_PROVIDER, mailEventInstallationId: env.RER_INSTALLATION_ID, sendgridWebhookKey: env.MAIL_SENDGRID_WEBHOOK_KEY, notificationSlackWebhook: env.AUTH_NOTIFICATION_SLACK_WEBHOOK, agentModelKey: env.AUTH_AGENT_MODEL_KEY, agentModelWorkspace: env.AUTH_AGENT_MODEL_WORKSPACE, organizationId: env.AUTH_ORGANIZATION_ID, db: env.DB, origin: env.AUTH_ORIGIN, secret: env.AUTH_ENCRYPTION_KEY, local: env.AUTH_LOCAL === 'true', allowDevSession, waitUntil, rerTrustKeys: env.RER_LINK_APPROVAL_KEYS, upstreamProviders: env.AUTH_UPSTREAM_PROVIDERS ? JSON.parse(env.AUTH_UPSTREAM_PROVIDERS) : undefined, mail: async (message, store) => {
   const sender = operatorMail({ ...env, DB: store?.db ?? env.DB })
   if (!sender || !env.MAIL_FROM) throw new Error('Auth mail is not configured')
   return sender.send({ ...message, deliveryId: message.deliveryId, from: env.MAIL_FROM, to: [message.to], headers: {} })
@@ -86,14 +92,14 @@ export const notFoundDocument = (request: Request, response: Response): Response
   : response
 const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure', 'operations'])
 
-export async function authResponse(request: Request, original: Bindings, execution: ExecutionContext, allowDevSession?: AuthRuntimeOptions['allowDevSession']): Promise<Response | null> {
+export async function authResponse(request: Request, original: Bindings, execution: ExecutionContext, allowDevSession?: AuthRuntimeOptions['allowDevSession'], started?: RequestStart): Promise<Response | null> {
  const selected = organizationRequest(request)
  if (selected.id !== 'root') {
   if (new URL(request.url).origin !== runtimeBindings(original).AUTH_ORIGIN) return new Response(null, { status: 403, headers: privateHeaders })
   if (new URL(selected.request.url).pathname === OWNER_SIGNIN_PATH) return devNotFound()
   if (!await organizationDatabase(original.DB, selected.id)) return devNotFound()
   if (['/auth/bootstrap', '/auth/session', '/auth/signout'].includes(new URL(selected.request.url).pathname)) return devNotFound()
-  const response = await authResponse(selected.request, { ...original, AUTH_ORGANIZATION_ID: selected.id }, execution, allowDevSession)
+  const response = await authResponse(selected.request, { ...original, AUTH_ORGANIZATION_ID: selected.id }, execution, allowDevSession, started)
   return response ? organizationResponse({ basePath: selected.basePath }, response) : devNotFound()
  }
  const env = runtimeBindings(original), url = new URL(request.url), path = url.pathname
@@ -118,7 +124,7 @@ export async function authResponse(request: Request, original: Bindings, executi
  if (url.origin !== env.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== url.host.toLowerCase())) return new Response(null, { status: 403, headers: privateHeaders })
  if (path === OWNER_SIGNIN_PATH) return env.MAIL_PROVIDER === 'none' ? await mailOffOwnerSignIn(request, env, authConfig(env)) : devNotFound()
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))
- if (ownsIdentity) return await auth.fetch(request) ?? devNotFound()
+ if (ownsIdentity) return await auth.fetch(request, started) ?? devNotFound()
  if (!['GET', 'HEAD'].includes(request.method) && path !== '/setup') return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
  if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method)
  if (path === '/signin') {
