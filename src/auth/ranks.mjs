@@ -21,7 +21,7 @@ const ACCOUNT_PERMISSIONS=new Set([
  'people.sessions.end','sessions.revoke',
 ]);
 export const accountPermission=permission=>ACCOUNT_PERMISSIONS.has(permission);
-export const lowerAccountRank=(state,personId)=>personId!==state.person.id&&state.rankOf(personId)<state.rank;
+export const lowerAccountRank=(state,personId,rank=state.rank)=>personId!==state.person.id&&state.rankOf(personId)<rank;
 const humanId=principal=>principal.ownerId??principal.person_id??principal.actorId;
 
 export async function requireAccountRank(ctx,principal,personId,guard) {

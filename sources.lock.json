@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1f04eaed45063b155fe8033214cfcfd811963f5575d244eaa0bf81a96e225a0e",
+      "sha256": "ea9f52592233b1005e3ee17e2472e11b685fbcf6dc9709bbbbd489b4dfd54a32",
       "executable": false
     },
     "agent-surface.json": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "cd8f6f9814391e4eda894766b015f1ca43e3754209ae4ee3173f1e07e934eb6e",
+      "sha256": "5380fa69e8c84efd690be7ec66eec138587637f8bf4dfd2e5497c29022c36b9d",
       "executable": false
     },
     "deploy-demo.json": {
@@ -232,7 +232,7 @@
       "executable": false
     },
     "docs/administrator-roles.md": {
-      "sha256": "16174a00145d6423cc30f151a5a747de68650a6d86b85213966e47789c65e68d",
+      "sha256": "5c8cbc5dc2d9e77c2c34e314b5f6ae57749d39c07eb027a4b834e67286b03c68",
       "executable": false
     },
     "docs/agent-diagnostics.md": {
@@ -1304,7 +1304,7 @@
       "executable": false
     },
     "src/auth/admin.mjs": {
-      "sha256": "bab7c6275663592597001220536ba4f597d415b9dd1bbf720b2383fbb8789d13",
+      "sha256": "3dc10cf2f8baa24b3af6255a24818292e6882fdbbc2d7a5a6e1f2f9490f65599",
       "executable": false
     },
     "src/auth/agents/app-kinds.mjs": {
@@ -1864,7 +1864,7 @@
       "executable": false
     },
     "src/auth/links/logout.mjs": {
-      "sha256": "34f9ea853c92559f07d94ca370d23ac663a97ee25927e584446d35b1e4d27ed5",
+      "sha256": "5540ddd41c6f203a8dec7e9bc21915a5c442317d75ac56e4772e65cd8bf18ba9",
       "executable": false
     },
     "src/auth/links/rer-approval.mjs": {
@@ -2128,7 +2128,7 @@
       "executable": false
     },
     "src/auth/ranks.mjs": {
-      "sha256": "bcf82ff8b5ac43d974bd4dfa3488568b93e8506d3fe735bb0add7fc6a14fa941",
+      "sha256": "6db4d0338460586ef54d6c81d9402e748aac69504061b0101e22c70218a82a4a",
       "executable": false
     },
     "src/auth/recovery-cases/eligibility.mjs": {
@@ -2244,7 +2244,7 @@
       "executable": false
     },
     "src/auth/roles/index.mjs": {
-      "sha256": "75d86aacae3ecbd2ae75e7f18c0c3495aa7b2cfd93461a36ae982c32ce7ad338",
+      "sha256": "18cf206486a81859609f5e2a163365d34d9b0c01075416074dacf33fb4c841b4",
       "executable": false
     },
     "src/auth/roles/native.mjs": {
@@ -2252,15 +2252,15 @@
       "executable": false
     },
     "src/auth/roles/permissions.mjs": {
-      "sha256": "969b0b830b94dc455ba7b75d5dff7a905cf2b7392fa738a99be300d934cbc62b",
+      "sha256": "19a25e1d151db72778f7a083901940c86fcb71b66de419bf44f713a1326f672d",
       "executable": false
     },
     "src/auth/roles/plans.mjs": {
-      "sha256": "34f668763dc08ad689d8b83eac71c8e8076ca8b1b41c739f6a2e34505e4957f8",
+      "sha256": "7bac906fc6e6c1d4dca315fa229a6ee91f92e502755bc2f72134af346156ab32",
       "executable": false
     },
     "src/auth/roles/policy.mjs": {
-      "sha256": "ab48d8fa30feb31c69c5d95e0fc7374e6c0f9ffc5b789a0f01f751cfe661a567",
+      "sha256": "b1118585108d70ff1c7e6067e8b7125e87c2b892d7197c408c58542132ca5dba",
       "executable": false
     },
     "src/auth/roles/profile.mjs": {
@@ -2271,8 +2271,12 @@
       "sha256": "8df1b93d78ad64aefbd4e8d8c5828fe4f1238d4a3ef32f2acda4b18293cc1d51",
       "executable": false
     },
+    "src/auth/roles/sessions.mjs": {
+      "sha256": "f1bee8b866e5793765cfd73903ea354a346e0ee26755adff3fb2673c67cec5d7",
+      "executable": false
+    },
     "src/auth/roles/state.mjs": {
-      "sha256": "6320fb51c93b11dbbb53c4896f2c5ee726fdb56ddd868a4389618f271ec809d8",
+      "sha256": "f77448005c7b4ba5c72bf0f28ff50c46ddca09f88598d1b723c1d3fcbaec7d18",
       "executable": false
     },
     "src/auth/saml/apps.mjs": {
@@ -2376,7 +2380,7 @@
       "executable": false
     },
     "src/auth/tokens/lifecycle.mjs": {
-      "sha256": "fc4a1839bc106df105611450cd3feb601428df6444a1a6b6127ea67249f9d190",
+      "sha256": "885a46c4bbadda0b6d52a160050500c6b29510aca672eaa4778d585e5e504144",
       "executable": false
     },
     "src/auth/tokens/resource.mjs": {
@@ -3704,7 +3708,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "8d37ac1905b12b994466dd842b651f60d3923f5ef2d59f8effa115ecd982e96b",
+      "sha256": "c9405985ecb1ae3635af0c5c188bee9a4c3a49c1a296f68dbdcda9200223cbe5",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3824,7 +3828,7 @@
       "executable": false
     },
     "src/ui/pages/people.ts": {
-      "sha256": "1fdfe5d30db889d08c54cfeb10c3f00e378fa0dc599cd40e8faabee2a6a2ab7f",
+      "sha256": "150ee45d425b7446a17deb34fd52f9f3721b6a2d66686c8e54c8019248cf6426",
       "executable": false
     },
     "src/ui/pages/permissions.ts": {
@@ -3860,7 +3864,7 @@
       "executable": false
     },
     "src/ui/shell.ts": {
-      "sha256": "3020b58a006e15ded9e8d0ca1f8552a5389981c47d7f9569f64857c4bffc46f7",
+      "sha256": "81d992eb92c0894b9eb7342ff648bf49c7971b555bc998aba7b3fd9711ab8236",
       "executable": false
     },
     "test-budget.json": {
@@ -3960,7 +3964,7 @@
       "executable": false
     },
     "tests/auth/directory.test.mjs": {
-      "sha256": "07d3bc85d74587ed1090c3489b45324d2bd29d48ffb0258c49fdffe822c9613f",
+      "sha256": "e1f4c47c30b6a7a64a68d05a294c920538a4e91be6dced5bacd95e0b7667c205",
       "executable": false
     },
     "tests/auth/domain-helpers.mjs": {
@@ -4004,7 +4008,7 @@
       "executable": false
     },
     "tests/auth/fresh-proof.test.mjs": {
-      "sha256": "1247397473cecbd9bc837026d0ff7f8f8f2367c2d3470c81b26990fd5716d609",
+      "sha256": "b836019372ec4ac051f39a4dee4229f3670e6b7059683cb0123180e47914d105",
       "executable": false
     },
     "tests/auth/hooks-server.mjs": {
@@ -4028,11 +4032,11 @@
       "executable": false
     },
     "tests/auth/link/app-worker.mjs": {
-      "sha256": "2ceb990932cff4e46225fe367be37a676bf94d76c9549db075d8909737426f4e",
+      "sha256": "5415b46bed5f004c7e6f113a6d6b555f413bd1198441ac25ddd00e29d66a6340",
       "executable": false
     },
     "tests/auth/link/auth-worker.mjs": {
-      "sha256": "0ddb70b87e3db42328a44f4061bc1799fc9d8132b7f47794e8093afdef99a539",
+      "sha256": "e7acebe5f656735227c0085a3edd4b992a1041d70810f3215334e1371d07e379",
       "executable": false
     },
     "tests/auth/link/origins.mjs": {
@@ -4052,7 +4056,7 @@
       "executable": false
     },
     "tests/auth/linking.test.mjs": {
-      "sha256": "cc36702e4ce509414dcec4bff5a64547eae9387e241be852ca05d687407139ea",
+      "sha256": "3505addbe33295e365db38e9edafc2246d3548a222c938914a16b7d2a515762e",
       "executable": false
     },
     "tests/auth/local-email.test.mjs": {
@@ -4384,7 +4388,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "9bf486c94a6df70120f05cd622e658102d8b693dc8d78db4ce8232dc21dff00d",
+      "sha256": "995e9cf45d7d087e73dae96b8122e6a4b47813e0a51e4bdd14618ee05407fcf3",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
@@ -4392,7 +4396,7 @@
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
-      "sha256": "08fe5eb8647b5a211e06af393395decf9c628eff48cc1135d5081010890ab74b",
+      "sha256": "eb4ba9732e1f6d301b85a446a005f07b5a231311d0fc450ea2f3539a78e5a43c",
       "executable": false
     },
     "tests/integration/helpers/campaign-journey.mjs": {
@@ -4400,7 +4404,7 @@
       "executable": false
     },
     "tests/integration/helpers/capture-views.mjs": {
-      "sha256": "b707432cb9d4e549d67959a6920668bec5ce73769c5061d3674c220e91740ae9",
+      "sha256": "814d1b0e3c719a210f28af2b0aae7fe8318b0b13bc87ebd7055aab0b1b3d1c2d",
       "executable": false
     },
     "tests/integration/helpers/delegation-journey.mjs": {
@@ -4452,7 +4456,7 @@
       "executable": false
     },
     "tests/integration/helpers/refresh-signin.mjs": {
-      "sha256": "afe14102d03fda9fb14f7bab0990f847621d56c9d7cbf9adf6e7dfe5ca6e8189",
+      "sha256": "afd07592229e1933462b14a7b48bfa61fc1402dccdb38a828ac223163b703e6e",
       "executable": false
     },
     "tests/integration/helpers/source-setup-journey.mjs": {
@@ -4468,7 +4472,7 @@
       "executable": false
     },
     "tests/integration/helpers/tooltip.mjs": {
-      "sha256": "8736896580fdef9ee05f92f6c352ac3b52fc28acadefd70a8eb8bd23b7c7ade0",
+      "sha256": "aed75a391267bb05a72db6e504837b0da1d0ec865bd3b958aac47b65a065a701",
       "executable": false
     },
     "tests/integration/http.test.mjs": {

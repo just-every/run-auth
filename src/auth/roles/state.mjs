@@ -1,7 +1,7 @@
 import {one,all,fail} from '../core.mjs';
 import {loadDirectory} from '../workforce/people/load.mjs';
 import {matches} from '../workforce/people/groups.mjs';
-import {BUILTINS,ALL_RESOURCES,LEGACY_RANK,subset,RESOURCE_KINDS} from './permissions.mjs';
+import {BUILTINS,ALL_RESOURCES,LEGACY_RANK,subset,RESOURCE_KINDS,END_SESSIONS_PERMISSION} from './permissions.mjs';
 
 export async function roleState(ctx,s) {
  // Reading the epoch first makes a concurrent change invalidate any later write,
@@ -28,13 +28,21 @@ export async function roleState(ctx,s) {
   const p=dir.people.get(g.person_id),issuer=dir.people.get(g.granted_by),r=roles.get(g.role_id);
   if(g.revoked_at!==null||!r||r.revision!==g.role_revision||p?.status!=='active'||issuer?.status!=='active')return null;
   const scope=JSON.parse(g.resources);
-  let valid=false;
+  let valid=false,role=r;
   if(!g.sponsor_grant_id)valid=['owner','admin'].includes(issuer.role)&&LEGACY_RANK[issuer.role]>r.rank;
   else {
    const parent=byId.get(g.sponsor_grant_id),sponsor=parent&&live(parent,seen);
-   valid=Boolean(sponsor&&parent.person_id===issuer.id&&sponsor.role.rank>r.rank&&r.permissions.every(p=>sponsor.role.permissions.includes(p))&&['view','edit'].every(m=>RESOURCE_KINDS.every(k=>subset(scope[m][k],sponsor.resources[m][k]))));
+   if(sponsor&&parent.person_id===issuer.id&&sponsor.role.rank>r.rank&&['view','edit'].every(m=>RESOURCE_KINDS.every(k=>subset(scope[m][k],sponsor.resources[m][k])))) {
+    const missing=r.permissions.filter(p=>!sponsor.role.permissions.includes(p));
+    const existingBuiltin=r.builtin&&missing.length===1&&missing[0]===END_SESSIONS_PERMISSION;
+    if(existingBuiltin) {
+     // A built-in grant from before session reset keeps its existing authority.
+     role={...r,permissions:r.permissions.filter(p=>p!==END_SESSIONS_PERMISSION)};
+    }
+    valid=existingBuiltin||missing.length===0;
+   }
   }
-  const result=valid?{...g,role:r,resources:scope}:null;
+  const result=valid?{...g,role,resources:scope}:null;
   cache.set(g.id,result);return result;
  };
  const activeGrants=grants.map(g=>live(g)).filter(Boolean);

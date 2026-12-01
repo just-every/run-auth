@@ -16,7 +16,7 @@ import {reviewsModel} from './reviews/routes.mjs';
 import {retentionRead} from './retention/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {followupRead} from './obligations/routes.mjs';
-import {roleModel,roleRead} from './roles/index.mjs';
+import {roleModel,roleRead,sessionResetAccess} from './roles/index.mjs';
 import {delegationInventory,delegationConsentView} from './agents/delegation/index.mjs';
 import {requireAccountRank} from './ranks.mjs';
 import {ownerState,SCOPE_PERMISSIONS} from './admin-api/scoped-authority.mjs';
@@ -92,6 +92,16 @@ export async function model(ctx,request,page='account') {
  if(page==='account')result.followup=await (await followupRead(ctx,request)).json();
  if(page==='account'&&amr.includes('hwk'))result.temporaryPasses=await temporaryPassesModel(ctx,s);
  if(['account','people','roles'].includes(page))result.recoveryCases=await recoveryCasesModel(ctx,s);
+ if(page==='people'||!isAdmin&&/^\/app(?:\/|$)/.test(new URL(request.url).pathname)) {
+  const access=await sessionResetAccess(ctx,s,page==='people');
+  result.canManagePeopleSessions=Boolean(access);
+  if(page==='people'&&access) {
+   if(isAdmin) {
+    const eligible=new Set(access.people.filter(p=>p.canEndSessions).map(p=>p.id));
+    result.people=result.people.map(p=>({...p,canEndSessions:eligible.has(p.id)}));
+   } else result.people=access.people;
+  }
+ }
  if(page==='roles') {
   try { result.roles=await roleModel(ctx,s); }
   catch(error) {if(!(error instanceof AuthError)||error.status!==403)throw error;result.roleError=error.message;}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 
-export async function expectDelayedHover(page,control) {
+export async function expectDelayedHover(page,control,minimumDelay=150) {
  const tooltip=page.getByRole('tooltip');
  await control.scrollIntoViewIfNeeded();
  await page.mouse.move(0,0);
@@ -29,5 +29,5 @@ export async function expectDelayedHover(page,control) {
  await expect(tooltip).toBeVisible();
  await expect(control).toHaveAttribute('aria-describedby',await tooltip.getAttribute('id'));
  const delay=Number(await control.getAttribute('data-observed-tooltip-delay'));
- assert.ok(delay>=150,`hover delays the tooltip after pointer entry (observed ${delay} ms)`);
+ assert.ok(delay>=minimumDelay,`hover delays the tooltip after pointer entry (observed ${delay} ms)`);
 }
