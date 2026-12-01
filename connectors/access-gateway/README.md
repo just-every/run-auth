@@ -21,7 +21,7 @@ export AUTH_GATEWAY_CLIENT_ID='<registered client ID>'
 node connectors/access-gateway/serve.mjs
 ```
 
-Supply `AUTH_GATEWAY_CLIENT_SECRET` through a service manager or a private environment file before starting the process. Open `http://127.0.0.1:4174` or use the launcher. Use distinct hostnames for Auth and the gateway so their browser cookies stay separate. HTTP is accepted for loopback Auth and gateway addresses. For remote access, terminate HTTPS at a trusted proxy on the gateway host and forward the configured gateway origin to this loopback listener.
+Supply `AUTH_GATEWAY_CLIENT_SECRET` through a service manager or a private environment file before starting the process. Open `http://127.0.0.1:4174` or use the launcher. For an employer organization, use its full issuer URL, including `/org/<id>`, and create the OIDC registration in that organization. Give Auth and each private app a distinct hostname. Browsers share application cookies across ports on the same hostname. HTTP is accepted for loopback Auth and gateway addresses. For remote access, terminate HTTPS at a trusted proxy on the gateway host, forward the configured gateway origin to this loopback listener, and disable caching for the gateway route.
 
 For a fresh Auth installation, allow five minutes for its published signing keys to become active before trying sign-in.
 

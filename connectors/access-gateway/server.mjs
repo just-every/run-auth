@@ -1,17 +1,18 @@
-import {randomBytes} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {createServer, request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {pipeline} from 'node:stream';
 import * as oidc from 'openid-client';
 
 export const CALLBACK_PATH = '/_auth/callback';
-const LOGIN_SECONDS = 300;
+const LOGIN_SECONDS = 900;
 const SESSION_SECONDS = 300;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const HOP_HEADERS = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade',
 ]);
+const SHARED_CACHE_HEADERS = ['cdn-cache-control', 'cloudflare-cdn-cache-control', 'surrogate-control'];
 
 const random = () => randomBytes(32).toString('base64url');
 const loopback = url => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -33,28 +34,38 @@ function cookieValue(header, name) {
   return values.length === 1 ? values[0].slice(name.length + 1) : undefined;
 }
 
+function gatewayCookie(part) {
+  const name = part.split('=', 1)[0].trim();
+  return name.startsWith('auth-gateway-') || name.startsWith('__Host-auth-gateway-');
+}
+
 function setCookie(name, value, age, secure) {
   return `${name}=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
 function expiringStore(limit) {
   const entries = new Map();
+  function remove(key) {
+    clearTimeout(entries.get(key)?.timer);
+    entries.delete(key);
+  }
   return {
     get(key) {
       const entry = entries.get(key);
       if (entry && entry.expires > Date.now()) return entry;
-      entries.delete(key);
+      remove(key);
     },
-    delete: key => entries.delete(key),
+    delete: remove,
     add(key, entry) {
       if (entries.size >= limit) {
         const now = Date.now();
         for (const [id, value] of entries) {
-          if (value.expires <= now) entries.delete(id);
+          if (value.expires <= now) remove(id);
         }
       }
       if (entries.size >= limit) return false;
-      entries.set(key, entry);
+      const timer = setTimeout(() => remove(key), entry.expires - Date.now()).unref();
+      entries.set(key, {...entry, timer});
       return true;
     },
   };
@@ -76,7 +87,7 @@ function endToEnd(headers) {
     .filter(([name]) => !HOP_HEADERS.has(name) && !named.has(name)));
 }
 
-function proxy(request, response, url, upstream, identity, reservedCookies) {
+function proxy(request, response, url, upstream, identity) {
   const headers = endToEnd(request.headers);
   for (const name of Object.keys(headers)) {
     // Some upstream servers normalize underscores to hyphens.
@@ -88,7 +99,7 @@ function proxy(request, response, url, upstream, identity, reservedCookies) {
   }
   if (headers.cookie) {
     const appCookies = headers.cookie.split(';').map(part => part.trim())
-      .filter(part => !reservedCookies.has(part.split('=')[0].trim()));
+      .filter(part => !gatewayCookie(part));
     if (appCookies.length) headers.cookie = appCookies.join('; ');
     else delete headers.cookie;
   }
@@ -102,7 +113,7 @@ function proxy(request, response, url, upstream, identity, reservedCookies) {
     const forwarded = endToEnd(incoming.headers);
     if (forwarded['set-cookie']) {
       forwarded['set-cookie'] = forwarded['set-cookie']
-        .filter(line => !reservedCookies.has(line.split('=')[0].trim()));
+        .filter(line => !gatewayCookie(line));
     }
     if (forwarded.location) {
       const location = URL.parse(forwarded.location, upstream.origin + url.pathname + url.search);
@@ -110,6 +121,7 @@ function proxy(request, response, url, upstream, identity, reservedCookies) {
         forwarded.location = url.origin + location.pathname + location.search + location.hash;
       }
     }
+    for (const name of SHARED_CACHE_HEADERS) delete forwarded[name];
     forwarded['cache-control'] = 'private, no-store';
     response.writeHead(incoming.statusCode, forwarded);
     pipeline(incoming, response, () => {});
@@ -170,9 +182,11 @@ export async function createAccessGateway({issuer, origin, target, clientId, cli
   const callback = publicUrl.origin + CALLBACK_PATH;
   const secure = publicUrl.protocol === 'https:';
   const prefix = secure ? '__Host-auth-gateway-' : 'auth-gateway-';
-  const flowCookie = prefix + 'flow';
-  const sessionCookie = prefix + 'session';
-  const reservedCookies = new Set([flowCookie, sessionCookie]);
+  // Browser cookies are shared across ports. Keep each app's sign-in independent.
+  const namespace = createHash('sha256').update(JSON.stringify([publicUrl.origin, issuerId, clientId]))
+    .digest('base64url').slice(0, 22);
+  const flowCookie = `${prefix}${namespace}-flow`;
+  const sessionCookie = `${prefix}${namespace}-session`;
   const flows = expiringStore(1024);
   const sessions = expiringStore(4096);
   const cookie = (name, value, age) => setCookie(name, value, age, secure);
@@ -261,7 +275,7 @@ export async function createAccessGateway({issuer, origin, target, clientId, cli
       });
     }
     if (response.destroyed) return;
-    proxy(request, response, url, upstream, identity, reservedCookies);
+    proxy(request, response, url, upstream, identity);
   }
 
   return createServer((request, response) => {

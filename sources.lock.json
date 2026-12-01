@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c120bcd55689044ac0e0f82be1fc3e2cb0278ae5a4a593d1439e245889fe60f7",
+      "sha256": "d4cfffad139a3903eb379c255403bdf2057e100f8b9473a0b9bedb8fb96bd52b",
       "executable": false
     },
     "agent-surface.json": {
@@ -176,7 +176,7 @@
       "executable": false
     },
     "connectors/access-gateway/README.md": {
-      "sha256": "402c65d579b20f33d5a222f16606dd9fb47687beb7f53ce8a3fa251271bcade6",
+      "sha256": "a2883f93cf80da127f04671055a63714e16d55e1679a59e2b4e40d61f1d45c08",
       "executable": false
     },
     "connectors/access-gateway/serve.mjs": {
@@ -184,7 +184,7 @@
       "executable": false
     },
     "connectors/access-gateway/server.mjs": {
-      "sha256": "dec30bec45c56a04848defa03449c00031738c8ab3346d2c0c7e9800e0ecfea3",
+      "sha256": "1048e017525375dd95fcfeeb8e59acc83a2faa3657887f4f8c5c67418ed024ea",
       "executable": false
     },
     "connectors/sftp/package.json": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "03d2cd1f06e3e89a7bc731303daf05932001e9fd800beec9f539d402c760e484",
+      "sha256": "2f9abad576914fa0550e099fa8242c5ee87d6b27f4bb2179002e2b397b031197",
       "executable": false
     },
     "deploy-demo.json": {
@@ -4296,7 +4296,7 @@
       "executable": false
     },
     "tests/integration/access-gateway-browser.test.mjs": {
-      "sha256": "4679e7c1328a3b47e4287439b017b60c3907064016fa4ca222e5d7ec7e462768",
+      "sha256": "159c268341daa7706715b96cfff94aec7941b7f9b15ce2660cf221ecc3752c39",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
