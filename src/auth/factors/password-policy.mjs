@@ -112,9 +112,10 @@ export async function passwordPolicyAction(ctx,request,data,publish) {
  const [assignments,groupLabels,key]=await Promise.all([
   one(ctx,snapshot,encoded,...workers.args),one(ctx,groupSnapshot,encoded),previewKey(ctx),
  ]);
- if(JSON.parse(groupLabels.groups).length!==settings.groupPolicies.length)fail('invalid_password_group');
+ const groups=JSON.parse(groupLabels.groups);
+ if(groups.length!==settings.groupPolicies.length)fail('invalid_password_group');
  const payload=previewPayload(ctx,s,published.revision,encoded,groupLabels.groups,assignments.people);
- if(!publish)return json({people:JSON.parse(assignments.people),previewProof:b64(await crypto.subtle.sign('HMAC',key,payload))});
+ if(!publish)return json({people:JSON.parse(assignments.people),groups,previewProof:b64(await crypto.subtle.sign('HMAC',key,payload))});
  if(!await validPreview(key,data.previewProof,payload))fail('password_preview_required',409);
 
  const guard=authority(ctx,s,['owner','admin']),revision=random();

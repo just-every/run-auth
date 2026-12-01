@@ -17,6 +17,7 @@ const groups = {
   'auth_grants', 'auth_group_exclusions', 'auth_group_members', 'auth_group_owners',
   'auth_groups', 'auth_import_batches', 'auth_mapping_versions', 'auth_oidc_clients',
   'auth_org_invitations', 'auth_organizations', 'auth_origins_seen', 'auth_passkeys',
+  'auth_password_policy_versions',
   'auth_people', 'auth_person_fields', 'auth_person_sources', 'auth_provider_states',
   'auth_rer_withdrawals', 'auth_resource_apis', 'auth_role_cases', 'auth_role_events',
   'auth_role_grants', 'auth_role_operations', 'auth_roles', 'auth_scim_accounts',
@@ -30,7 +31,7 @@ const groups = {
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
-  'auth_factor_policies','auth_password_policy_versions',
+  'auth_factor_policies',
   'auth_automation_runs', 'auth_automation_steps',
   'auth_mail_suppressions',
   'auth_notification_policy',
@@ -101,6 +102,9 @@ const groups = {
  ],
 };
 const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
+// Active isolated employers cannot travel in installation archives. Older
+// erased namespaces may never have installed this policy store.
+const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';
 export const STORE_REGISTRY = Object.freeze(Object.fromEntries(Object.entries(groups).flatMap(([classification, names]) =>
  names.map(name => [name, Object.freeze({name, classification, portable: classification === 'portable', scoped: !globalOnly.has(name)})]))));
 
@@ -142,11 +146,11 @@ export function resolveStore(name, organizations = []) {
  }
  const store = definition(logical);
  if (!store || namespace && !store.scoped) throw new StoreRegistryError('unknown_managed_store', name);
- return {...store, physical: name, namespace};
+ return {...store, portable:store.portable&&(!namespace||portableInNamespace(store)), physical: name, namespace};
 }
 
 export function portableTables(organizations = []) {
  const records = registeredOrganizations(organizations);
  const stores = Object.values(STORE_REGISTRY).filter(store => store.portable);
- return [...stores.map(store => store.name), ...records.flatMap(record => stores.filter(store => store.scoped).map(store => record.namespace + store.name))];
+ return [...stores.map(store => store.name), ...records.flatMap(record => stores.filter(portableInNamespace).map(store => record.namespace + store.name))];
 }

@@ -816,7 +816,7 @@
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
-      "sha256": "e92dbd3c5216e23f4766b5360d3777f9187d0a11b19fcfc45368728eca3aef94",
+      "sha256": "9ebfb7ef5fd35ae92fe1568158c08d68b4868cd1b2d9cbcb6b1732ff50956024",
       "executable": false
     },
     "public/auth-assets/auth.css": {
@@ -1636,7 +1636,7 @@
       "executable": false
     },
     "src/auth/erasure/revocations.mjs": {
-      "sha256": "524187dedb4cb629c7ed5d3a6e1d2f604d0ec02767f904015836b91731443ad5",
+      "sha256": "0f78c11e512795b60302d1ce092a7814532bbd891d12459b4657d1d07839b754",
       "executable": false
     },
     "src/auth/erasure/routes.mjs": {
@@ -1664,7 +1664,7 @@
       "executable": false
     },
     "src/auth/factors/password-policy.mjs": {
-      "sha256": "1160d34025383800cbce228b1b400579c1438ab873c706b0efbed1e88d52689b",
+      "sha256": "6819530cf686075d09b850a9cedbded7a614418dac8ff470a8902b75e837684a",
       "executable": false
     },
     "src/auth/factors/password.mjs": {
@@ -2280,7 +2280,7 @@
       "executable": false
     },
     "src/auth/stores.mjs": {
-      "sha256": "835acf4b00901660502c3c96cfcb95109df8866faa9ad292cdf4804648fcce9c",
+      "sha256": "ae8f8aafe47d9d234fdb0e447b71397c9ebe4d5fb3072852f6a2a0aae00de7c9",
       "executable": false
     },
     "src/auth/temporary-passes/authority.mjs": {
@@ -4052,7 +4052,7 @@
       "executable": false
     },
     "tests/auth/password.test.mjs": {
-      "sha256": "b6f6c2a12f01c4c233d0d2a3e145f8745c133eb3f97249215b7c023f61fa7193",
+      "sha256": "e952a5bd37efb752d32bff8aec0f893a9efbfd52f469a83c2c4d90777a61e348",
       "executable": false
     },
     "tests/auth/policy-helpers.mjs": {
@@ -4328,7 +4328,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "34632bbf8319fd8e1b90c16801008287d380c1f81c4e31cbbfa1165439bc7e8c",
+      "sha256": "a9860b1f244a0d479bdb08f2032271a77a88a882bd9f0df66648dd5324633fb3",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
@@ -4428,7 +4428,7 @@
       "executable": false
     },
     "tests/integration/security-settings-browser.test.mjs": {
-      "sha256": "755ac7047cd7148ea924e32d5c5b2de6d5ff03b9b50db78465654b9c747590e4",
+      "sha256": "4d99c2c24148228a472a1de9fb79da92425cb19ac57e86e8ee9c124c31137799",
       "executable": false
     },
     "tests/runtime.mjs": {

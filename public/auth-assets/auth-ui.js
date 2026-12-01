@@ -134,8 +134,7 @@
     const summary = details.querySelector('summary')
     const people = form.querySelector('[data-password-people]')
     const publishedRows = [...people.childNodes]
-    const groupNames = new Map([...template.content.querySelectorAll('option[value]')].map(option => [option.value, option.textContent]))
-    groupNames.delete('')
+    const groupCount = template.content.querySelectorAll('option[value]:not([value=""])').length
     let reviewed = null
     const rules = () => [...list.querySelectorAll('[data-password-group]')]
     const payload = () => {
@@ -161,7 +160,7 @@
     }
     const updateOrder = () => {
       const rows = rules()
-      add.disabled = rows.length >= groupNames.size
+      add.disabled = rows.length >= groupCount
       rows.forEach((row, index) => {
         row.querySelector('[data-password-priority]').textContent = 'Priority ' + (index + 1)
         const groupId = 'password-group-' + index
@@ -205,7 +204,7 @@
       try {
         const result = await requestJSON('/api/auth/factors/password/preview', draft)
         if (JSON.stringify(payload()) !== snapshot) return
-        const labels = new Map(draft.groupPolicies.map(({groupId}, index) => [groupId, groupNames.get(groupId) + ' (priority ' + (index + 1) + ')']))
+        const labels = new Map(result.groups.map(([groupId, name], index) => [groupId, name + ' (priority ' + (index + 1) + ')']))
         const rows = result.people.map(person => {
           const row = Object.assign(document.createElement('div'), {className: 'data-row'})
           row.append(

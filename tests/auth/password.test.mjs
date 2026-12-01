@@ -37,6 +37,7 @@ test('published group order and live memberships determine password changes and 
  assert.equal((await checked(await action('preview',{...draft,groupPolicies:[{groupId:'foreign',...rule(12)}]}),400)).error,'invalid_password_group');
  const preview=await checked(await action('preview',draft),200);
  assert.deepEqual(preview.people.map(({id,groupId})=>[id,groupId]),[['other',null],['worker',A]]);
+ assert.deepEqual(preview.groups,[[A,'Support'],[B,'Finance']]);
  assert.equal((await review()).config.enabled,false,'preview is read-only');
  assert.equal((await checked(await action('publish',draft),409)).error,'password_preview_required');
  assert.equal((await checked(await action('publish',{...draft,defaultPolicy:rule(13),previewProof:preview.previewProof}),409)).error,'password_preview_required');

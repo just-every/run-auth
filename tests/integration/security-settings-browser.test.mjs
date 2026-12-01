@@ -17,7 +17,6 @@ async function successfulAction(page,path,button,status=200) {
  const answer=await response;
  if(answer.status()!==status)assert.equal(answer.status(),status,await answer.text());
  await navigation;
- return answer;
 }
 
 async function ownerSetup(app,page) {
@@ -108,8 +107,11 @@ test('security settings: prove and revoke employer ownership, preview affected w
  const invited=await context.request.post(app.origin+'/api/auth/people/invite',{headers:{origin:app.origin},data:{name:'Erin Park',email:employee}});
  assert.equal(invited.status(),201,await invited.text());
  await ownership().getByLabel('Employer domain',{exact:true}).fill(domain);
- const challenge=await successfulAction(page,'/api/auth/domains/challenge',ownership().getByRole('button',{name:'Start ownership challenge'}),201);
- const model=await challenge.json();
+ await successfulAction(page,'/api/auth/domains/challenge',ownership().getByRole('button',{name:'Start ownership challenge'}),201);
+ const response=await context.request.get(app.origin+'/api/auth/domains');
+ assert.equal(response.status(),200);
+ const model=(await response.json()).domains.find(entry=>entry.domain===domain);
+ assert.ok(model,'the ownership challenge is stored');
  await page.screenshot({path:join(directory,'security-challenge-created.png'),fullPage:true});
  assert.equal(await card().count(),1,await ownership().innerText());
  const label=await card().getByLabel('TXT name',{exact:true}).inputValue(),value=await card().getByLabel('TXT value',{exact:true}).inputValue();

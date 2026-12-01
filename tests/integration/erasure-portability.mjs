@@ -37,7 +37,9 @@ export async function erasurePortability(t) {
  const publishedPolicy=await policyConfig(commandCookie);
  assert.equal(publishedPolicy.revision,second.revision);
  const password='SyntheticArchive!123';
+ const passwordSignIn=()=>app.post('/auth/identity/password',{email:'worker@northwind.example.com',password});
  assert.equal((await app.post('/api/auth/factors/password/set',{password},factor.cookie)).status,200);
+ assert.equal((await passwordSignIn()).status,200);
  const cli=async(args,expected=0)=>{
   let result;
   try {result={...(await execute(process.execPath,[join(root,'node_modules/@runeditrun/rer/global/rer.mjs'),...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -63,6 +65,8 @@ export async function erasurePortability(t) {
  const preview=await command('erasure/preview',{kind:'person',target:worker.id});await command('erasure/confirm',{previewId:preview.id,confirmation:'ERASE',confirmRemoteDeletion:true});
  const revocations=(await (await app.get('/api/auth/activity',{cookie:commandCookie})).json()).find(row=>row.event==='erasure_credentials_revoked');
  assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
+ assert.equal(revocationAudit.counts.passwords,1);
+ assert.equal((await passwordSignIn()).status,403);
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
  let before,after;
@@ -116,6 +120,7 @@ export async function erasurePortability(t) {
  assert.ok(!erasedRows.some(item=>item.table==='org_'+organization.id+'_oa_operators'),'no erased employer directory is restored into an archive');
  assert.ok(!JSON.stringify(erasedRows).includes(app.vars.OWNER_EMAIL),'anonymous employer namespace holds no person email');
  const namespace='org_'+organization.id+'_',secretColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
+ assert.ok(!erasedManifest.tables.some(table=>table.name===namespace+'auth_password_policy_versions'),'no isolated employer password policies travel in an installation archive');
  for(const table of erasedManifest.tables.filter(table=>table.name.startsWith(namespace))) {
   assert.ok(!['auth_settings','oa_dev_credentials'].includes(table.name.slice(namespace.length)),'installation-local credential store excluded');
   assert.ok(table.columns.every(column=>!secretColumns.has(column.name)),'private credential and sealed-work columns excluded from '+table.name);
