@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "60dd04b23f5f6956f9111ca5a4092fa0fd0e0a410e258694de64c432f2b30724",
+      "sha256": "2a344fb776b1a6693395c6fa5cfbc3b8037b1e698d73618f2bd496af6ee6dc99",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2763a81ae20f65c62308bc8b6961a9e89d9b41fd37cadfa19911b9d5cbf658d2",
+      "sha256": "f9c6aadf8ba19a05e0a7e1c2a8569d326b2b65833b6836c5fb87f19d193dc7c0",
       "executable": false
     },
     "deploy-demo.json": {
@@ -368,7 +368,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2eb173178becb86832f35c0291b13d8210f00e4c4655819bb2f214e75ec34c75",
+      "sha256": "ddb975ceb194cae1e0deb75ac5e5f0d102a4f162a43a3f2da6916fb686ad31fa",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
