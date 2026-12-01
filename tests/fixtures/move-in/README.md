@@ -30,4 +30,4 @@ Auth reads only these fields: source id, email, display name (or given and famil
 
 ## OneLogin
 
-`onelogin-user-details.csv` is an invented **User Details** report based on OneLogin's documented column labels and account statuses. The fixture includes the report's GMT timestamps as extra columns. Auth uses the date entered under **Exported on** for the batch. [Report columns](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386) · [User statuses and states](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010302)
+`onelogin-user-details.csv` is an invented **User Details** report based on OneLogin's documented column labels and account statuses. Its ignored date columns use the UTC timestamp format shown in OneLogin's report example. Auth uses the date entered under **Exported on** for the batch. [Report columns](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386) · [Report timestamp example](https://s3.amazonaws.com/onelogin-screenshots/admin/activity/reports/columns.png) · [User statuses and states](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010302)

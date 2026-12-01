@@ -332,7 +332,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "d031c46122d95c70f54978ec16200f8581888de805152f21f649963e2f9ecf83",
+      "sha256": "d8f957fb114d5f825863ea3c795decbd0c89de7e86ed6ad56c387aec16c2d868",
       "executable": false
     },
     "docs/upstream-campaigns.md": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "7cc1ec2918454d993b7526c468f5a66a5ea643ebebe4bb33dd2d29a1df4a7f0e",
+      "sha256": "2def7d3f31c22e8b51174a183a39f903c0d8a20f2ac074fcb263da8ea7f59018",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -708,7 +708,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1b9fc72af3bf36837c608b328336de82934cfb620ae3776127259438493496fb",
+      "sha256": "8cd86107059c3107a110da57b8970f3b4ac4eb5e30629f427e593655e7255188",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -944,7 +944,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0a561f21f7d4099d9d81624cb9f3ebd51fab9e7d58f3b1516d3b51f5295862c2",
+      "sha256": "9edc16f4d183b55436b13a2022d72bfbeb58b57df150b119e6bbd692ea845913",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1896,7 +1896,7 @@
       "executable": false
     },
     "src/auth/move-in/onelogin.mjs": {
-      "sha256": "c015eb0839c2af9b03325770f5e37eb23d7230f9e38bdbb68e664aeb22b2f045",
+      "sha256": "0fce18d771915d731b561f3c92730e3153f4e795cfad356829f16593328c6dab",
       "executable": false
     },
     "src/auth/move-in/parse.mjs": {
@@ -4039,6 +4039,10 @@
       "sha256": "736a8eba98b71b2922ba39a8736e1e90347d4633850a997d9c5936bda5bde97c",
       "executable": false
     },
+    "tests/auth/onelogin-import.test.mjs": {
+      "sha256": "45e55f9a7310ac953bd212a027c5ca27487aff6e680a7181533e3f47ff993ed1",
+      "executable": false
+    },
     "tests/auth/policy-helpers.mjs": {
       "sha256": "6f4abea90520a25c2865e1e9276010a7b79ab0510ca83e677432c6f969c2ac50",
       "executable": false
@@ -4284,11 +4288,11 @@
       "executable": false
     },
     "tests/fixtures/move-in/onelogin-user-details.csv": {
-      "sha256": "0260b54b14f267692efca2ac8a21657d4940e17eeeedd555928c73093661348c",
+      "sha256": "c2e56ad9f12f8ae9a54af689fa6c5f0eb1f7a579cece51bcf1cb33134e30aa52",
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "6a21153ba526fb1de366fa1c15195f7a336e6d34e7c1e31f1467367573799b42",
+      "sha256": "e2c82fc38178d2be12b1b6d52169e72e42c68458e1d59b23c10b587a42d71c85",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {

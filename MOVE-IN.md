@@ -56,7 +56,7 @@ Apps that used Auth0 know each person by Auth0's `user_id`. After admitting an A
 
 In OneLogin, open **Activity → Reports → New Report** and select **User Details**. This report requires a OneLogin subscription with Single Sign-On. Include **User Id**, **Email**, **Status**, **State** and **Full name** (or **First name** and **Last name**). Add **Department** if you want it shown during review. Run the report for the people you're moving and download it as CSV. [OneLogin Reports](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386)
 
-In the destination employer in Auth, sign in with your administrator passkey, confirm your email in **Sign-in methods** and open **People → Move people in** within ten minutes. Choose the CSV, enter its download date and select **Stage file**. Review the rows before admitting them as invitations. Suspended, inactive, locked, unactivated, unapproved, rejected and unlicensed accounts start unselected. Rows with a blank **Email** need a valid address before you can admit them.
+In the destination employer in Auth, sign in with your administrator passkey, confirm your email in **Sign-in methods** and open **People → Move people in** within ten minutes. Choose the CSV, enter its download date and select **Stage file**. Review the rows before admitting them as invitations. Suspended, inactive, locked, unactivated, unapproved, rejected and unlicensed accounts start unselected. Correct any missing or invalid email addresses in OneLogin before downloading a revised report.
 
 ## Data you stage
 
