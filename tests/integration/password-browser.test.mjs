@@ -77,7 +77,7 @@ test('workforce password recovery uses a registered passkey, unlocks and replace
  const recoveryPath=new URL(employee.page.url()).pathname+new URL(employee.page.url()).search;
  const requestRecovery=async address=>{
   await employee.page.getByLabel('Email address').fill(address);
-  const response=employee.page.waitForResponse(r=>r.url().endsWith('/identity/email/request')&&r.request().method()==='POST');
+  const response=employee.page.waitForResponse(r=>r.url().endsWith(base+'/email')&&r.request().method()==='POST');
   await employee.page.getByRole('button',{name:'Email me a confirmation link'}).click();
   const result=await response;assert.equal(result.status(),202);return result.json();
  };

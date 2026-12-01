@@ -2,9 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {jwtVerify,createLocalJWKSet,generateKeyPair,exportJWK,SignJWT} from 'jose';
 import {fixture} from './protocol-helpers.mjs';
-import {cookieOf} from './runtime.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
 import {register} from './webauthn.mjs';
 import {sessionCookie,browserCookie} from './policy-helpers.mjs';
+import {verifyDomains} from './domain-helpers.mjs';
 
 const location=(r,response)=>new URL(response.headers.get('location'),r.origin);
 const returnPath=(r,response)=>{
@@ -102,6 +103,65 @@ test('prompt and maximum authentication age require a new proof once, with silen
  const proven=await confirm(r,browserCookie(sso));assert.equal(proven.status,303);assert.equal(proven.headers.get('location'),returnTo);
  const continued=await r.call(returnTo,{cookie:`${sessionCookie(proven)}; ${flowCookie}`});assert.equal(continued.status,302);
  assert.equal((await r.redeem({...grant,code:location(r,continued).searchParams.get('code')})).status,200);
+});
+
+test('workforce recovery email preserves enrollment and password reauthentication respects app assurance',async t=>{
+ const r=await fixture(t),owner=await register(r,r.cookie),base='/auth/identity/password';
+ const post=(path,data,cookie)=>r.call(path,{method:'POST',data,cookie});
+ assert.equal((await post('/api/auth/factors/password/configure',{enabled:'on'},owner.cookie)).status,200);
+ const domain='workforce.example',address='member@'+domain,unregistered='new@'+domain;
+ await verifyDomains(t,r,owner.cookie,[domain]);
+ assert.equal((await post('/api/auth/people/domain',{domain},owner.cookie)).status,201);
+ await r.person('workforce-member',address);
+ const member=await register(r,await emailSession(r,address));
+ const count=(await r.mails()).length;
+ const unknown=await post(base+'/email',{email:unregistered});
+ assert.equal(unknown.status,202);
+ assert.equal((await r.mails()).length,count);
+ assert.equal(await r.db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(unregistered).first(),null);
+ const requested=await post(base+'/email',{email:address});
+ assert.equal(requested.status,202);
+ assert.deepEqual(await requested.json(),await unknown.json());
+ assert.equal((await r.mails()).length,count+1);
+ const confirmed=await confirm(r,browserCookie(requested));
+ assert.equal(confirmed.status,303);
+ assert.equal(location(r,confirmed).searchParams.get('password-recovery'),'1');
+ const reset=async password=>{
+  const cookie=sessionCookie(confirmed);
+  const offered=await post(base+'/options',{operation:'reset'},cookie);
+  assert.equal(offered.status,200);
+  const {transaction,options}=await offered.json();
+  const response=await post(base+'/verify',{operation:'reset',transaction,password,response:member.key.authenticate(options)},cookie);
+  assert.equal(response.status,200);
+ };
+ const password='Temporary willow 18!';
+ await reset(password);
+ const first=await post(base+'/sign-in',{email:address,password});
+ assert.equal(first.status,200);
+ r.cookie=sessionCookie(first);
+ const freshPassword=async()=>{
+  const grant=await r.authorize({extra:{prompt:'login'}}),returnTo=returnPath(r,grant.response);
+  assert.equal(location(r,grant.response).searchParams.get('stepup'),'1');
+  const signed=await post(base+'/sign-in',{email:address,password,returnTo});
+  assert.equal(signed.status,200);
+  const resumed=await r.call((await signed.json()).returnTo,{cookie:`${sessionCookie(signed)}; ${cookieOf(grant.response)}`});
+  assert.equal(resumed.status,302);
+  return {...grant,callback:location(r,resumed)};
+ };
+ const grant=await freshPassword();
+ const redeemed=await r.redeem({...grant,code:grant.callback.searchParams.get('code')});
+ assert.equal(redeemed.status,200);
+ const {access_token}=await redeemed.json();
+ const userinfo=()=>r.call('/oidc/userinfo',{headers:{authorization:`Bearer ${access_token}`}});
+ assert.equal((await userinfo()).status,200);
+ await reset('Replacement cedar 31!');
+ assert.equal((await userinfo()).status,401,'reset ends live Auth token authority tied to a password session');
+ assert.equal((await post('/api/auth/factors/policy',{appId:'app',method:'passkey',maxAgeSeconds:300},owner.cookie)).status,200);
+ const after=await post(base+'/sign-in',{email:address,password:'Replacement cedar 31!'});
+ assert.equal(after.status,200);
+ r.cookie=sessionCookie(after);
+ const protectedApp=await r.authorize();
+ assert.equal(location(r,protectedApp.response).searchParams.get('error'),'interaction_required');
 });
 
 test('unsupported request objects match discovery and never bypass callback validation or issue codes',async t=>{

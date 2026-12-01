@@ -29,6 +29,10 @@ export async function passwordsEnabled(ctx) {
  return Boolean((await one(ctx,`SELECT ${enabled} AS enabled`)).enabled);
 }
 
+export async function passwordRecoveryEligible(ctx,person) {
+ return Boolean((await one(ctx,`SELECT (${enabled} AND ${eligible}) AS eligible`,...eligibility(ctx,person.id,person.version,person.email))).eligible);
+}
+
 export async function configurePasswords(ctx,request,data) {
  const s=await requireSession(ctx,request,true);requireLocalEmail(ctx,s);
  if(s.role!=='owner')fail('owner_required',403);

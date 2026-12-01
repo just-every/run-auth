@@ -44,7 +44,7 @@ export async function authorize(ctx,request,login=null) {
   (age!==null&&(!/^\d+$/.test(age)||!Number.isSafeInteger(Number(age)))))return error('invalid_request');
  const maxAge=age===null?null:Number(age),s=await session(ctx,request);
  const freshlyAuthenticated=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt&&
-  (!login.reauthenticate||JSON.parse(s.amr).some(method=>['email','hwk'].includes(method)));
+  (!login.reauthenticate||JSON.parse(s.amr).some(method=>['email','hwk','pwd'].includes(method)));
  const authenticationAge=s?Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000):Infinity;
  const reauthenticate=Boolean(login?.reauthenticate)||prompts.includes('login')||maxAge===0||(maxAge!==null&&maxAge>0&&authenticationAge>maxAge);
  const needsLogin=!s||(!freshlyAuthenticated&&(login?.reauthenticate||prompts.includes('login')||maxAge===0))||

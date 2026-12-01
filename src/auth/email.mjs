@@ -6,6 +6,7 @@ import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
 import {emit} from './events/store.mjs';
 import {evaluatePerson} from './workforce/people/evaluate.mjs';
+import {passwordRecoveryEligible} from './factors/passwords.mjs';
 import {email,hash,random,binding,bindingName,cookie,challenge,consumeChallenge,one,run,limitState,json,createSession,audit,fail,AuthError,returnPath,session,sessionById} from './core.mjs';
 export async function sendProof(ctx, person, bindingHash, amr = ['email'], returnTo = '/app/account', upstreamProofId = null, hardwareSessionId = null, report = false, enrollmentSessionId = null) {
  await requirePolicy(ctx,person,upstreamProofId);
@@ -20,8 +21,9 @@ export async function sendProof(ctx, person, bindingHash, amr = ['email'], retur
 function mailLimited(seconds) {
  return Object.assign(new AuthError('email_rate_limited',429),{retryAfter:seconds});
 }
-async function startProof(ctx, request, data, address, bound, report = false) {
+async function startProof(ctx, request, data, address, bound, {report=false,passwordRecovery=false}={}) {
  let person=await one(ctx,"SELECT * FROM oa_operators WHERE email=? AND status IN ('active','invited')",address);
+ if(passwordRecovery&&(!person||!await passwordRecoveryEligible(ctx,person)))return;
  if(!person && await permitsSession(ctx,{email:address,role:'member'}) && await one(ctx,'SELECT domain FROM auth_domains WHERE domain=?',address.split('@')[1])) {
   let extension;
   try{extension=await invokeHooks(ctx,'registration',{email:address,name:address});}catch(error){if(error instanceof AuthError)return;throw error;}
@@ -35,18 +37,19 @@ async function startProof(ctx, request, data, address, bound, report = false) {
  if(person.status==='invited')await syncObligations(ctx);
  const proofId=current?.person_id===person.id&&await upstreamProof(ctx,person.id,current.upstream_proof_id)?current.upstream_proof_id:null;
  const hardwareId=current?.person_id===person.id&&JSON.parse(current.amr).includes('hwk')?current.id:null;
- if(await permitsSession(ctx,person,proofId))try {await sendProof(ctx,person,bound,tap?['tap','onboarding','email']:proofId?['oidc','email']:['email'],data.returnTo,proofId,hardwareId,report,tap?.id);}
+ const returnTo=passwordRecovery?`/signin?password-recovery=1&returnTo=${encodeURIComponent(returnPath(data.returnTo))}`:data.returnTo;
+ if(await permitsSession(ctx,person,proofId))try {await sendProof(ctx,person,bound,tap?['tap','onboarding','email']:proofId?['oidc','email']:['email'],returnTo,proofId,hardwareId,report,tap?.id);}
  catch(error) {
   if(error instanceof AuthError&&error.message==='email_rate_limited'){if(report)throw error;return;}
   await audit(ctx,null,'email_delivery_failed',person.id);
   if(report)fail('email_delivery_failed',503);
  }
 }
-export async function requestEmail(ctx, request, data) {
+export async function requestEmail(ctx, request, data, {passwordRecovery=false}={}) {
  if (ctx.mailProvider==='none')fail('mail_off',503);
- const address=email(data.email), raw=random(), bound=await hash(raw);
+ const address=email(data?.email), raw=random(), bound=await hash(raw);
  const ip=ctx.abuseSource??'unavailable';
- const current=await session(ctx,request),ownAddress=current&&address===current.email;
+ const current=passwordRecovery?null:await session(ctx,request),ownAddress=current&&address===current.email;
  const ipLimit=await limitState(ctx,`mail-ip:${await hash(ip)}`,20,3600000);
  const addressLimit=await limitState(ctx,`mail-address:${await hash(address || '')}`,5,3600000);
  if(ownAddress) {
@@ -55,11 +58,11 @@ export async function requestEmail(ctx, request, data) {
    const proofWait=proofLimit?.count>=5&&proofLimit.expires_at>ctx.now()?Math.ceil((proofLimit.expires_at-ctx.now())/1000):0;
    throw mailLimited(Math.max(!ipLimit.allowed?ipLimit.retryAfter:0,!addressLimit.allowed?addressLimit.retryAfter:0,proofWait));
   }
-  await startProof(ctx,request,data,address,bound,true);
+  await startProof(ctx,request,data,address,bound,{report:true});
  } else if(address&&ipLimit.allowed&&addressLimit.allowed) {
   // Only an existing session requesting its own address receives delivery details.
   // Every other address keeps the same answer before lookup and delivery finish.
-  ctx.waitUntil(startProof(ctx,request,data,address,bound).catch(()=>audit(ctx,null,'email_delivery_failed')));
+  ctx.waitUntil(startProof(ctx,request,data,address,bound,{passwordRecovery}).catch(()=>audit(ctx,null,'email_delivery_failed')));
  }
  return json({message:'If this address can sign in, a link has been sent.'},202,{'set-cookie':cookie(ctx,bindingName(ctx),raw,900)});
 }

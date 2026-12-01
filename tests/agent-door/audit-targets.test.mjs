@@ -7,7 +7,7 @@ import {agentConformanceNetwork} from '../../node_modules/@runeditrun/rer/cli/ag
 import {createCapturedMail} from '../../node_modules/@runeditrun/rer/cli/agent-mail.mjs';
 import {createProtocol,errorCode,APPROVAL} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/protocol.mjs';
 import {autonomousPolicy,heldPolicy,signJws,seconds,accessToken} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs';
-import {nativePerson} from './native-person.mjs';
+import {nativePerson,HOSTED_MAIL_FROM} from './native-person.mjs';
 
 const root=new URL('../../',import.meta.url).pathname;
 
@@ -21,7 +21,7 @@ async function installation() {
  const signer={issuer:'https://synthetic-auth.invalid',installationId:randomUUID(),kid:randomUUID(),privateKey:pair.privateKey};
  const publicKeys=JSON.stringify({[signer.kid]:{...await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid:signer.kid,alg:'ES256',use:'sig'}});
  const origin='https://rer-hosted-check.invalid',sub=randomUUID(),readerSub=randomUUID(),business='synthetic-auth';
- const hosted=await serveHosted(root,{bindings:{AUTH_ENCRYPTION_KEY:randomBytes(32).toString('hex'),OWNER_EMAIL:addresses[0],
+ const hosted=await serveHosted(root,{bindings:{MAIL_FROM:HOSTED_MAIL_FROM,AUTH_ENCRYPTION_KEY:randomBytes(32).toString('hex'),OWNER_EMAIL:addresses[0],
   RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:publicKeys,
   RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,email:addresses[0],keys:JSON.parse(publicKeys)})},
   outboundService:async request=>{const copies=mail.map(()=>request.clone()),response=await agentConformanceNetwork(request);if(response.ok)await Promise.all(mail.map((box,i)=>box.capture(copies[i])));return response;}});

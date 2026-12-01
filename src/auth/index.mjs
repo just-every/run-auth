@@ -154,6 +154,7 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(path==='/auth/identity/password/email')return await requestEmail(ctx,request,data,{passwordRecovery:true});
     if(path==='/auth/identity/password/sign-in')return await passwordSignIn(ctx,request,data);
     if(path==='/auth/identity/password/options')return await passwordRecovery(ctx,request,'options',data);
     if(path==='/auth/identity/password/verify')return await passwordRecovery(ctx,request,'verify',data);

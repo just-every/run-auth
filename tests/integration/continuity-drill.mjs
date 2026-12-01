@@ -27,6 +27,15 @@ export async function continuityDrill(t) {
  const owner=await register(runtime,await app.signIn()),spare=await register(runtime,owner.cookie);
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
+ const passwordPath='/auth/identity/password',password='Continuity orchard 27!';
+ const configurePasswords=async cookie=>app.post('/api/auth/factors/password/configure',{enabled:'on'},cookie);
+ const passwordSignIn=async()=>app.post(passwordPath+'/sign-in',{email:workerEmail,password});
+ assert.equal((await configurePasswords(owner.cookie)).status,200);
+ const offered=await app.post(passwordPath+'/options',{operation:'reset'},worker.cookie);
+ assert.equal(offered.status,200);
+ const {transaction,options}=await offered.json();
+ assert.equal((await app.post(passwordPath+'/verify',{operation:'reset',transaction,password,response:worker.key.authenticate(options)},worker.cookie)).status,200);
+ assert.equal((await passwordSignIn()).status,200);
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -51,10 +60,12 @@ export async function continuityDrill(t) {
   if(record.kind==='manifest')manifest=record;
   if(record.kind==='part'){
    assert.ok(!JSON.stringify(record.items).includes(preLossToken),'archive carries no emergency token');
+   assert.ok(!record.items.some(item=>item.kind==='row'&&item.table==='auth_passwords'),'archive carries no workforce password rows');
    rows+=record.items.filter(item=>item.kind==='row'&&item.table==='oa_operators').length;
   }
  }
  assert.ok(manifest&&rows>=2,'the real archive contains the scoped test accounts');
+ assert.ok(manifest.excludedTables.includes('auth_passwords')&&manifest.excludedTables.includes('auth_settings'),'archive lists workforce passwords and the opt-in store as excluded');
  assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings'].includes(table.name)),'archive is not live session or private-key authority');
  await app.resume();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},worker.cookie)).status,403,'ordinary worker cannot redeem installation recovery');
@@ -88,6 +99,9 @@ export async function continuityDrill(t) {
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
  const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
+ assert.equal((await authenticate(runtime,worker.key)).response.status,200,'the restored worker still has their passkey');
+ assert.equal((await configurePasswords(replacement.cookie)).status,200);
+ assert.equal((await passwordSignIn()).status,403,'re-enabling compatibility does not restore the excluded credential');
  t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
  t.diagnostic('UNMEASURED isolated employer-owner archive/restore (AUTH-TRANSFER-002), remotely hosted issuer disaster recovery (AUTH-OPS-001); AUTH-IDENTITY-001 explicitly permits the local owner emergency token, and this rehearsal grants no new recovery authority');
 }

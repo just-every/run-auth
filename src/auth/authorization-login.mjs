@@ -11,7 +11,7 @@ export async function beginAuthorizationLogin(ctx,request,previousSession,reauth
  },900000);
  const returnTo=`/oidc/authorize/resume?transaction=${encodeURIComponent(transaction)}`;
  return new Response(null,{status:303,headers:{
-  location:`/signin?returnTo=${encodeURIComponent(returnTo)}`,
+  location:`/signin?${previousSession?'stepup=1&':''}returnTo=${encodeURIComponent(returnTo)}`,
   'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});

@@ -6,7 +6,7 @@ import {serveHosted,HOSTED_ORIGIN} from '../../node_modules/@runeditrun/rer/cli/
 import {createAgentConformanceNetwork} from '../../node_modules/@runeditrun/rer/cli/agent-network.mjs';
 import {createProtocol,errorCode} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/protocol.mjs';
 import {accessToken,autonomousPolicy,heldPolicy,seconds,signJws} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs';
-import {nativePerson} from './native-person.mjs';
+import {nativePerson,HOSTED_MAIL_FROM} from './native-person.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const UNTRUSTED='com.runeditrun/untrusted';
@@ -24,7 +24,7 @@ async function installation(t) {
   RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,
   RER_OWNER_CLAIM_APP_ORIGIN:HOSTED_ORIGIN,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(publicKeys),
   RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:HOSTED_ORIGIN,subject:installationId,email,keys:publicKeys}),
-  OWNER_EMAIL:email,AUTH_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex'),
+  OWNER_EMAIL:email,MAIL_FROM:HOSTED_MAIL_FROM,AUTH_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex'),
  }});
  t.after(()=>hosted.close());
  const origin=hosted.origin,request=(absolute,init={})=>{

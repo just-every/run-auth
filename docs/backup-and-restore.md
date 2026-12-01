@@ -24,6 +24,8 @@ rer dev
 
 Import checks the archive and restores it in one step, and refuses app addresses the new copy cannot serve. On the same address every linked app carries on with its existing link, and people keep signing in with their passkeys. The new copy makes new signing keys, which apps pick up by themselves.
 
+Export reports the workforce password table as excluded. Password hashes, lockout state and the employer's password opt-in stay in the source installation. An owner can enable workforce passwords again after restore so employees can set fresh passwords with their registered passkeys and work email.
+
 ## Start over
 
 `rer reset --yes` deletes this copy's local data and private settings. Export first if you want to keep anything; reset leaves the `exports/` folder alone.

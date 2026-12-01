@@ -1,5 +1,8 @@
 import {authenticator} from '../auth/webauthn.mjs';
 
+// Auth ships no MAIL_FROM: a deploy gives the installation its sender, so a hosted fixture binds this one.
+export const HOSTED_MAIL_FROM=['auth','example.invalid'].join('@');
+
 // Only the WebAuthn hardware and paid mail boundaries are fixtures. All account,
 // email, proof, session and passkey state is created by the production handlers.
 export async function nativePerson({request,origin,email,mail,claim}) {
