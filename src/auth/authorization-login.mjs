@@ -4,14 +4,14 @@ const loginCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_oidc_login':'__Host-
 
 // The original request stays server-side. A return URL alone cannot waive
 // prompt=login or max_age=0, and email/passkey binding cookies remain independent.
-export async function beginAuthorizationLogin(ctx,request,previousSession,reauthenticate=false) {
+export async function beginAuthorizationLogin(ctx,request,previousSession,reauthenticate=false,passkeyPersonId=null) {
  const browser=random(),url=new URL(request.url);
  const transaction=await challenge(ctx,'authorize-login',null,await hash(browser),{
-  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt:ctx.now(),reauthenticate,
+  path:url.pathname+url.search,previousSessionId:previousSession?.id||null,startedAt:ctx.now(),reauthenticate,passkeyPersonId,
  },900000);
  const returnTo=`/oidc/authorize/resume?transaction=${encodeURIComponent(transaction)}`;
  return new Response(null,{status:303,headers:{
-  location:`/signin?returnTo=${encodeURIComponent(returnTo)}`,
+  location:`/signin?${passkeyPersonId?'stepup=passkey&':''}returnTo=${encodeURIComponent(returnTo)}`,
   'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});
@@ -36,3 +36,6 @@ export async function authorizationLogin(ctx,request) {
 }
 
 export const completedAuthorizationLogin=ctx=>cookie(ctx,loginCookie(ctx),'',0);
+
+export const desktopSession=s=>Boolean(s&&JSON.parse(s.amr).includes('kerberos'));
+export const matchesPasskeyStepUp=(s,personId)=>s?.person_id===personId&&JSON.parse(s.amr).includes('hwk');

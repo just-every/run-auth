@@ -10,6 +10,7 @@ export interface AuthRuntimeOptions {
  waitUntil?: (work: Promise<unknown>) => void;
  upstreamProviders?: Array<import('../modules/operator-auth/index.mjs').IdentityProviderConfig|FederationProviderConfig>;
  upstreamFetch?: typeof fetch;
+ desktopSso?: {organizationId:string; connectorOrigin:string; realm:string; key:string; principals:Record<string,string>};
  /** Outbound requests to linked apps (pull, callback, logout); defaults to fetch. */
  linkFetch?: typeof fetch;
  /** Outbound requests to provisioning connectors (SCIM); defaults to fetch. */
@@ -24,7 +25,7 @@ export interface AuthRuntimeOptions {
  rerTrustKeys?: string;
  allowDevSession?: (request: Request) => boolean | Promise<boolean>;
 }
-export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
+export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; desktopConnectorOrigin():string|null; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
 export function createAuthRuntime(options:AuthRuntimeOptions):AuthRuntime;
 export function stageSigningKey(context:AuthRuntime['context'],algorithm?:'ES256'|'RS256'):Promise<{kid:string;useAfter:number}>;
 export function retireSigningKey(context:AuthRuntime['context'],kid:string):Promise<void>;

@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {randomBytes} from 'node:crypto';
+import {kerberosHandler} from '../../connectors/kerberos/server.mjs';
+import {DESKTOP_PATH} from '../../src/auth/federation/desktop-protocol.mjs';
+import {connectorHost,kerberosRealm,realm} from './kerberos-realm.mjs';
+import {cookieOf,emailSession,openRuntime} from './runtime.mjs';
+
+test('the private connector trades real SPNEGO for one browser-bound Auth sign-in',async t=>{
+ const kdc=await kerberosRealm(t);
+ const runtime=await openRuntime();t.after(()=>runtime.close());runtime.now=Date.now();
+ await runtime.person('ada','ada@example.com');await emailSession(runtime,'ada@example.com');
+ const server=createServer();server.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const connectorOrigin=`http://${connectorHost}:${server.address().port}`;
+ const desktopSso={organizationId:'root',connectorOrigin,key:randomBytes(32).toString('base64url'),realm,principals:{[`ada@${realm}`]:'ada'}};
+ runtime.local=true;runtime.origin='http://localhost:8776';
+ const call=(path,options)=>runtime.call(path,{desktopSso,...options});
+ server.on('request',kerberosHandler({...desktopSso,issuer:runtime.origin,helper:kdc.helper,local:true}));
+ const start=()=>call(`${DESKTOP_PATH}/start`,{method:'POST',form:{returnTo:'/app'}});
+ const started=await start();assert.equal(started.status,303);
+ const callback=await kdc.negotiate(new URL(started.headers.get('location')),'ada');
+ assert.equal(callback.pathname,`${DESKTOP_PATH}/return`);assert.equal(callback.search,'');
+ const proof=callback.hash.slice(1),cookie=cookieOf(started);
+ const complete=binding=>call(`${DESKTOP_PATH}/complete`,{method:'POST',cookie:binding,form:{proof}});
+ assert.equal((await complete(cookieOf(await start()))).headers.get('location'),'/signin?desktop=unavailable');
+ const accepted=await complete(cookie);
+ assert.equal(accepted.headers.get('location'),'/app');
+ const session=accepted.headers.getSetCookie().find(value=>value.startsWith('auth_session='))?.split(';')[0];
+ assert.ok(session,'the bound browser receives an Auth session');
+ assert.equal((await (await call('/api/auth/me',{cookie:session})).json()).user.id,'ada');
+ assert.equal((await complete(cookie)).headers.get('location'),'/signin?desktop=unavailable');
+});

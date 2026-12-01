@@ -10,7 +10,7 @@ import {recheckIssuance} from '../hooks/fences.mjs';
 // and the implicit and hybrid flows only for an app that opted in.
 import {random,hash,one,run,session,json,fail,audit,auditDetail,b64,utf8,EMAIL_MAX_AGE,AuthError} from '../core.mjs';
 import {signToken,TOKEN_SECONDS} from '../keys.mjs';
-import {beginAuthorizationLogin} from '../authorization-login.mjs';
+import {beginAuthorizationLogin,desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
 import {assignment} from '../workforce/directory.mjs';
 import {SCOPES,LEGACY_TYPES,authenticate,subjectFor,claimsFor,namedClient} from './clients.mjs';
 
@@ -72,6 +72,7 @@ export async function genericAuthorize(ctx,request,login,client) {
  const prompts=(q.get('prompt')||'').split(' ').filter(Boolean),age=q.get('max_age');
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
+ if(login?.passkeyPersonId&&!matchesPasskeyStepUp(s,login.passkeyPersonId))return error('access_denied');
  const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
  const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
  if(!s||(!fresh&&(prompts.includes('login')||maxAge===0))||tooOld) {
@@ -79,7 +80,10 @@ export async function genericAuthorize(ctx,request,login,client) {
   return beginAuthorizationLogin(ctx,request,s,Boolean(s));
  }
  if(!await appAccess(ctx,s))return error('access_denied');
- if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
+ if(!await factorAssurance(ctx,s,client.app_id)) {
+  if(desktopSession(s)&&!login?.passkeyPersonId&&!prompts.includes('none')&&await assignment(ctx,client.app_id,s.person_id))return beginAuthorizationLogin(ctx,request,s,true,s.person_id);
+  return error('interaction_required');
+ }
  if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
  if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client);
  let code;

@@ -1,3 +1,5 @@
+import {desktopConfiguration,desktopStart,desktopReturn,desktopComplete} from './federation/desktop.mjs';
+import {DESKTOP_PATH} from './federation/desktop-protocol.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
@@ -93,6 +95,7 @@ function scopedRuntime(options) {
    if(path.startsWith('/api/auth/admin/v1'))return await adminApi(ctx,request);
    if(path==='/api/auth/preparer')return await preparer(ctx,request);
    if(request.method==='GET') {
+    if(path===DESKTOP_PATH+'/return')return desktopReturn(ctx);
     if(path==='/api/auth/temporary-passes')return json(await temporaryPassesModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/onboarding'){await requireSession(ctx,request,true);return json(await onboardingModel(ctx));}
     if(path===AUTOMATIONS_READ)return await automationsRead(ctx,request);
@@ -153,6 +156,8 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(path===DESKTOP_PATH+'/start')return await desktopStart(ctx,request,data);
+    if(path===DESKTOP_PATH+'/complete')return await desktopComplete(ctx,request,data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);
@@ -241,6 +246,7 @@ export function createAuthRuntime(options) {
   return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request)}};
  };
  return {context:root,
+  desktopConnectorOrigin(){return desktopConfiguration({...root,organizationId:options.organizationId??'root'})?.connectorOrigin??null;},
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
