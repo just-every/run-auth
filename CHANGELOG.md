@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (1 Dec 2026)
+
+Sign-in mail through a Business relay. No migrations; an installation's sign-in is unchanged.
+
+- Auth no longer ships `auth@example.invalid` as its `MAIL_FROM` in `wrangler.jsonc`, `deploy.json` and the deployment specification. The sender comes from the environment, an owned `--env-file` or a Business's `mail.sender` answer, so a first deploy with `MAIL_PROVIDER=rer` binds the relay's `MAIL_FROM` and `MAIL_RELAY_URL` instead of stopping at "Conflicting MAIL_FROM senders" (exit 4). A deploy with Resend, SendGrid or Cloudflare still needs a real `MAIL_FROM` on that provider's verified domain, as before (the shipped placeholder was always refused).
+
 ## 0.1.3 (30 Nov 2026)
 
 Release carries the site bundle for the Run Edit Run catalogue.

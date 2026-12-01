@@ -498,7 +498,7 @@
     "AUTH_LOCAL": "false",
     "AUTH_ORIGIN": "",
     "MAIL_PROVIDER": "resend",
-    "MAIL_FROM": "auth@example.invalid",
+    "MAIL_FROM": "",
     "MAIL_RELAY_URL": "",
     "MAIL_ACCOUNT_ID": ""
   },

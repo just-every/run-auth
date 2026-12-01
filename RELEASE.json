@@ -1,8 +1,8 @@
 {
-  "version": "0.1.3",
-  "previousVersion": "0.1.2",
-  "date": "2026-11-30",
-  "publicReleaseNotes": "Release carries the site bundle for the Run Edit Run catalogue.",
+  "version": "0.1.4",
+  "previousVersion": "0.1.3",
+  "date": "2026-12-01",
+  "publicReleaseNotes": "A Business relay's sender deploys: Auth ships no fixed MAIL_FROM, so MAIL_PROVIDER=rer takes the relay's MAIL_FROM and MAIL_RELAY_URL on the first deploy.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Use the committed setup manifest and deployment specification. Keep existing issuer and database migration history. Follow docs/backup-and-restore.md before moving an installation."
