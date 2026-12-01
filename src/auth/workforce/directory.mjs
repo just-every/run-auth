@@ -13,8 +13,13 @@ const assignedArgs=(ctx,appId,personId)=>[appId,personId,ctx.now(),appId,personI
 // Pair with a session/active-person guard when using this in a committing statement.
 export function assignmentGuard(ctx,appId,personId) {
  return {
-  clause:`NOT EXISTS(SELECT 1 FROM auth_app_denials WHERE app_id=? AND person_id=?) AND EXISTS(${ASSIGNED})`,
-  args:[appId,personId,...assignedArgs(ctx,appId,personId)],
+  clause:`NOT EXISTS(SELECT 1 FROM auth_app_denials WHERE app_id=? AND person_id=?) AND EXISTS(
+   SELECT 1 FROM (${ASSIGNED}) AS assigned
+   LEFT JOIN auth_app_reductions cap ON cap.app_id=? AND cap.person_id=?
+   LEFT JOIN auth_app_role_order current_role ON current_role.app_id=cap.app_id AND current_role.role=assigned.role AND current_role.revision=cap.order_revision
+   LEFT JOIN auth_app_role_order capped_role ON capped_role.app_id=cap.app_id AND capped_role.role=cap.role AND capped_role.revision=cap.order_revision
+   WHERE cap.app_id IS NULL OR (current_role.role IS NOT NULL AND capped_role.role IS NOT NULL))`,
+  args:[appId,personId,...assignedArgs(ctx,appId,personId),appId,personId],
  };
 }
 

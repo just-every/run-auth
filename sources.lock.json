@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "98c62250dd3d52fa5609b84c6a911e3341a18afaf7e030c47bc12f689894c897",
+      "sha256": "b7a2e71d754423de151372320f225093b97a0374c95a388bd0635391fb5d7249",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b1ffdb3856ce65c048fb4ea0d72414fbc805fa4edab36e2d38201221e37e17f4",
+      "sha256": "d4fa160103823a9ece9934adccc4f5b43b50acdd72916d90e776dc9b14f052fc",
       "executable": false
     },
     "deploy-demo.json": {
@@ -364,7 +364,7 @@
       "executable": false
     },
     "extensions/chrome/worker.js": {
-      "sha256": "aec4231cda0b4bfd0be5e062d2a8a054323988bf30bc96c80ca00aa5670155fa",
+      "sha256": "b7d2e132493826c451818a3fd54a216eca2390b27f097d9ce08314fb9f4349e5",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -1840,7 +1840,7 @@
       "executable": false
     },
     "src/auth/launcher/swa.mjs": {
-      "sha256": "2a5808e17881f235b15b9788ab23d47fa19564e25acc3608ae8d31c16e6f6306",
+      "sha256": "0b98341653e9e40f1fc91bbac2c173b6684e3a12dba7a1123f7df40e249cd0ed",
       "executable": false
     },
     "src/auth/links/app.mjs": {
@@ -2380,7 +2380,7 @@
       "executable": false
     },
     "src/auth/workforce/directory.mjs": {
-      "sha256": "a5cb91bf20b462999439746913433d574ae1f579b6c45e6530bbc1fbca2590f1",
+      "sha256": "8daa91af4d98c68658c777511ab717760b84cc46df37c92942dd11d6c54c5659",
       "executable": false
     },
     "src/auth/workforce/people/apply.mjs": {
@@ -4160,7 +4160,7 @@
       "executable": false
     },
     "tests/auth/swa.test.mjs": {
-      "sha256": "eb127ca99351ef82f7b807b8503e4ce28a4fbc2ae7ecb7252a3c608eebada206",
+      "sha256": "d2ae40e00e29cad80cf9ae3613b7c450e94291f56515b3e289b69f7d74df9ef7",
       "executable": false
     },
     "tests/auth/temporary-passes.test.mjs": {
@@ -4340,7 +4340,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "e688a2a4ecb2a23e5b48a111b8d500c6161e06047ee54686386ff6360e516c0f",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
@@ -4444,7 +4444,7 @@
       "executable": false
     },
     "tests/integration/swa-browser.test.mjs": {
-      "sha256": "c72c43f98a0635c6c6ecf81649ba1527f954f56558d6e2d223c3a50f327cda66",
+      "sha256": "5d8d74ed54553d4bbb51a20ae01efe2f954ed521658ea55e9cbe750a53f3b577",
       "executable": false
     },
     "tests/runtime.mjs": {

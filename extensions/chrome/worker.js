@@ -59,16 +59,26 @@ async function fillTab(tabId) {
           !['text', 'email', 'tel'].includes(user.type) || pass.type !== 'password' ||
           [user, pass].some(field => field.matches(':disabled, [readonly]'))) return false
       const form = user.form
-      const canSubmit = () => form && form.isConnected && user.form === form && pass.form === form &&
-        location.href === pageUrl && form.method === 'post' && new URL(form.action).origin === location.origin &&
-        (!form.target || form.target.toLowerCase() === '_self')
+      const canSubmit = () => {
+        if (!form || !form.isConnected || user.form !== form || pass.form !== form ||
+            location.href !== pageUrl || form.method !== 'post') return false
+        const action = new URL(form.action)
+        const target = form.getAttribute('target') || document.querySelector('base[target]')?.getAttribute('target')
+        return action.protocol === location.protocol && action.origin === location.origin &&
+          !action.username && !action.password && (!target || target.toLowerCase() === '_self')
+      }
       if (!canSubmit()) return false
 
       const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      const previous = [user.value, pass.value]
       setValue.call(user, username)
       setValue.call(pass, password)
       for (const field of [user, pass]) field.dispatchEvent(new Event('input', {bubbles: true}))
-      if (!canSubmit()) return false
+      if (!canSubmit()) {
+        setValue.call(user, previous[0])
+        setValue.call(pass, previous[1])
+        return false
+      }
       HTMLFormElement.prototype.requestSubmit.call(form)
       return true
     },

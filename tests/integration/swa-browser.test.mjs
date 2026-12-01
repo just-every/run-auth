@@ -9,15 +9,15 @@ import {chromium,expect} from '@playwright/test';
 import {openApp} from './runtime.mjs';
 
 async function passwordSite(t,credential) {
- const site={posts:0,action:'/session'};
+ const site={posts:0,action:'/session',changedAction:null,baseTarget:null};
  const server=createServer(async(req,res)=>{
   if(req.url==='/signin'&&req.method==='GET') {
    res.setHeader('content-type','text/html');
-   return res.end(`<!doctype html><title>Stockroom</title><h1>Stockroom sign-in</h1>
+   return res.end(`<!doctype html><title>Stockroom</title>${site.baseTarget?`<base target="${site.baseTarget}">`:''}<h1>Stockroom sign-in</h1>
     <form action="${site.action}" method="post">
     <label>Username <input id="login" name="user" autocomplete="username"></label>
     <label>Password <input id="pass" name="password" type="password" autocomplete="current-password"></label>
-    <button>Sign in</button></form>`);
+    <button>Sign in</button></form>${site.changedAction?`<script>document.querySelector('form').addEventListener('input',event=>{event.currentTarget.action=${JSON.stringify(site.changedAction)}})</script>`:''}`);
   }
   if(req.url==='/session'&&req.method==='POST') {
    site.posts++;
@@ -57,7 +57,7 @@ async function extensionBrowser(t) {
   args:['--no-sandbox','--use-mock-keychain','--password-store=basic',
    `--disable-extensions-except=${extension}`,`--load-extension=${extension}`],
  });
- const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+ const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker',{timeout:15000});
  const popup=await context.newPage();
  await popup.goto(new URL('popup.html',worker.url()).href);
  return {context,popup};
@@ -96,6 +96,10 @@ test('Chrome fills an assigned employee’s saved sign-in on the configured page
  const link=await app.link();
  assert.equal((await employee.request.post(app.origin+'/auth/identity/email/confirm',{data:{token:link.searchParams.get('token')},headers:{origin:app.origin}})).status(),200);
  await admin.goto(app.origin+'/app/apps');
+ const insecure=await admin.request.post(app.origin+'/api/auth/company-apps/swa/create',{
+  headers:{origin:app.origin},data:{name:'Outside loopback',launchUrl:'http://127.example.test/signin',usernameSelector:'#login',passwordSelector:'#pass'},
+ });
+ assert.equal(insecure.status(),400);
  const add=admin.getByRole('region',{name:'Add a password-only app'});
  await add.getByLabel('App name').fill('Stockroom');
  await add.getByLabel('Exact sign-in URL').fill(site.signIn);
@@ -146,6 +150,21 @@ test('Chrome fills an assigned employee’s saved sign-in on the configured page
  await expect(target.getByLabel('Password')).toHaveValue('');
  assert.equal(lookalike.posts,0);
  site.action='/session';
+
+ site.changedAction=lookalike.session;
+ await target.goto(site.signIn);
+ assert.equal(await fill(target),'Could not fill the configured sign-in form.');
+ await expect(target.getByLabel('Username')).toHaveValue('');
+ await expect(target.getByLabel('Password')).toHaveValue('');
+ assert.equal(lookalike.posts,0);
+ site.changedAction=null;
+
+ site.baseTarget='_blank';
+ await target.goto(site.signIn);
+ assert.equal(await fill(target),'Could not fill the configured sign-in form.');
+ await expect(target.getByLabel('Password')).toHaveValue('');
+ assert.equal(site.posts,1);
+ site.baseTarget=null;
 
  // Direct visits use the same live release path as the launcher.
  await target.goto(site.signIn);

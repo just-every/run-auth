@@ -24,7 +24,7 @@ test('password-only credentials are individual, encrypted, tenant-bound and reau
  const own={username:'inventory-'+randomBytes(6).toString('hex'),password:randomBytes(24).toString('base64url')+' '};
  assert.equal((await command('launcher/swa/save',{appId,...own},employee)).status,403);
  assert.equal((await command('company-apps/swa/create',recipe,employee)).status,403);
- const grant=(principalId)=>command('company-apps/assign',{appId,principalType:'person',principalId});
+ const grant=(principalId)=>command('company-apps/assign',{appId,principalType:'person',principalId,role:'operator'});
  assert.equal((await grant('employee')).status,200);
  assert.equal((await grant('colleague')).status,200);
  assert.equal((await r.call('/api/auth/launcher/open?id='+appId,{cookie:employee})).status,404);
@@ -66,10 +66,21 @@ test('password-only credentials are individual, encrypted, tenant-bound and reau
  assert.equal((await scoped.call('/api/auth/launcher/swa/fill',post(fill,employee))).status,401);
  assert.equal((await scoped.call('/api/auth/launcher/swa/fill',post(fill,isolatedOwner.cookie))).status,403);
 
- const refused=await command('launcher/swa/fill',fill,employee,{onboardingRace:{
-  prefix:'INSERT INTO auth_activity(actor_id,event,subject_id,created_at)\n  SELECT',
-  sql:"DELETE FROM auth_app_assignments WHERE principal_id='employee'",
+ // Publish a valid reduction, then invalidate the role order as release commits.
+ const order=await command('reviews/role-order',{appId,roles:[{role:'viewer',level:0},{role:'operator',level:1}]});
+ assert.equal(order.status,200);
+ const {revision}=await order.json();
+ await r.db.batch([
+  r.db.prepare("INSERT INTO auth_decision_operations(id,actor_id,session_id,kind,target_id,operation,person_id,reason,created_at) VALUES('test-reduction','owner','test','review',?,'reduce','employee','fixture',?)").bind(appId,r.now),
+  r.db.prepare("INSERT INTO auth_app_reductions VALUES(?,'employee','viewer',?,'test-reduction',?)").bind(appId,revision,r.now),
+ ]);
+ const racedFill=sql=>command('launcher/swa/fill',fill,employee,{onboardingRace:{
+  prefix:'INSERT INTO auth_activity(actor_id,event,subject_id,created_at)\n  SELECT',sql,
  }});
+ assert.equal((await racedFill("UPDATE auth_app_role_order SET revision='replaced'")).status,403,'an invalidated reduction refuses release');
+ await r.db.prepare("DELETE FROM auth_app_reductions WHERE person_id='employee'").run();
+
+ const refused=await racedFill("DELETE FROM auth_app_assignments WHERE principal_id='employee'");
  assert.equal(refused.status,403,'a simultaneous unassignment wins before release');
  const audit=await activity(r,'swa_credential_released');
  assert.deepEqual(audit.map(row=>[row.actor_id,row.subject_id,row.detail]),[['employee',appId,null]]);

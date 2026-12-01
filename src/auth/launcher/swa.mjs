@@ -17,9 +17,16 @@ function bounded(value,length,error) {
 
 const trimmed=(value,length,error)=>bounded(typeof value==='string'?value.trim():null,length,error);
 
+function swaUrl(ctx,value) {
+ const url=new URL(endpoint(ctx,bounded(value,2048,'invalid_swa_url'),'swa_url'));
+ // A DNS hostname beginning with `127.` does not imply a loopback address.
+ if(url.protocol==='http:'&&/^127\./.test(url.hostname)&&!/^127(?:\.\d{1,3}){3}$/.test(url.hostname))fail('invalid_swa_url');
+ return url.href;
+}
+
 export async function createSwaApp(ctx,actor,data) {
  const name=trimmed(data?.name,120,'invalid_name');
- const url=endpoint(ctx,bounded(data?.launchUrl,2048,'invalid_swa_url'),'swa_url');
+ const url=swaUrl(ctx,data?.launchUrl);
  const username=trimmed(data.usernameSelector,256,'invalid_swa_selectors');
  const password=trimmed(data.passwordSelector,256,'invalid_swa_selectors');
  if(username===password)fail('invalid_swa_selectors');
@@ -65,7 +72,7 @@ export async function saveSwaCredential(ctx,request,data) {
 
 export async function fillSwaCredential(ctx,request,data) {
  const s=await requireSession(ctx,request);
- const pageUrl=endpoint(ctx,bounded(data?.pageUrl,2048,'invalid_swa_url'),'swa_url');
+ const pageUrl=swaUrl(ctx,data?.pageUrl);
  const app=await one(ctx,appQuery+' AND a.launch_url=?',pageUrl);
  if(!app||!await assignment(ctx,app.id,s.person_id))unavailable();
  await requireFactorAssurance(ctx,s,app.id);
@@ -74,7 +81,6 @@ export async function fillSwaCredential(ctx,request,data) {
  const credential=await unseal(ctx,credentialLabel(ctx,app.id,s.person_id),stored.sealed_credential);
  // Recheck after decryption and authorize the release in the audit write.
  const fresh=await requireSession(ctx,request);
- if(!await assignment(ctx,app.id,s.person_id))unavailable();
  const guard=liveAccess(ctx,fresh,app);
  const release=await ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
   SELECT ?,'swa_credential_released',?,? WHERE ${guard.clause}
