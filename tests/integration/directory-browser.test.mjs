@@ -39,7 +39,8 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
  await page.goto(app.origin+'/app/methods');
  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+ await saved(()=>page.getByRole('button',{name:'Register a passkey'}).click());
+ assert.equal((await registered).status(),200);
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
