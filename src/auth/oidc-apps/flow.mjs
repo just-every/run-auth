@@ -1,3 +1,5 @@
+import {checkNetworkZone,networkZoneCurrent,networkZoneGuard} from '../factors/network-zones.mjs';
+import {endFamily} from '../tokens/lifecycle.mjs';
 import {factorAssurance,factorPolicyGuard,factorMethods} from '../factors/policy.mjs';
 import {appAccess,appAccessGuard} from '../onboarding/gate.mjs';
 import {offlineAuthorization,profileFor} from '../tokens/consent.mjs';
@@ -81,14 +83,21 @@ export async function genericAuthorize(ctx,request,login,client) {
  if(!await appAccess(ctx,s))return error('access_denied');
  if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
  if(!await assignment(ctx,client.app_id,s.person_id)){await audit(ctx,s.person_id,'oidc_refused_unassigned',client.app_id);return error('access_denied');}
+ const zone=await checkNetworkZone(ctx,s,client.app_id,'OIDC authorization');
+ if(!zone.allowed)return error('access_denied');
  if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client);
  let code;
  if(type.includes('code')) {
   code=random();
-  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);gate.clause+=` AND ${factorGate.clause}`;gate.args.push(...factorGate.args);const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause}`,await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args);if(!inserted.meta.changes)return error('access_denied');
+  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id),zoneGate=networkZoneGuard(client.app_id,zone.revision);
+  const inserted=await run(ctx,`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at)
+   SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${zoneGate.clause}`,await hash(code),
+   client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...zoneGate.args);
+  if(!inserted.meta.changes)return error('access_denied');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
+ if(!await networkZoneCurrent(ctx,client.app_id,zone.revision))return error('access_denied');
  await audit(ctx,s.person_id,'oidc_authorized',client.app_id);
  return respond(ctx,uri,mode,{code,...issued,state});
 }
@@ -111,20 +120,28 @@ export async function genericToken(ctx,request) {
  try {await initialProof(ctx,request,await one(ctx,'SELECT refresh_consent_id FROM auth_oidc_codes WHERE code_hash=? AND client_id=?',await hash(form.get('code')||''),client.client_id));}
  catch(error){if(error instanceof AuthError)return oauthError(error.message,error.status);throw error;}
  // One winner: the code is gone whatever happens next.
- const code=await one(ctx,'DELETE FROM auth_oidc_codes WHERE code_hash=? AND client_id=? AND expires_at>? RETURNING *',await hash(form.get('code')||''),client.client_id,ctx.now());
+ const code=await one(ctx,`DELETE FROM auth_oidc_codes WHERE code_hash=? AND client_id=? AND expires_at>?
+  RETURNING *, (SELECT revision FROM auth_network_zones WHERE app_id=?) AS zone_revision`,await hash(form.get('code')||''),client.client_id,ctx.now(),client.app_id);
  if(!code||code.redirect_uri!==form.get('redirect_uri'))return oauthError('invalid_grant');
  const verifier=form.get('code_verifier');
  if(code.challenge?!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier||'')||code.challenge!==await hash(verifier):verifier!==null)return oauthError('invalid_grant');
  const s=await one(ctx,"SELECT s.*,p.email,p.display_name FROM auth_sessions s JOIN oa_operators p ON p.id=s.person_id WHERE s.id=? AND s.revoked_at IS NULL AND s.expires_at>? AND p.status='active' AND p.version=s.person_version",code.session_id,ctx.now());
  if(!s||JSON.parse(s.amr).includes('dev')&&!ctx.local)return oauthError('invalid_grant');
  const scopes=JSON.parse(code.scopes),issued=await tokens(ctx,client,s,{scopes,nonce:code.nonce,grantSid:code.refresh_consent_id,withIdToken:true,withAccessToken:!code.refresh_consent_id});
- if(!issued)return oauthError('invalid_grant');
+ if(!issued||!await networkZoneCurrent(ctx,client.app_id,code.zone_revision))return oauthError('invalid_grant');
  await audit(ctx,code.person_id,'id_token_issued',client.app_id);
  // The offline code response replaces UserInfo access with a resource token.
  // Its code-flow ID token omits the optional at_hash instead of binding a
  // discarded UserInfo token. Strict and ordinary OIDC issuance is unchanged.
  if(code.refresh_consent_id) {
-  try {const offline=await initialFamily(ctx,client,code);return json({...issued,...offline},200,{pragma:'no-cache'});}
+  try {
+   const offline=await initialFamily(ctx,client,code);
+   if(!await networkZoneCurrent(ctx,client.app_id,code.zone_revision)){
+    await endFamily(ctx,offline.grant_id,'network_zone_changed');
+    return oauthError('invalid_grant');
+   }
+   return json({...issued,...offline},200,{pragma:'no-cache'});
+  }
   catch(error){if(error instanceof AuthError)return oauthError(error.message,error.status);throw error;}
  }
  return json({...issued,scope:scopes.join(' ')},200,{pragma:'no-cache'});

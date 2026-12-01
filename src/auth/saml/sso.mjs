@@ -1,3 +1,4 @@
+import {checkNetworkZone,networkZoneCurrent} from '../factors/network-zones.mjs';
 import {requireFactorAssurance} from '../factors/policy.mjs';
 import {requireAppAccess} from '../onboarding/gate.mjs';
 // SAML single sign-on: SP-initiated requests over HTTP-Redirect and HTTP-POST,
@@ -84,19 +85,25 @@ async function answer(ctx,request,pending) {
   if(pending.isPassive)return reply(statusResponse(ctx,{acs:pending.acs,inResponseTo:pending.request,code:'Responder',detail:'NoPassive'}));
   return park(ctx,pending,true);
  }
- return issue(ctx,app,s,pending.acs,pending.request,pending.relayState,reply);
+ return issue(ctx,app,s,pending.acs,pending.request,reply);
 }
 
-async function issue(ctx,app,s,acs,inResponseTo,relayState,reply) {
+const zoneRefusal=()=>samlPage('This network cannot open the app','Connect from an allowed network and start sign-in again.',403);
+
+async function issue(ctx,app,s,acs,inResponseTo,reply) {
  await requireAppAccess(ctx,s);
  await requireFactorAssurance(ctx,s,app.id);
  const assigned=await assignment(ctx,app.id,s.person_id);
  if(!assigned){await audit(ctx,s.person_id,'saml_refused_unassigned',app.id);return samlPage('You are not assigned to this app',`Ask an administrator for access to ${app.name}.`,403);}
+ const zone=await checkNetworkZone(ctx,s,app.id,inResponseTo?'SAML sign-in':'SAML launch');
+ if(!zone.allowed)return zoneRefusal();
  const element=await signInResponse(ctx,{app,s,acs,inResponseTo,role:assigned.role});
  await requireAppAccess(ctx,s);
  await requireFactorAssurance(ctx,s,app.id);
+ const response=await reply(element);
+ if(!await networkZoneCurrent(ctx,app.id,zone.revision))return zoneRefusal();
  await audit(ctx,s.person_id,'saml_assertion_issued',app.id);
- return reply(element);
+ return response;
 }
 
 // IdP-initiated: only for an app that permits it, to its default consumer.
@@ -106,5 +113,5 @@ export async function launch(ctx,request,appId) {
  const app=await activeApp(ctx,'id',appId);
  if(!app||!app.idp_initiated)return samlPage('This app cannot be opened from Auth','Open it from its own sign-in page.',404);
  const acs=defaultAcs(app);
- return issue(ctx,app,s,acs,null,app.relay_state,element=>sendMessage(ctx,{kind:'SAMLResponse',element,relayState:app.relay_state,endpoint:acs,digest:app.digest,sign:app.sign!=='assertion'}));
+ return issue(ctx,app,s,acs,null,element=>sendMessage(ctx,{kind:'SAMLResponse',element,relayState:app.relay_state,endpoint:acs,digest:app.digest,sign:app.sign!=='assertion'}));
 }

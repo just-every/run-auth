@@ -287,3 +287,71 @@ test('resource APIs use live app roles and tenant resources for employees and di
 
 import {refreshLifecycle} from './refresh-flow.mjs';
 test('native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal',refreshLifecycle);
+
+test('a company OIDC app allows verified zones and retires outstanding codes when its administrator publishes a new rule',async t=>{
+ const r=await samlInstall(t);await ready(r);
+ const uri=RP+'/network-zone',app=await register(r,{name:'Network payroll',authMethod:'client_secret_basic',redirectUris:uri,legacyFlows:true});
+ const otherUri=RP+'/unrestricted',other=await register(r,{name:'Other app',authMethod:'client_secret_basic',redirectUris:otherUri});
+ const zone='company-apps/network-zone',draft={appId:app.id,ranges:['192.0.2.0/28','2001:db8:2::/48']};
+ const admin=async(path,data,status=200)=>{
+  const res=await r.admin(zone+'/'+path,data);
+  assert.equal(res.status,status,await res.clone().text());return res.json();
+ };
+ const authorize=async(options={},client=app,redirect=uri,type='code')=>{
+  const params=new URLSearchParams({client_id:client.clientId,redirect_uri:redirect,response_type:type,scope:'openid email',state:'zone',nonce:'zone-nonce'});
+  const response=await r.call('/oidc/authorize?'+params,{cookie:r.ada,...options});
+  assert.equal(response.status,302,await response.clone().text());
+  const target=new URL(response.headers.get('location'));
+  return type==='code'?target.searchParams:new URLSearchParams(target.hash.slice(1));
+ };
+ const redeem=(code,client=app,redirect=uri)=>tokenRequest(r,{grant_type:'authorization_code',code,redirect_uri:redirect},basicAuth(client.clientId,client.clientSecret));
+ const allowed={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const outside={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.16','x-forwarded-for':'192.0.2.15'}};
+ const unverified={headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const preview=await admin('preview',{...draft,sampleIp:'192.0.2.16'});
+ assert.equal(preview.current.allowed,true);
+ assert.deepEqual(preview.proposed,{allowed:false,rule:'Default deny',reason:'Outside the allowed networks'});
+ assert.equal(preview.invalidatesOidcCodes,true);
+ assert.equal((await r.call('/api/auth/'+zone+'/preview',{method:'POST',data:draft,cookie:r.ada})).status,403);
+ await admin('preview',{...draft,ranges:['192.0.2.0/33']},400);
+ await admin('publish',draft,409);
+ const before=(await authorize(unverified)).get('code');
+ assert.ok(before,'draft is read-only');
+ const otherCode=(await authorize(unverified,other,otherUri)).get('code');
+ await admin('publish',{...draft,digest:preview.digest});
+ assert.equal((await (await redeem(before)).json()).error,'invalid_grant');
+ assert.equal((await redeem(otherCode,other,otherUri)).status,200,'publishing affects only the selected app');
+ for(const source of [outside,unverified,{edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15, 192.0.2.8'}}]){
+  const result=await authorize(source);
+  assert.equal(result.get('error'),'access_denied');assert.equal(result.get('code'),null);assert.equal(result.get('state'),'zone');
+  const implicit=await authorize(source,app,uri,'id_token');
+  assert.equal(implicit.get('error'),'access_denied');assert.equal(implicit.get('id_token'),null);
+ }
+ assert.ok((await authorize(allowed,app,uri,'id_token')).get('id_token'));
+ const code=(await authorize(allowed)).get('code');assert.ok(code);
+ const token=await redeem(code);
+ assert.equal(token.status,200,'an RP can redeem from its server without browser ingress evidence');
+ const tokens=await token.json();
+ const jwks=createLocalJWKSet(await (await r.call('/oidc/jwks')).json());
+ const {payload}=await jwtVerify(tokens.id_token,jwks,{issuer:r.origin,audience:app.clientId});
+ assert.equal(payload.email,'ada@example.com');
+ assert.equal((await (await redeem(code)).json()).error,'invalid_grant','the code has one winner');
+ const stale=(await authorize(allowed)).get('code');
+ const next={appId:app.id,ranges:['2001:db8:2::/48']};
+ const nextPreview=await admin('preview',next);
+ const otherDraft={appId:app.id,ranges:['203.0.113.0/24']};
+ const otherPreview=await admin('preview',otherDraft);
+ await admin('publish',{...next,digest:nextPreview.digest});
+ await admin('publish',{...otherDraft,digest:otherPreview.digest},409);
+ assert.equal((await (await redeem(stale)).json()).error,'invalid_grant');
+ assert.equal((await authorize(allowed)).get('error'),'access_denied');
+ const model=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.deepEqual(model.companyApps.find(a=>a.id===app.id).networkZone.ranges,next.ranges);
+ const foreign=await r.admin('organizations/create',{name:'Independent zone employer'});
+ assert.equal(foreign.status,201);
+ const scoped='/org/'+(await foreign.json()).id+'/api/auth/'+zone+'/publish';
+ assert.equal((await r.call(scoped,{method:'POST',data:draft,cookie:r.owner.cookie})).status,401);
+ r.now+=11*60000;
+ const staleProof=await r.call('/api/auth/'+zone+'/publish',{method:'POST',data:{...draft,digest:preview.digest},cookie:r.owner.cookie});
+ assert.equal((await staleProof.json()).error,'local_email_step_up_required');
+});

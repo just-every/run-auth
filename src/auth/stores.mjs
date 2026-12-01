@@ -10,7 +10,7 @@ const groups = {
   'auth_reviews', 'auth_review_items', 'auth_review_events', 'auth_review_schedules',
   'auth_retention_expiry', 'auth_retention_policy', 'auth_retention_holds', 'auth_request_policies', 'auth_access_requests',
   'auth_obligations', 'auth_obligation_history', 'auth_followup_cases',
-  'auth_activity', 'auth_activity_details', 'auth_app_assignments', 'auth_apps',
+  'auth_activity', 'auth_activity_details', 'auth_app_assignments', 'auth_apps', 'auth_network_zones',
   'auth_attribute_defs', 'auth_client_versions', 'auth_clients', 'auth_domains',
   'auth_emails', 'auth_erasure_holds', 'auth_erasure_journal', 'auth_erasure_policy',
   'auth_erasure_receipts', 'auth_events', 'auth_former_subjects', 'auth_grant_maps',

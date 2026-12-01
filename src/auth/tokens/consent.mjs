@@ -1,3 +1,4 @@
+import {checkNetworkZone,networkZoneGuard} from '../factors/network-zones.mjs';
 import {all,auditDetail,fail,hash,json,one,random,requireSession,run} from '../core.mjs';
 import {genericClient,SCOPES} from '../oidc-apps/clients.mjs';
 import {assignment} from '../workforce/directory.mjs';
@@ -33,8 +34,11 @@ export async function decideConsent(ctx,request,data) {
  const profile=await profileFor(ctx,row.client_id),client=await genericClient(ctx,row.client_id);
  if(!profile||!client||profile.revision!==row.profile_revision||profile.api_revision!==row.api_revision||profile.app_version!==row.app_version||row.person_version!==s.person_version||!await assignment(ctx,client.app_id,s.person_id)||!await permittedScopes(ctx,profile,s.person_id,JSON.parse(row.api_scopes)))fail('consent_authority_changed',409);
  const code=random(),approved=data.decision==='approve',now=ctx.now();
+ const zone=approved?await checkNetworkZone(ctx,s,client.app_id,'OIDC offline consent'):null;
+ if(zone&&!zone.allowed)fail('app_network_zone_denied',403);
+ const gate=zone?networkZoneGuard(client.app_id,zone.revision):{clause:'1',args:[]};
  const results=await ctx.db.batch([
-  ctx.db.prepare(`UPDATE auth_refresh_consents SET decided_at=?,approved_at=? WHERE id=? AND decided_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_sessions live JOIN oa_operators p ON p.id=live.person_id WHERE live.id=? AND live.person_id=? AND live.person_version=p.version AND p.version=? AND p.status='active' AND live.revoked_at IS NULL AND live.expires_at>?)`).bind(now,approved?now:null,row.id,now,s.id,s.person_id,s.person_version,now),
+  ctx.db.prepare(`UPDATE auth_refresh_consents SET decided_at=?,approved_at=? WHERE id=? AND decided_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_sessions live JOIN oa_operators p ON p.id=live.person_id WHERE live.id=? AND live.person_id=? AND live.person_version=p.version AND p.version=? AND p.status='active' AND live.revoked_at IS NULL AND live.expires_at>?) AND ${gate.clause}`).bind(now,approved?now:null,row.id,now,s.id,s.person_id,s.person_version,now,...gate.args),
   ...(approved?[ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at,refresh_consent_id) SELECT ?,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,?,id FROM auth_refresh_consents WHERE id=? AND changes()=1 AND approved_at=?`).bind(await hash(code),now+60000,row.id,now)]:[]),
  ]);
  if(!results[0].meta.changes)fail('consent_expired_or_used',409);

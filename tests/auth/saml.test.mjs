@@ -282,3 +282,52 @@ test('launcher preferences never grant access: current groups control credential
  await r.admin('/api/auth/company-apps/unassign',{appId:app.id,principalType:'person',principalId:'temporary-worker'});
  assert.equal((await r.call(`/saml/launch/${app.id}`,{cookie:employee.cookie})).status,403,'a saved favorite cannot replace a removed assignment');
 });
+
+test('a company app network zone gates launcher, IdP launch and both SP bindings, including the address on resume',async t=>{
+ const r=await samlInstall(t),idpCerts=await idpCertificates(r),sp=await spCredentials('sp.example.com');
+ const entity='https://expenses-zone.example.com',settings={entity,idpCerts,sp,response:true,assertion:false};
+ const app=await addApp(r,{metadata:metadataOf(serviceProvider(r,settings),sp),idpInitiated:true,wantRequestsSigned:true});
+ const draft={appId:app.id,ranges:'192.0.2.0/28\n2001:db8:2::/48'};
+ const zone='company-apps/network-zone';
+ const allowed={cookie:r.ada,edgeAddressVerified:true,headers:{'cf-connecting-ip':'2001:db8:2::a'}};
+ const outside={cookie:r.ada,edgeAddressVerified:true,headers:{'cf-connecting-ip':'198.51.100.20','x-forwarded-for':'192.0.2.10'}};
+ const unverified={cookie:r.ada,headers:{'cf-connecting-ip':'192.0.2.10','forwarded':'for=192.0.2.10'}};
+ const launch='/saml/launch/'+app.id,open='/api/auth/launcher/open?id='+app.id;
+ const preview=await (await r.admin(zone+'/preview',{...draft,sampleIp:'192.0.2.15'})).json();
+ assert.deepEqual(preview.proposed,{allowed:true,rule:'192.0.2.0/28'});
+ assert.equal((await r.call(launch,outside)).status,200,'preview leaves the live app unchanged');
+ assert.equal((await r.admin(zone+'/publish',{...draft,digest:preview.digest})).status,200);
+ const idp=serviceProvider(r,settings);idp.options.validateInResponseTo='ifPresent';
+ const response=await posted(await r.call(launch,allowed));
+ assert.equal((await idp.validatePostResponseAsync(response)).profile.issuer,r.origin+'/saml/metadata');
+ assert.equal((await r.call(open,allowed)).status,303);
+ for(const refused of [outside,unverified]){
+  assert.equal((await r.call(open,refused)).status,403);
+  const result=await r.call(launch,refused);
+  assert.equal(result.status,403);
+  assert.equal(field(await result.text(),'SAMLResponse'),null);
+ }
+ const direct=serviceProvider(r,settings);
+ const redirect=async saml=>{const url=new URL(await saml.getAuthorizeUrlAsync('relay-zone',undefined,{}));return url.pathname+url.search;};
+ const assertion=await posted(await r.call(await redirect(direct),allowed));
+ assert.ok((await direct.validatePostResponseAsync(assertion)).profile.nameID);
+ assert.equal((await r.call(await redirect(direct),outside)).status,403);
+ const startPost=async()=>{
+  const saml=serviceProvider(r,{...settings,binding:'HTTP-POST'});
+  const html=await saml.getAuthorizeFormAsync('relay-zone');
+  const res=await r.call('/saml/sso',{...allowed,method:'POST',form:{SAMLRequest:field(html,'SAMLRequest'),RelayState:'relay-zone'}});
+  assert.equal(res.status,303);
+  return {saml,path:res.headers.get('location'),cookie:res.headers.get('set-cookie').split(';')[0]};
+ };
+ const permittedPost=await startPost();
+ assert.ok((await permittedPost.saml.validatePostResponseAsync(await posted(await r.call(permittedPost.path,{...allowed,cookie:r.ada+'; '+permittedPost.cookie})))).profile.nameID);
+ const moved=await startPost();
+ const refused=await r.call(moved.path,{...outside,cookie:r.ada+'; '+moved.cookie});
+ assert.equal(refused.status,403,'the browser moved outside the zone after the POST');
+ assert.equal(field(await refused.text(),'SAMLResponse'),null);
+ const history=await (await r.call('/api/auth/audit?event=app_network_zone_decision',{cookie:r.owner.cookie})).json();
+ const decisions=history.events.filter(e=>e.subject_id===app.id).map(e=>JSON.parse(e.detail));
+ assert.ok(decisions.some(d=>d.result==='Allowed'&&d.matchedRule==='2001:db8:2::/48'&&d.addressEvidence==='Verified at ingress'));
+ assert.ok(decisions.some(d=>d.result==='Denied'&&d.matchedRule==='Default deny'&&d.reason==='Client address unverified'));
+ assert.ok(decisions.some(d=>d.result==='Denied'&&d.reason==='Outside the allowed networks'&&d.door==='SAML sign-in'));
+});
