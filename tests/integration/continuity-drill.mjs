@@ -4,8 +4,10 @@ import {promisify} from 'node:util';
 import {cp,writeFile,readFile,stat,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {openApp,cookieOf} from './runtime.mjs';
 import {register,authenticate} from '../auth/webauthn.mjs';
+import {scimServer} from '../auth/scim-server.mjs';
 
 const execute=promisify(execFile),root=fileURLToPath(new URL('../../',import.meta.url));
 // A copied checkout owns its operation lease, independently of rer verify.
@@ -14,6 +16,62 @@ delete commandEnv.RER_LOCAL_OPERATION;
 const ownerEmail='synthetic-auth-10@emergency.example.com',workerEmail='synthetic-auth-11@company.example.com';
 const varsText=vars=>Object.entries(vars).map(([key,value])=>`${key}=${value}`).join('\n')+'\n';
 const checkoutFiles=['package.json','edition.json','rer-project.json','rer-setup.json','wrangler.jsonc','scripts','src','public','migrations','deploy.json','composition.lock.json','.node-version','OPERATIONS.json','OPERATIONS.md','ACCEPTANCE.md','RUN-LOCALLY.md','SEED-COMMAND-CONTRACT.md','AUTH-COMMANDS.md','pnpm-lock.yaml'];
+
+async function awaitScim(read,ready) {
+ const deadline=Date.now()+10000;
+ let value=await read();
+ while(!ready(value)&&Date.now()<deadline){await delay(100);value=await read();}
+ assert.ok(ready(value),'SCIM operation settled');
+ return value;
+}
+
+async function offboardingArchive(t,app,ownerCookie) {
+ const command=async(path,data,status=200,cookie=ownerCookie)=>{
+  const response=await app.post('/api/auth/'+path,data,cookie);assert.equal(response.status,status,path);return response.json();
+ };
+ const setup=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:app.origin,cookie:ownerCookie},body:new URLSearchParams({confirm:'yes'})});
+ assert.equal(setup.status,303);
+ assert.equal(setup.headers.get('location'),'/app');
+ const leaver=await command('directory/onboard',{email:'leaver@northwind.example.com',name:'Sam Reed'},201);
+ await app.signIn('/app/account','leaver@northwind.example.com');
+ const provision=async(name,host)=>{
+  const edge=await scimServer(t);
+  const {id}=await command('company-apps/create',{name,entityId:'https://'+host,acsUrl:'https://'+host+'/acs'},201);
+  const connect=cookie=>command('provisioning/connect',{appId:id,baseUrl:edge.url+'/scim/v2',token:edge.token},201,cookie);
+  await connect();
+  await command('company-apps/assign',{appId:id,principalType:'person',principalId:leaver.id});
+  return {id,edge,connect};
+ };
+ const verified=await provision('Verified SCIM app','verified.example.com');
+ const pending=await provision('Pending SCIM app','pending.example.com');
+ const appIds=[verified.id,pending.id];
+ await awaitScim(async()=>{
+  const response=await app.get('/api/auth/company-apps',{cookie:ownerCookie});assert.equal(response.status,200);
+  return (await response.json()).companyApps.filter(item=>appIds.includes(item.id)&&item.obligations.some(job=>job.subject_id===leaver.id&&job.state==='verified')).length;
+ },count=>count===appIds.length);
+ const plan=async cookie=>{
+  const response=await app.get('/api/auth/directory?state=terminated',{cookie});assert.equal(response.status,200);
+  return (await response.json()).people.find(person=>person.id===leaver.id)?.offboarding;
+ };
+ const pendingApp=result=>result?.apps.find(item=>item.appId===pending.id);
+ pending.edge.lose(503,'PATCH');
+ await command('directory/edit',{personId:leaver.id,state:'terminated'});
+ const beforeRestore=await awaitScim(()=>plan(ownerCookie),result=>result?.apps.find(item=>item.appId===verified.id)?.status==='verified'&&pendingApp(result)?.status==='pending'&&pendingApp(result)?.dispatchedAt!==null);
+ const peoplePage=await app.get('/app/people',{cookie:ownerCookie});assert.equal(peoplePage.status,200);
+ const html=await peoplePage.text();
+ assert.match(html,/Verified SCIM app<\/strong> <span class="data-meta">Removal verified/);
+ assert.match(html,/Pending SCIM app<\/strong> <span class="data-meta">Pending verification/);
+
+ return async cookie=>{
+  const restored=await plan(cookie);
+  assert.deepEqual(restored,{...beforeRestore,apps:beforeRestore.apps.map(item=>item.appId===pending.id?{...item,status:'needs_attention'}:item)});
+  const writes=pending.edge.writes().length;
+  await pending.connect(cookie);
+  const resolved=await awaitScim(()=>plan(cookie),result=>pendingApp(result)?.status==='verified');
+  assert.equal(pendingApp(resolved).dispatchedAt,pendingApp(beforeRestore).dispatchedAt);
+  assert.equal(pending.edge.writes().length,writes,'reconnect verifies removal by reading the existing account');
+ };
+}
 
 // A root-installation loss rehearsal using the emitted Worker, its real D1
 // outbox, rer's archive engine and the supported local recovery command.
@@ -27,6 +85,7 @@ export async function continuityDrill(t) {
  const owner=await register(runtime,await app.signIn()),spare=await register(runtime,owner.cookie);
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
+ const checkRestoredOffboarding=await offboardingArchive(t,app,spare.cookie);
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -55,7 +114,7 @@ export async function continuityDrill(t) {
   }
  }
  assert.ok(manifest&&rows>=2,'the real archive contains the scoped test accounts');
- assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings'].includes(table.name)),'archive is not live session or private-key authority');
+ assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings','auth_scim_connectors'].includes(table.name)),'archive is not live session or private-key authority');
  await app.resume();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},worker.cookie)).status,403,'ordinary worker cannot redeem installation recovery');
  assert.equal((await app.get('/exports/synthetic-auth-12.rer')).status,404,'offline archive is never a public download');
@@ -88,6 +147,7 @@ export async function continuityDrill(t) {
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
  const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
+ await checkRestoredOffboarding(replacement.cookie);
  t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
  t.diagnostic('UNMEASURED isolated employer-owner archive/restore (AUTH-TRANSFER-002), remotely hosted issuer disaster recovery (AUTH-OPS-001); AUTH-IDENTITY-001 explicitly permits the local owner emergency token, and this rehearsal grants no new recovery authority');
 }
