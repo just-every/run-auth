@@ -156,7 +156,7 @@
       "executable": false
     },
     "AUTH-COMMANDS.md": {
-      "sha256": "ff30722fe7030e902fe20493c0d6eb4c41c8563c1f4bbe4b8410394a7a400a95",
+      "sha256": "b3441d6138917d6ece0119288bbaf9b69c0f114105292ab6253a5da5962bd68e",
       "executable": false
     },
     "base-copies.json": {
@@ -956,7 +956,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "3bc87c56a682882e093414a7b72bd6ee985c9dfa41fc8ee2560e7de26e057195",
+      "sha256": "f1c3645880d2ec115913ba8fa5186ebfd80459a3cf0def4a84de7361c3efc72d",
       "executable": false
     },
     "release-history/0.1.0.json": {

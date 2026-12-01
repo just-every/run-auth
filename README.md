@@ -52,6 +52,8 @@ In a Linux container whose PID 1 does not reap orphaned children, setup can fini
 
 For first enrollment, open `RER_OPEN` in a local browser to unlock the development outbox. In that browser, go to `/__dev/outbox` on the same origin and follow **Request an Auth sign-in link in this browser**. Request a link for the owner address, return to the outbox and open the new message's link in the same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the entry URL and sign-in links out of shared logs.
 
+For local browser automation, the default dev start saves its `RER_OPEN` URL in the owner-only file `.rer/local/open-url`. Pass it directly to the browser client.
+
 Stop dev with `pnpm exec rer dev --stop` before verifying. `pnpm exec rer verify` installs the pinned headless Chromium if needed. To install it ahead of time, run `pnpm exec playwright install chromium --only-shell`. For direct browser tests, `AUTH_CHROMIUM` can point to a system Chromium. Playwright's `install --with-deps chromium` installs missing Linux browser libraries.
 
 ## Adapt Auth for your team

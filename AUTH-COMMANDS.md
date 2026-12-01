@@ -34,7 +34,7 @@ Recovery invokes local wrangler D1, invalidates unused prior token digests and i
 
 `export` first writes a signed grant map, then exports Auth's data by policy: people, emails, passkey public keys, clients, grants, subjects and history, with no sessions, keys or pairwise key. `import` restores into an empty checkout and refuses app origins that checkout cannot serve and active dev personas. See LINKING.md. `reset --yes` destructively removes the declared local installation state and private settings; export first to keep it.
 
-`build`, `doctor`, `describe`, `check`, `outbox`, `deploy` and `release` remain on the shared dispatcher. Deploying a hosted issuer, upstream account registration and public release are separate owner operations. Local tests do not establish hosted acceptance or OpenID certification.
+`build`, `doctor`, `describe`, `check`, `deploy` and `release` remain on the shared dispatcher. The retired `rer outbox` command directs you to dev's gated browser flow. Deploying a hosted issuer, upstream account registration and public release are separate owner operations. Local tests do not establish hosted acceptance or OpenID certification.
 
 `rer deploy --demo --dry-run` uses `deploy-demo.json` to build the native throwaway demo plan for `demo.run-auth.com` under `.rer/demo-host`, without provider requests or deployment credentials. It does not deploy a hosted issuer. For an owner-account production deployment, replace the placeholder `MAIL_FROM` in `deploy.json` with a verified sender and supply the required private settings. `OWNER_EMAIL` is a deployment secret, never a Wrangler plain variable or public packaging input.
 
