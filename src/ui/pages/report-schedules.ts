@@ -16,10 +16,10 @@ export function reportSchedulesPanel(model: AuthPageModel): string {
   </article>`).join('')
   const create = data.groups.length && data.people.length ? `<form class="directory-form" method="post" action="/api/auth/reports/mfa-enrollment/schedules" data-auth-action data-reload="true">
     ${csrf}<div class="field-grid">
-      <label class="field">Group<select name="groupId" required><option value="">Select a group</option>${data.groups.map(group => `<option value="${escape(group.id)}">${escape(group.name)}</option>`).join('')}</select></label>
-      <label class="field">First run (UTC)<input type="datetime-local" name="firstRunAt" required></label>
-      <label class="field">Recipients<select name="recipients" multiple required aria-describedby="mfa-report-recipients">${data.people.map(person => `<option value="${escape(person.id)}">${escape(person.email)}</option>`).join('')}</select></label>
-    </div><p id="mfa-report-recipients">Choose up to 20 people with verified work email and export rights for the group. The first run must be within seven days.</p>
+      <div class="field"><label for="mfa-report-group">Group</label><select id="mfa-report-group" name="groupId" required><option value="">Select a group</option>${data.groups.map(group => `<option value="${escape(group.id)}">${escape(group.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="mfa-report-first-run">First run (UTC)</label><input id="mfa-report-first-run" type="datetime-local" name="firstRunAt" required></div>
+      <div class="field"><label for="mfa-report-recipients">Recipients</label><select id="mfa-report-recipients" name="recipients" multiple required aria-describedby="mfa-report-help">${data.people.map(person => `<option value="${escape(person.id)}">${escape(person.email)}</option>`).join('')}</select></div>
+    </div><p id="mfa-report-help">Choose up to 20 people with verified work email and export rights for the group. The first run must be within seven days.</p>
     <button type="submit" class="secondary-button">Schedule weekly report</button>
   </form>` : '<p>Add a group and a person with a verified work email to create a schedule.</p>'
   return `<section class="panel stacked" aria-labelledby="mfa-report-schedules-heading">

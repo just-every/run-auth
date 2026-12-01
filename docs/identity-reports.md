@@ -39,8 +39,8 @@ The schedule keeps the same UTC weekday and time. If maintenance misses
 multiple weeks, it captures the current group once at the next sweep and
 continues on the original cadence.
 
-Auth captures group membership and factor rows when maintenance runs. Mail
-contains a link to that capture and expires after seven days. Auth checks
+Auth captures group membership and factor rows when maintenance runs. The
+email links to that capture, and the link expires after seven days. Auth checks
 the recipient's address and export scope before dispatch, and claims each
 attempt once. If a transport outcome is uncertain, maintenance leaves that
 attempt alone on restart. Download requires the intended person's passkey,

@@ -71,7 +71,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  // Schedule and stop a group report on Activity using the browser session.
  await page.goto(app.origin+'/app/activity');
  const reports=page.getByRole('region',{name:'Scheduled MFA enrollment reports'});
- await expect(reports).toBeVisible();
+ await expect(reports.getByRole('button',{name:'Schedule weekly report'})).toBeVisible();
  await reports.getByLabel('Group',{exact:true}).selectOption({label:'Engineering staff'});
  await reports.getByLabel('First run (UTC)').fill(new Date(Date.now()+3600000).toISOString().slice(0,16));
  await reports.getByLabel('Recipients',{exact:true}).selectOption({label:app.vars.OWNER_EMAIL});
