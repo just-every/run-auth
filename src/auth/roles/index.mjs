@@ -1,10 +1,10 @@
 import {json,fail,requireSession,one} from '../core.mjs';
 import {roleState} from './state.mjs';
-import {PERMISSIONS,BUILTINS} from './permissions.mjs';
+import {PERMISSIONS,BUILTINS,END_SESSIONS_PERMISSION} from './permissions.mjs';
 import {requireHardware,permitted,assertPermission} from './policy.mjs';
 import {preview,apply} from './plans.mjs';
 import {resetFactors} from './factors.mjs';
-import {canEndSessions,endSessions,SESSION_PERMISSION} from './sessions.mjs';
+import {canEndSessions,endSessions} from './sessions.mjs';
 import {editProfile} from './profile.mjs';
 import {editApp,editGroup,recoveryCase} from './resources.mjs';
 import {roleCommand,ROLE_COMMANDS} from './native.mjs';
@@ -47,7 +47,7 @@ export async function sessionResetAccess(ctx,s,includePeople) {
  if(!JSON.parse(s.amr).includes('hwk'))return null;
  if(!['owner','admin'].includes(s.role)&&!await one(ctx,'SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL LIMIT 1',s.person_id))return null;
  const state=await roleState(ctx,s);
- if(!permitted(state,SESSION_PERMISSION)||!permitted(state,'people.view'))return null;
+ if(!permitted(state,END_SESSIONS_PERMISSION)||!permitted(state,'people.view'))return null;
  if(!includePeople)return {people:[]};
  const people=[...state.dir.people.values()].filter(p=>permitted(state,'people.view',{personId:p.id})).map(p=>({
   id:p.id,email:p.email,name:p.name,role:p.role,status:p.status,canEndSessions:canEndSessions(state,p),

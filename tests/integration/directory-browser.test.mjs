@@ -8,8 +8,58 @@ import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
 import {captureViews} from './helpers/capture-views.mjs';
+import {requestRefreshSignIn} from './helpers/refresh-signin.mjs';
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
+
+test('help desk uses People to end sessions inside its employer scope',{timeout:90000},async t=>{
+ const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
+ browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ async function enroll(address,setup=false) {
+  const context=await browser.newContext(),page=await context.newPage();
+  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  await page.goto(app.origin+'/signin?returnTo='+encodeURIComponent(setup?'/setup':'/app/methods'));
+  await page.getByLabel('Email address',{exact:true}).fill(address);
+  await page.goto((await requestRefreshSignIn(app,page,address)).href);
+  await page.getByRole('button',{name:'Continue to Auth'}).click();
+  if(setup) {
+   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();
+   await page.goto(app.origin+'/app/methods');
+  }
+  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
+  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Register a passkey',exact:true}).click()]);
+  assert.equal((await registered).status(),200);
+  return {context,page};
+ }
+ const owner=await enroll(app.vars.OWNER_EMAIL,true);
+ const post=async(path,data,status=200)=>{
+  const response=await owner.context.request.post(app.origin+'/api/auth'+path,{data,headers:{origin:app.origin}});
+  assert.equal(response.status(),status,path);return response.json();
+ };
+ const worker=await post('/directory/onboard',{name:'In-scope worker',email:'employee@example.com',kind:'employee'},201);
+ const desk=await post('/directory/onboard',{name:'Help desk officer',email:'support@example.com',kind:'employee'},201);
+ await post('/directory/onboard',{name:'Outside scope',email:'outside@example.com',kind:'employee'},201);
+ const employee=await enroll('employee@example.com'),helper=await enroll('support@example.com');
+ const preview=await post('/roles/preview',{kind:'grant',personId:desk.id,roleId:'help-desk',resources:{view:{people:[worker.id]},edit:{people:[worker.id]}}});
+ await post('/roles/apply',{previewId:preview.previewId});
+ await helper.page.reload();
+ await helper.page.getByRole('link',{name:'People',exact:true}).click();
+ const row=helper.page.getByRole('row',{name:/In-scope worker/});
+ await expect(helper.page.locator('[data-person-row]')).toHaveCount(1);
+ await expect(helper.page.getByRole('button',{name:'Invite person'})).toHaveCount(0);
+ await expect(helper.page.getByRole('button',{name:'Suspend',exact:true})).toHaveCount(0);
+ for(const width of [1440,390]) {
+  await helper.page.setViewportSize({width,height:900});
+  await expect(row.getByRole('button',{name:'End all sessions'})).toBeVisible();
+  assert.ok(await helper.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
+ helper.page.once('dialog',dialog=>dialog.accept());
+ const ended=helper.page.waitForResponse(response=>response.url().endsWith('/api/auth/roles/end-sessions'));
+ await Promise.all([helper.page.waitForEvent('load'),row.getByRole('button',{name:'End all sessions'}).click()]);
+ assert.equal((await ended).status(),200);
+ assert.equal((await employee.context.request.get(app.origin+'/api/auth/me')).status(),401);
+});
 
 test('directory journey: an administrator onboards a worker, edits and bulk-moves people with a preview, sets a group rule, terminates and rehires, at desktop/mobile in both themes',{timeout:180000},async t=>{
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
@@ -268,17 +318,6 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const enrolled=workerPage.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));await saved(()=>workerPage.getByRole('button',{name:'Register a passkey',exact:true}).click(),workerPage);assert.equal((await enrolled).status(),200);
  assert.ok(Date.now()-openedAt<3600000,'opening through new passkey finishes within one hour');
  await proof('passkey-enrolled',workerPage);
- await helperPage.reload();
- await helperPage.getByRole('link',{name:'People',exact:true}).click();
- const resetRow=helperPage.getByRole('row',{name:/Erin Park/});
- await expect(resetRow.getByRole('button',{name:'End all sessions'})).toBeVisible();
- await expect(helperPage.locator('[data-person-row]')).toHaveCount(1);
- await expect(helperPage.getByRole('button',{name:'Invite person'})).toHaveCount(0);
- await expect(helperPage.getByRole('button',{name:'Suspend',exact:true})).toHaveCount(0);
- const endedSessions=helperPage.waitForResponse(response=>response.url().endsWith('/api/auth/roles/end-sessions'));
- await saved(()=>resetRow.getByRole('button',{name:'End all sessions'}).click(),helperPage);
- assert.equal((await endedSessions).status(),200);
- assert.equal((await workerContext.request.get(app.origin+'/api/auth/me')).status(),401);
  // Audit history uses the delegated scope and loses authority between pages.
  const auditScreens=async(name,target)=>{
   for(const width of [1440,390])for(const theme of ['light','dark']) {

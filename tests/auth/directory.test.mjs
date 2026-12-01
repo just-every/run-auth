@@ -189,6 +189,33 @@ test('directory doors need a passkey administrator with fresh email proof; attri
 });
 
 
+test('an older sponsored help-desk grant keeps its authority without gaining session reset from a sponsor who lacks it',async t=>{
+ const r=await samlInstall(t);
+ const {passkeyPerson}=await import('./agents-helpers.mjs');
+ const sponsor=await passkeyPerson(r,'sponsor','sponsor@example.com','member');
+ const desk=await passkeyPerson(r,'legacy-desk','legacy-desk@example.com','member');
+ const post=(cookie,path,data)=>r.call('/api/auth/roles/'+path,{method:'POST',cookie,data});
+ const change=async data=>{
+  const preview=await admin(r,'roles/preview',data);
+  return (await admin(r,'roles/apply',{previewId:preview.previewId})).plan;
+ };
+ const permissions=['roles.view','roles.grant','people.view','people.factors.reset','groups.view','cases.view','cases.open','cases.verify','recovery.approve','people.suspend','people.restore'];
+ const role=await change({kind:'role',role:{name:'Existing help-desk sponsor',rank:30,permissions}});
+ const resources={view:{people:['ada']},edit:{people:['ada']}};
+ const grant=await change({kind:'grant',personId:'sponsor',roleId:role.role.id,resources});
+ const proposed=await post(sponsor.cookie,'preview',{kind:'grant',personId:'legacy-desk',roleId:'help-desk',resources});
+ assert.equal(proposed.status,403);assert.equal((await proposed.json()).error,'role_grant_wider_than_holder');
+ // Restore the shape of a grant written before help desk gained session reset.
+ await r.db.prepare("INSERT INTO auth_role_grants(id,person_id,role_id,role_revision,resources,granted_by,sponsor_grant_id,created_at) VALUES('old-desk','legacy-desk','help-desk',1,?,'sponsor',?,?)").bind(JSON.stringify(grant.resources),grant.id,r.now).run();
+ const people=await r.call('/api/auth/roles/people',{cookie:desk.cookie});assert.equal(people.status,200);
+ assert.deepEqual((await people.json()).people.map(person=>person.id),['ada']);
+ const ended=await post(desk.cookie,'end-sessions',{personId:'ada'});
+ assert.equal(ended.status,403);assert.equal((await ended.json()).error,'role_permission_required');
+ const revoke=await post(sponsor.cookie,'preview',{kind:'revoke',grantId:'old-desk'});assert.equal(revoke.status,200);
+ assert.equal((await post(sponsor.cookie,'apply',{previewId:(await revoke.json()).previewId})).status,200);
+ assert.equal((await r.call('/api/auth/roles/people',{cookie:desk.cookie})).status,403);
+});
+
 test('scoped help desk separates view and edit, refuses privileged and out-of-group people, and follows live membership',async t=>{
  const r=await samlInstall(t);
  const {register}=await import('./webauthn.mjs'),{emailSession}=await import('./runtime.mjs');
