@@ -410,3 +410,123 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
  assert.equal(lostEmail.status,403);
  error(await launch(undefined),'access_denied');
 });
+
+test('a company OIDC app allows verified zones and retires outstanding codes when its administrator publishes a new rule',async t=>{
+ const r=await samlInstall(t);await ready(r);
+ const uri=RP+'/network-zone',app=await register(r,{name:'Network payroll',authMethod:'client_secret_basic',redirectUris:uri,legacyFlows:true});
+ const otherUri=RP+'/unrestricted',other=await register(r,{name:'Other app',authMethod:'client_secret_basic',redirectUris:otherUri});
+ const zone='company-apps/network-zone',draft={appId:app.id,ranges:['192.0.2.0/28','2001:db8:2::/48']};
+ const admin=async(path,data,status=200)=>{
+  const res=await r.admin(zone+'/'+path,data);
+  assert.equal(res.status,status,await res.clone().text());return res.json();
+ };
+ const authorize=async(options={},client=app,redirect=uri,type='code')=>{
+  const params=new URLSearchParams({client_id:client.clientId,redirect_uri:redirect,response_type:type,scope:'openid email',state:'zone',nonce:'zone-nonce'});
+  const response=await r.call('/oidc/authorize?'+params,{cookie:r.ada,...options});
+  assert.equal(response.status,302,await response.clone().text());
+  const target=new URL(response.headers.get('location'));
+  return type==='code'?target.searchParams:new URLSearchParams(target.hash.slice(1));
+ };
+ const redeem=(code,client=app,redirect=uri)=>tokenRequest(r,{grant_type:'authorization_code',code,redirect_uri:redirect},basicAuth(client.clientId,client.clientSecret));
+ const allowed={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const outside={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.16','x-forwarded-for':'192.0.2.15'}};
+ const unverified={headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const preview=await admin('preview',{...draft,sampleIp:'192.0.2.16'});
+ assert.equal(preview.current.allowed,true);
+ assert.deepEqual(preview.proposed,{allowed:false,rule:'Default deny',reason:'Outside the allowed networks'});
+ assert.equal(preview.invalidatesOidcCodes,true);
+ assert.equal((await r.call('/api/auth/'+zone+'/preview',{method:'POST',data:draft,cookie:r.ada})).status,403);
+ await admin('preview',{...draft,ranges:['192.0.2.0/33']},400);
+ await admin('publish',draft,409);
+ const before=(await authorize(unverified)).get('code');
+ assert.ok(before,'draft is read-only');
+ const otherCode=(await authorize(unverified,other,otherUri)).get('code');
+ await admin('publish',{...draft,digest:preview.digest});
+ assert.equal((await (await redeem(before)).json()).error,'invalid_grant');
+ assert.equal((await redeem(otherCode,other,otherUri)).status,200,'publishing affects only the selected app');
+ const workerRequest={edgeAddressVerified:true,headers:{...allowed.headers,'cf-worker':'example.com'}};
+ for(const source of [outside,unverified,workerRequest,{edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15, 192.0.2.8'}}]){
+  const result=await authorize(source);
+  assert.equal(result.get('error'),'access_denied');assert.equal(result.get('code'),null);assert.equal(result.get('state'),'zone');
+  const implicit=await authorize(source,app,uri,'id_token');
+  assert.equal(implicit.get('error'),'access_denied');assert.equal(implicit.get('id_token'),null);
+ }
+ const request=new URLSearchParams({client_id:app.clientId,redirect_uri:uri,response_type:'code',scope:'openid'});
+ const resume=async source=>{
+  const begin=await r.call('/oidc/authorize?'+request,allowed);
+  assert.equal(begin.status,303);
+  const returnTo=new URL(begin.headers.get('location'),r.origin).searchParams.get('returnTo');
+  const binding=begin.headers.get('set-cookie').split(';')[0];
+  const response=await r.call(returnTo,{...source,cookie:r.ada+'; '+binding});
+  assert.equal(response.status,302);
+  return new URL(response.headers.get('location')).searchParams;
+ };
+ assert.equal((await resume(outside)).get('error'),'access_denied','resuming checks the current network');
+ assert.ok((await resume(allowed)).get('code'));
+ assert.ok((await authorize(allowed,app,uri,'id_token')).get('id_token'));
+ const code=(await authorize(allowed)).get('code');assert.ok(code);
+ const token=await redeem(code);
+ assert.equal(token.status,200,'an RP can redeem from its server without browser ingress evidence');
+ const tokens=await token.json();
+ const jwks=createLocalJWKSet(await (await r.call('/oidc/jwks')).json());
+ const {payload}=await jwtVerify(tokens.id_token,jwks,{issuer:r.origin,audience:app.clientId});
+ assert.equal(payload.email,'ada@example.com');
+ const issuanceCount=async()=> (await r.db.prepare("SELECT count(*) AS n FROM auth_activity WHERE event='id_token_issued' AND subject_id=?").bind(app.id).first()).n;
+ assert.equal(await issuanceCount(),1,'successful code redemption appears in Activity');
+ assert.equal((await (await redeem(code)).json()).error,'invalid_grant','the code has one winner');
+ const stale=(await authorize(allowed)).get('code');
+ const next={appId:app.id,ranges:['2001:db8:2::/48']};
+ const nextPreview=await admin('preview',next);
+ const otherDraft={appId:app.id,ranges:['203.0.113.0/24']};
+ const otherPreview=await admin('preview',otherDraft);
+
+ // The hook runs after the code is consumed but before Auth returns tokens.
+ const edge=await hookServer(t);
+ r.edges=edge.edges;
+ const hook=await r.admin('hooks/register',{point:'token',appId:app.id,url:'https://hooks.example.com/zone-change',timeoutMs:10000});
+ assert.equal(hook.status,201);
+ let entered,release;
+ const started=new Promise(done=>{entered=done;}),held=new Promise(done=>{release=done;});
+ edge.responses.set('/zone-change',async()=>{entered();await held;return {body:{claims:{}}};});
+ const raceCode=(await authorize(allowed)).get('code'),pending=redeem(raceCode);
+ try {
+  await Promise.race([started,pending.then(response=>assert.fail(`Redemption finished before the token hook with status ${response.status}`))]);
+  await admin('publish',{...next,digest:nextPreview.digest});
+ } finally {
+  release();
+ }
+ const refused=await pending;
+ assert.equal(refused.status,400);
+ assert.deepEqual(await refused.json(),{error:'invalid_grant'});
+ assert.equal(await issuanceCount(),1,'the refused redemption does not record issuance');
+ await admin('publish',{...otherDraft,digest:otherPreview.digest},409);
+ assert.equal((await (await redeem(stale)).json()).error,'invalid_grant');
+ assert.equal((await authorize(allowed)).get('error'),'access_denied');
+ const model=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.deepEqual(model.companyApps.find(a=>a.id===app.id).networkZone.ranges,next.ranges);
+ const foreign=await r.admin('organizations/create',{name:'Independent zone employer'});
+ assert.equal(foreign.status,201);
+ const prefix='/org/'+(await foreign.json()).id;
+ const tenant={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ const tenantOwner=await registerPasskey(tenant,await emailSession(tenant,'owner@example.com'));
+ const scoped=(path,data,cookie=tenantOwner.cookie)=>tenant.call('/api/auth/'+path,{method:'POST',data,cookie});
+ assert.equal((await scoped(zone+'/publish',draft,r.owner.cookie)).status,401);
+ assert.equal((await scoped(zone+'/preview',draft)).status,404,'a foreign admin cannot preview the root app');
+ const tenantAppResponse=await scoped('company-apps/create',{name:'Tenant payroll',entityId:'https://tenant-payroll.example.com',acsUrl:'https://tenant-payroll.example.com/acs',idpInitiated:true});
+ assert.equal(tenantAppResponse.status,201);
+ const tenantApp=await tenantAppResponse.json(),tenantDraft={appId:tenantApp.id,ranges:draft.ranges};
+ const tenantPreview=await (await scoped(zone+'/preview',tenantDraft)).json();
+ assert.equal((await scoped(zone+'/publish',{...tenantDraft,digest:tenantPreview.digest})).status,200);
+ const tenantPerson=(await (await tenant.call('/api/auth/me',{cookie:tenantOwner.cookie})).json()).user;
+ assert.equal((await scoped('company-apps/assign',{appId:tenantApp.id,principalType:'person',principalId:tenantPerson.id})).status,200);
+ const tenantLaunch='/saml/launch/'+tenantApp.id;
+ assert.equal((await tenant.call(tenantLaunch,{...allowed,cookie:tenantOwner.cookie})).status,200);
+ assert.equal((await tenant.call(tenantLaunch,{...unverified,cookie:tenantOwner.cookie})).status,403);
+ const tenantModel=await (await tenant.call('/api/auth/company-apps',{cookie:tenantOwner.cookie})).json();
+ assert.deepEqual(tenantModel.companyApps.map(a=>[a.id,a.networkZone.ranges]),[[tenantApp.id,draft.ranges]]);
+ const rootModel=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.equal(rootModel.companyApps.some(a=>a.id===tenantApp.id),false);
+ r.now+=11*60000;
+ const staleProof=await r.call('/api/auth/'+zone+'/publish',{method:'POST',data:{...draft,digest:preview.digest},cookie:r.owner.cookie});
+ assert.equal((await staleProof.json()).error,'local_email_step_up_required');
+});

@@ -516,6 +516,12 @@
       "name": "0086_auth_ssh.sql",
       "sha256": "ea4f5fb025656da3731d686a4e580e3264cae73c9820c38a459fab849b59f796",
       "sql": "-- Each organization controls one SSH CA and its own server-group mappings.\nCREATE TABLE auth_ssh_ca (\n id INTEGER PRIMARY KEY CHECK(id=1),\n public_key TEXT NOT NULL,\n sealed_private TEXT NOT NULL\n);\nCREATE TABLE auth_ssh_targets (\n id TEXT PRIMARY KEY,\n name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n group_id TEXT NOT NULL REFERENCES auth_groups(id) ON DELETE CASCADE\n);\nCREATE INDEX auth_ssh_targets_group ON auth_ssh_targets(group_id);\n-- Mapping a group to a server changes the proof required for group decisions.\nCREATE TRIGGER auth_ssh_target_added AFTER INSERT ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\nCREATE TRIGGER auth_ssh_target_removed AFTER DELETE ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0087_auth_network_zones.sql",
+      "sha256": "0a12c8613c7749e306b993bd6f4df0c0adf8ec7bbab41f53b33cd3f7ab845c2d",
+      "sql": "CREATE TABLE auth_network_zones (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n ranges TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n\nCREATE INDEX auth_oidc_codes_client ON auth_oidc_codes(client_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -86,6 +86,21 @@ export async function continuityDrill(t) {
  const invited=await app.post('/api/auth/people/invite',{email:workerEmail,name:'Synthetic continuity worker'},owner.cookie);assert.equal(invited.status,201);
  const worker=await register(runtime,await app.signIn('/app/account',workerEmail));
  const checkRestoredOffboarding=await offboardingArchive(t,app,spare.cookie);
+ const companyApp=await app.post('/api/auth/company-apps/create',{name:'Continuity payroll',entityId:'https://payroll.example.com',acsUrl:'https://payroll.example.com/acs'},owner.cookie);
+ assert.equal(companyApp.status,201);
+ const draft={appId:(await companyApp.json()).id,ranges:['192.0.2.0/24','2001:db8::/32']};
+ const zonePath='/api/auth/company-apps/network-zone';
+ const preview=await app.post(zonePath+'/preview',draft,owner.cookie);
+ assert.equal(preview.status,200);
+ assert.equal((await app.post(zonePath+'/publish',{...draft,digest:(await preview.json()).digest},owner.cookie)).status,200);
+ const readZone=async cookie=>{
+  const response=await app.get('/api/auth/company-apps',{cookie});
+  assert.equal(response.status,200);
+  return (await response.json()).companyApps.find(entry=>entry.id===draft.appId)?.networkZone;
+ };
+ const originalZone=await readZone(owner.cookie);
+ assert.deepEqual(originalZone.ranges,draft.ranges);
+ assert.ok(originalZone.revision);
  const run=async(entry,args,label)=>{
   let result;
   try {result={...(await execute(process.execPath,[entry,...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -105,15 +120,17 @@ export async function continuityDrill(t) {
  await app.pause();const preLossToken=await installRecovery();
  await cli('export','--output','exports/synthetic-auth-12.rer');
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
- let manifest;let rows=0;
+ let manifest;let rows=0;const zones=[];
  for await(const record of fileRecords(join(app.directory,'exports/synthetic-auth-12.rer'))) {
   if(record.kind==='manifest')manifest=record;
   if(record.kind==='part'){
    assert.ok(!JSON.stringify(record.items).includes(preLossToken),'archive carries no emergency token');
    rows+=record.items.filter(item=>item.kind==='row'&&item.table==='oa_operators').length;
+   zones.push(...record.items.filter(item=>item.kind==='row'&&item.table==='auth_network_zones').map(item=>item.row));
   }
  }
  assert.ok(manifest&&rows>=2,'the real archive contains the scoped test accounts');
+ assert.deepEqual(zones,[{app_id:draft.appId,ranges:JSON.stringify(originalZone.ranges),revision:originalZone.revision}]);
  assert.ok(!manifest.tables.some(table=>['auth_sessions','auth_recovery_tokens','auth_signing_keys','auth_saml_keys','auth_settings','auth_scim_connectors'].includes(table.name)),'archive is not live session or private-key authority');
  await app.resume();
  assert.equal((await app.post('/api/auth/recovery/token',{token:preLossToken},worker.cookie)).status,403,'ordinary worker cannot redeem installation recovery');
@@ -146,6 +163,7 @@ export async function continuityDrill(t) {
  const replacement=await register(runtime,restored);
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
  const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
+ assert.deepEqual(await readZone(replacement.cookie),originalZone,'restore keeps the app’s published network ranges and revision');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
  await checkRestoredOffboarding(replacement.cookie);
  t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');

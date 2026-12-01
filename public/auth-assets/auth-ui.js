@@ -102,6 +102,9 @@
     invalid_admin_service_scopes: 'Select at least one supported Admin API scope.',
     invalid_admin_service_jwks: 'Paste a public JWKS containing one to five RS256 or ES256 signing keys. Do not include private key material.',
     invalid_admin_service_resources: 'Enter resource limits as a JSON object with people, groups or apps arrays of IDs. Use ["*"] for all, or [] for none.',
+    invalid_network_zone_ranges: 'Enter up to 100 IPv4 or IPv6 addresses or CIDR ranges.',
+    invalid_network_zone_sample: 'Enter one IPv4 or IPv6 address to test.',
+    network_zone_preview_changed: 'The app or its network zone changed. Preview again before publishing.',
     invalid_admin_service_ips: 'Enter exact IPv4/IPv6 addresses or CIDR ranges, one per line.',
     invalid_admin_service_expiry: 'Choose an expiry in the future, within 365 days.',
     admin_service_conflict: 'This service app or your authority changed. Refresh the page before trying again.',
@@ -511,6 +514,37 @@
       } catch (error) { result.textContent = error.message }
       return
     }
+    const zone = event.target.closest('form[data-network-zone]')
+    if (zone) {
+      event.preventDefault()
+      const values = () => Object.fromEntries(new FormData(zone))
+      const payload = values(), previewButton = zone.querySelector('[data-zone-preview]')
+      const publish = zone.querySelector('[data-zone-publish]'), output = zone.querySelector('[data-zone-result]')
+      previewButton.disabled = publish.disabled = true
+      output.textContent = 'Checking the draft…'
+      try {
+        const preview = await requestJSON(zone.action, payload)
+        const current = values()
+        if (current.ranges !== payload.ranges || current.sampleIp !== payload.sampleIp) return
+        const describe = result => result.allowed ? `Allowed (${result.rule})` : `Denied (${result.reason})`
+        output.textContent = `${preview.addressEvidence}. Current: ${describe(preview.current)}. Draft: ${describe(preview.proposed)}.` +
+          (preview.invalidatesOidcCodes ? ' Publishing cancels outstanding OIDC authorization codes for this app.' : '') +
+          (preview.changed ? '' : ' There are no changes to publish.')
+        publish.disabled = !preview.changed
+        publish.onclick = async () => {
+          previewButton.disabled = publish.disabled = true
+          try {
+            await requestJSON('/api/auth/company-apps/network-zone/publish', { ...payload, digest: preview.digest })
+            window.location.reload()
+          } catch (error) {
+            output.textContent = error.message
+            previewButton.disabled = false
+          }
+        }
+      } catch (error) { output.textContent = error.message }
+      finally { previewButton.disabled = false }
+      return
+    }
     const form = event.target.closest('form[data-auth-action]')
     if (!form) return
     event.preventDefault()
@@ -677,6 +711,10 @@
     }
   })
 
+  document.querySelectorAll('[data-network-zone]').forEach(form => form.addEventListener('input', () => {
+    form.querySelector('[data-zone-publish]').disabled = true
+    form.querySelector('[data-zone-result]').textContent = 'Preview the draft before publishing.'
+  }))
   document.querySelectorAll('[data-mapping-form]').forEach(form => form.addEventListener('input', () => { form.querySelector('[data-mapping-save]').disabled = true }))
   document.querySelector('[data-ssh-options]')?.addEventListener('input', () => {
     const issue = document.querySelector('[data-ssh-issue]')

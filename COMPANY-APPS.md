@@ -2,6 +2,14 @@
 
 Administrators connect the company's SaaS and internal apps on **Apps** (`/app/apps`). Every write there needs a passkey administrator with a fresh email confirmation, like all Auth administration; publishing a new SAML signing certificate is the owner's. Access is decided by **assignment**: a person, or a group they belong to, assigned to the app, while the person is active. Unassigned people get no assertion, code or token, and removing an assignment ends access at the next sign-in. Apps added for RER linking (LINKING.md) are separate and keep their strict profile.
 
+## Network zones
+
+In **Apps**, open an app's **Network zone** and enter an IPv4 or IPv6 CIDR range or individual address on each line. **Preview network zone** compares the published and draft decisions for an optional sample address or your verified browser address. **Publish network zone** applies that preview to the app. An empty list restores unrestricted sign-in.
+
+A restricted app needs a client address verified at Cloudflare Worker ingress. Auth denies requests with missing or invalid address evidence, including requests from the local listener and Cloudflare Worker subrequests. A sample address is for preview only. Auth checks the address when a person opens the app from the launcher, completes SAML sign-in or authorizes an OpenID Connect app. **Activity** shows the matched allowlist entry or the default deny rule, plus the reason and policy revision.
+
+Publishing a changed zone cancels outstanding OIDC authorization codes for that app. Its server still exchanges a fresh code from its own network. Offline OIDC consent rechecks the browser address, and refresh grants for restricted apps require a verified address in the zone. Publishing applies to new authorization and token issuance. Sessions already established at the app follow the app's own session policy.
+
 ## SAML 2.0 identity provider
 
 | | |

@@ -4,7 +4,7 @@ import {recheckIssuance} from '../hooks/fences.mjs';
 import {computedValues} from '../mapping/program.mjs';
 // The SAML Response Auth sends an app: NameID in the app's format, the mapped
 // attributes, signed and encrypted as the app is configured.
-import {one,run,random} from '../core.mjs';
+import {one,random} from '../core.mjs';
 import {pairwiseSubject} from '../keys.mjs';
 import {el,canonical} from './xml.mjs';
 import {signElement,encryptElement} from './signing.mjs';
@@ -59,6 +59,6 @@ export async function signInResponse(ctx,{app,s,acs,inResponseTo,role}) {
  ]);
  if(app.sign!=='response')await signElement(ctx,assertion,app.digest);
  const carried=app.encryption?el('saml:EncryptedAssertion',{},[await encryptElement(canonical(assertion),app.encryption_certificate,app.encryption)]):assertion;
- await run(ctx,'INSERT INTO auth_saml_sessions(session_id,app_id,name_id,name_id_format,session_index,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(session_id,app_id) DO UPDATE SET name_id=excluded.name_id,name_id_format=excluded.name_id_format,ended_at=NULL',s.id,app.id,subject,format,sessionIndex,now);
- return el('samlp:Response',{Destination:acs.url,ID:messageId(),InResponseTo:inResponseTo??undefined,IssueInstant:iso(now),Version:'2.0'},[el('saml:Issuer',{},[idpEntity(ctx)]),el('samlp:Status',{},[el('samlp:StatusCode',{Value:STATUS+'Success'})]),carried]);
+ const element=el('samlp:Response',{Destination:acs.url,ID:messageId(),InResponseTo:inResponseTo??undefined,IssueInstant:iso(now),Version:'2.0'},[el('saml:Issuer',{},[idpEntity(ctx)]),el('samlp:Status',{},[el('samlp:StatusCode',{Value:STATUS+'Success'})]),carried]);
+ return {element,subject,format,sessionIndex,createdAt:now};
 }

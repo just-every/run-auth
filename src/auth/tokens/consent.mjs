@@ -1,3 +1,4 @@
+import {checkNetworkZone,networkZoneGuard} from '../factors/network-zones.mjs';
 import {countryConsentWrite,countryConsentDecision,countryDecisionAudit,countryHistoryWrite} from '../factors/country.mjs';
 import {all,auditDetail,fail,hash,json,one,random,requireSession} from '../core.mjs';
 import {genericClient,SCOPES} from '../oidc-apps/clients.mjs';
@@ -9,7 +10,7 @@ export async function permittedScopes(ctx,profile,personId,scopes) {
  const snapshot=await decisionSnapshot(ctx,profile.api_id,personId),resources=JSON.parse(profile.policy).resources;
  return scopes.every(action=>resources.some(resource=>evaluate(ctx,snapshot,{apiId:profile.api_id,action,resource:resource.id}).allowed));
 }
-export async function offlineAuthorization(ctx,request,s,client,login,country) {
+export async function offlineAuthorization(ctx,request,s,client,login,country,zoneGate) {
  const q=new URL(request.url).searchParams,profile=await profileFor(ctx,client.client_id);
  const refused=error=>{const u=new URL(q.get('redirect_uri'));u.searchParams.set('error',error);if(q.has('state'))u.searchParams.set('state',q.get('state'));u.searchParams.set('iss',ctx.issuer??ctx.origin);return new Response(null,{status:302,headers:{location:u.href,'cache-control':'no-store'}});};
  const scopes=[...new Set((q.get('scope')||'').split(' ').filter(Boolean))],apiScopes=scopes.filter(scope=>!SCOPES.includes(scope)&&scope!=='offline_access');
@@ -19,7 +20,7 @@ export async function offlineAuthorization(ctx,request,s,client,login,country) {
  const name=String(q.get('device_name')||'').trim();if(!name||name.length>120)return refused('invalid_request');
  const id=random();
  const [created]=await ctx.db.batch([
-  ctx.db.prepare(`INSERT INTO auth_refresh_consents(id,client_id,person_id,session_id,person_version,profile_revision,api_revision,app_version,redirect_uri,challenge,nonce,state,scopes,api_scopes,jkt,device_name,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${country.guard.clause}`).bind(id,client.client_id,s.person_id,s.id,s.person_version,profile.revision,profile.api_revision,profile.app_version,q.get('redirect_uri'),q.get('code_challenge'),q.get('nonce'),q.get('state'),JSON.stringify(scopes.filter(scope=>SCOPES.includes(scope))),JSON.stringify(apiScopes),q.get('dpop_jkt'),name,ctx.now(),ctx.now()+600000,...country.guard.args),
+  ctx.db.prepare(`INSERT INTO auth_refresh_consents(id,client_id,person_id,session_id,person_version,profile_revision,api_revision,app_version,redirect_uri,challenge,nonce,state,scopes,api_scopes,jkt,device_name,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${country.guard.clause} AND ${zoneGate.clause}`).bind(id,client.client_id,s.person_id,s.id,s.person_version,profile.revision,profile.api_revision,profile.app_version,q.get('redirect_uri'),q.get('code_challenge'),q.get('nonce'),q.get('state'),JSON.stringify(scopes.filter(scope=>SCOPES.includes(scope))),JSON.stringify(apiScopes),q.get('dpop_jkt'),name,ctx.now(),ctx.now()+600000,...country.guard.args,...zoneGate.args),
   ...(country.detail?[countryConsentWrite(ctx,id,s,login)]:[]),
  ]);
  if(!created.meta.changes)return refused('access_denied');
@@ -43,9 +44,12 @@ export async function decideConsent(ctx,request,data) {
   await countryDecisionAudit(ctx,s,client.app_id,country);
   fail('consent_authority_changed',409);
  }
- const gate=country?.guard??{clause:'1',args:[]};
+ const zone=approved?await checkNetworkZone(ctx,s,client.app_id,'OIDC offline consent'):null;
+ if(zone&&!zone.allowed)fail('app_network_zone_denied',403);
+ const countryGate=country?.guard??{clause:'1',args:[]};
+ const zoneGate=zone?networkZoneGuard(client.app_id,zone.revision):{clause:'1',args:[]};
  const results=await ctx.db.batch([
-  ctx.db.prepare(`UPDATE auth_refresh_consents SET decided_at=?,approved_at=? WHERE id=? AND decided_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_sessions live JOIN oa_operators p ON p.id=live.person_id WHERE live.id=? AND live.person_id=? AND live.person_version=p.version AND p.version=? AND p.status='active' AND live.revoked_at IS NULL AND live.expires_at>?) AND ${gate.clause}`).bind(now,approved?now:null,row.id,now,s.id,s.person_id,s.person_version,now,...gate.args),
+  ctx.db.prepare(`UPDATE auth_refresh_consents SET decided_at=?,approved_at=? WHERE id=? AND decided_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM auth_sessions live JOIN oa_operators p ON p.id=live.person_id WHERE live.id=? AND live.person_id=? AND live.person_version=p.version AND p.version=? AND p.status='active' AND live.revoked_at IS NULL AND live.expires_at>?) AND ${countryGate.clause} AND ${zoneGate.clause}`).bind(now,approved?now:null,row.id,now,s.id,s.person_id,s.person_version,now,...countryGate.args,...zoneGate.args),
   ...(approved?[ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at,refresh_consent_id) SELECT ?,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,?,id FROM auth_refresh_consents WHERE id=? AND changes()=1 AND approved_at=?`).bind(await hash(code),now+60000,row.id,now),...countryHistoryWrite(ctx,s,country,'changes()=1')]:[]),
  ]);
  if(!results[0].meta.changes)fail('consent_expired_or_used',409);

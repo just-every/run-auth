@@ -134,6 +134,28 @@ test('company apps journey: the owner adds a SAML app from its metadata, an Open
  await expect(page.locator('section[aria-labelledby="bookmarks-heading"]')).toContainText('Team handbook');
  // Preview and save computed mappings in the existing app setup panel.
  const expenses=page.locator('section[aria-labelledby^="company-app-"]',{has:page.getByRole('heading',{name:'Expenses',exact:true})});
+ // Preview and publish a network zone in Apps, see the refusal in Activity, then clear it.
+ const network=expenses.locator('details').filter({has:page.locator('[data-network-zone]')});
+ await network.locator('summary').click();
+ const zone=network.locator('[data-network-zone]'),ranges=zone.getByLabel(/^Allowed IPv4/);
+ const sample=zone.getByLabel('Sample IP address (optional)');
+ const previewZone=zone.getByRole('button',{name:'Preview network zone'}),publishZone=zone.getByRole('button',{name:'Publish network zone'});
+ await ranges.fill('192.0.2.0/24');await sample.fill('198.51.100.10');
+ await previewZone.click();
+ await expect(zone.getByRole('status')).toContainText('Draft: Denied (Outside the allowed networks)');
+ await sample.fill('192.0.2.10');await expect(publishZone).toBeDisabled();
+ await previewZone.click();await expect(zone.getByRole('status')).toContainText('Draft: Allowed (192.0.2.0/24)');
+ await publishZone.click();await expect(network.locator('summary')).toContainText('1 allowed range');
+ await employeePage.goto(sp.origin+'/login');
+ await expect(employeePage.getByRole('heading',{name:'This network cannot open the app'})).toBeVisible();
+ await page.goto(app.origin+'/app/activity?event=app_network_zone_decision');
+ const deniedZone=page.locator('.activity-row',{hasText:'App Network Zone Decision'}).first();
+ await expect(deniedZone).toContainText('Matched Rule: Default deny');await expect(deniedZone).toContainText('Client address unverified');
+ await page.goto(app.origin+'/app/apps');await network.locator('summary').click();
+ await expect(ranges).toHaveValue('192.0.2.0/24');await ranges.fill('');
+ await previewZone.click();await expect(zone.getByRole('status')).toContainText('Draft: Allowed (No network restriction)');
+ await publishZone.click();await expect(network.locator('summary')).toContainText('Unrestricted');
+
  await expenses.locator('[data-mapping] summary').click();
  const mapping=expenses.locator('[data-mapping-form]');
  const program={language:1,nameId:{expression:{op:'lower',args:[{op:'concat',args:[{field:'first_name'},'.',{field:'last_name'}]}]},unique:true},saml:{role:{op:'if',args:[{op:'inGroup',args:['Finance']},'approver','reader']}}};

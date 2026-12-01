@@ -1,4 +1,5 @@
 import {trustedCountry} from './factors/country.mjs';
+import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factors/network-zones.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
@@ -156,6 +157,7 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(path===NETWORK_ZONE_PATH+'/preview'||path===NETWORK_ZONE_PATH+'/publish')return await networkZoneAction(ctx,request,data,path.endsWith('/publish'));
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);
@@ -242,7 +244,7 @@ export function createAuthRuntime(options) {
  if(options.mail&&options.mailProvider!=='none')root.mail=(message,store)=>sendDelivery({...root,db:store?.db??root.db},message,prepared=>options.mail(prepared,store));
  const select=async request=>{
   const selected=organizationRequest(request),id=options.organizationId??selected.id;
-  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request),requestCountry:trustedCountry(root,request)}};
+  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request),requestCountry:trustedCountry(root,request),clientNetworkAddress:clientNetworkAddress(root,request)}};
  };
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
