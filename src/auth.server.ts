@@ -7,8 +7,7 @@ import { operatorMail } from './mail.server.mjs'
 import { createD1DevelopmentOutbox, createDevelopmentOutboxHandler } from './modules/mail/src/development/index.mjs'
 import { createAuthRuntime, type AuthRuntimeOptions } from './auth/index.mjs'
 import { renderAuthPage, renderNotFoundPage, renderSignInPage, type AuthPage } from './ui/index'
-import { brandingFor, brandingStylesheetPath } from './auth/branding.mjs'
-import { brandingCss } from './ui/branding'
+import { brandingFor, brandingStylesheetPath, authBrandingStylesheetPath } from './auth/branding.mjs'
 import { pageAvailable } from './ui/shell'
 import { escape, localReturnTo } from './ui/helpers'
 import { isDisplayLanguage, previewLanguageCookie, type DisplayLanguage } from './auth/display-language.mjs'
@@ -16,8 +15,8 @@ import { displayCopy } from './ui/display-language'
 import { session } from './auth/core.mjs'
 import { FRAME_SOURCES, framedPage } from './auth/page-frame.mjs'
 import { mailOffOwnerSignIn, OWNER_SIGNIN_PATH } from './owner-signin.server'
-import branding from './branding.json'
 
+const branding = brandingFor()
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
 export interface Bindings {
  ASSETS?: Fetcher
@@ -58,7 +57,10 @@ export interface Bindings {
  MAIL_ACCOUNT_ID?: string
 }
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
-export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+export const authConfig = (env: Bindings): AuthConfig => {
+ const brand = brandingFor(env.AUTH_ORGANIZATION_ID)
+ return ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: brand.name, accentColor: brand.primaryColor, signInPath: '/signin', theme: theme.href } })
+}
 export function operatorAuth(env: Bindings) {
  return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
@@ -88,7 +90,7 @@ const cardDocument = (title: string, line: string, action: { href: string; label
 // An address outside the app that nothing answers.
 export const notFoundDocument = (request: Request, response: Response): Response =>
  response.status === 404 && ['GET', 'HEAD'].includes(request.method) && response.headers.get('content-type')?.includes('text/html')
-  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${branding.name}` }, 404, request.method)
+  ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: `Back to ${brandingFor().name}` }, 404, request.method)
   : response
 const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure', 'ssh'])
 
@@ -122,13 +124,13 @@ export async function authResponse(request: Request, original: Bindings, executi
  // Base claims the owner, but never authorizes Auth administration or enrollment.
  if (['/auth/bootstrap', '/auth/session', '/auth/signout'].includes(path)) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
  const ownsIdentity = path.startsWith('/auth/') || path.startsWith('/oidc/') || path.startsWith('/saml/') || path.startsWith('/api/auth/') || ['/.well-known/openid-configuration', '/.well-known/rer-provider', '/.well-known/rer-dependencies'].includes(path)
- const ownsPage = path === brandingStylesheetPath || path === '/' || path === '/signin' || path === '/privacy' || path === '/setup' || path === '/app' || path.startsWith('/app/')
+ const ownsPage = path === brandingStylesheetPath || path === authBrandingStylesheetPath || path === '/' || path === '/signin' || path === '/privacy' || path === '/setup' || path === '/app' || path.startsWith('/app/')
  if (!ownsIdentity && !ownsPage) return null
  if (url.origin !== env.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== url.host.toLowerCase())) return new Response(null, { status: 403, headers: privateHeaders })
- if (path === brandingStylesheetPath) {
-  if (env.AUTH_ORGANIZATION_ID) return devNotFound()
+ if (path === brandingStylesheetPath || path === authBrandingStylesheetPath) {
+  if (env.AUTH_ORGANIZATION_ID || path === authBrandingStylesheetPath && !brandingFor().styles) return devNotFound()
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
-  return new Response(request.method === 'HEAD' ? null : brandingCss, { headers: { ...privateHeaders, 'content-type': 'text/css; charset=utf-8' } })
+  return new Response(request.method === 'HEAD' ? null : brandingFor().styles, { headers: { ...privateHeaders, 'content-type': 'text/css; charset=utf-8' } })
  }
  if (path === OWNER_SIGNIN_PATH) return env.MAIL_PROVIDER === 'none' ? await mailOffOwnerSignIn(request, env, authConfig(env)) : devNotFound()
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))

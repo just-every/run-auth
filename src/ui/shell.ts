@@ -55,7 +55,7 @@ export const pageCopy: Record<AuthPage, { title: string; subtitle: string }> = {
   'move-in': { title: 'Move people in', subtitle: 'Stage a directory export, review it, then admit people as invitations.' },
   agents: { title: 'Agents', subtitle: 'Let an agent prepare administration; a person approves each change.' },
   apps: { title: 'Apps', subtitle: 'Review apps connected to this issuer.' },
-  methods: { title: 'Sign-in methods', subtitle: 'Manage the ways you sign in to Auth.' },
+  methods: { title: 'Sign-in methods', subtitle: 'Manage your passkeys and other ways to sign in.' },
   ssh: { title: 'SSH access', subtitle: 'Get a ten-minute certificate for an assigned Linux server group.' },
   activity: { title: 'Activity', subtitle: 'Review recent account and issuer events.' },
   account: { title: 'My account', subtitle: 'Manage your personal sign-in and recovery settings.' },
@@ -84,10 +84,10 @@ const tenantName = (model: AuthPageModel, host: string): string => {
 }
 
 // The signed-in person at the foot of the menu, with the only places to end a session.
-const ownerBlock = (model: AuthPageModel): string => {
+const ownerBlock = (model: AuthPageModel, branding: ReturnType<typeof brandingFor>): string => {
   const user = model.user ?? model.me
   if (!user) return ''
-  const everywhere = actionUnavailable(model, 'account.signout-everywhere') ? '' : `<button class="quiet-button" type="button" data-open-dialog="signout-everywhere-dialog">Sign out everywhere</button><dialog class="toolbar-dialog" id="signout-everywhere-dialog" aria-labelledby="signout-everywhere-title"><h2 id="signout-everywhere-title">Sign out everywhere?</h2><p>This ends every Auth session for your account and signs you out of your linked apps.</p><form method="post" action="/api/auth/signout-everywhere" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Sign out everywhere</button></div></form></dialog>`
+  const everywhere = actionUnavailable(model, 'account.signout-everywhere') ? '' : `<button class="quiet-button" type="button" data-open-dialog="signout-everywhere-dialog">Sign out everywhere</button><dialog class="toolbar-dialog" id="signout-everywhere-dialog" aria-labelledby="signout-everywhere-title"><h2 id="signout-everywhere-title">Sign out everywhere?</h2><p>This ends every ${escape(branding.name)} session for your account and signs you out of your linked apps.</p><form method="post" action="/api/auth/signout-everywhere" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Sign out everywhere</button></div></form></dialog>`
   return `<section class="owner" aria-label="Signed in as ${escape(fullName(user))}"><div class="owner-person"><span class="initials">${escape(initials(user.name) || '•')}</span><div><strong data-person-name>${escape(fullName(user))}</strong><span class="data-meta" title="${escape(user.email)}">${escape(user.email)}</span></div></div><div class="owner-actions"><form method="post" action="/api/auth/signout" data-auth-action data-redirect="/signin">${csrfField(model.csrf)}<button class="secondary-button" type="submit">Sign out</button></form>${everywhere}</div></section>`
 }
 
@@ -102,5 +102,5 @@ export const renderShell = (model: AuthPageModel, page: AuthPage | 'not-found', 
   const accountBadge = user
     ? `<a class="initials account-initials" data-tooltip="My account" href="/app" aria-label="My account">${escape(initials(user.name) || '•')}</a>`
     : ''
-  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — ${brand.name}`, brand)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup('a', undefined, brand)}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
+  return `<!doctype html><html lang="en"><head>${documentHead(`${copy.title} — ${brand.name}`, brand)}</head><body>${iconDefinitions}<div class="app" data-auth-page="${page}"><aside class="sidebar"><div class="sidebar-top">${brandLockup('a', undefined, brand)}${themeToggle}</div><nav aria-label="Main navigation">${nav}</nav>${ownerBlock(model, brand)}</aside><main class="app-page"><header class="heading"><div><h1>${copy.title}</h1><p class="subtitle">${copy.subtitle}</p></div><div class="heading-tools">${themeToggle}${tenantName(model, host)}${accountBadge}</div></header><div class="page-content"><div class="notice-list">${modelNotices(model)}<div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${content}</div></main></div><span class="visually-hidden" id="auth-page-title">${copy.title}</span></body></html>`
 }

@@ -89,6 +89,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),primary=page;
+ await page.clock.install();
  page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(30000);
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
@@ -116,7 +117,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
- await page.getByText('Define an attribute',{exact:true}).click();
+ await page.getByRole('button',{name:'Define directory field'}).click();
  const attribute=page.locator('[data-directory-attribute]');
  await attribute.getByLabel('Field key').fill('shift_area');
  await attribute.getByLabel('Field label').fill('Shift area');
@@ -124,7 +125,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await attribute.getByLabel('Choices (one per line)').fill('Packing\nShop floor');
  await saved(()=>attribute.getByRole('button',{name:'Save attribute'}).click());
  await expect(page.getByText('Shift area (x.shift_area)')).toBeVisible();
- await page.getByText('Define an attribute',{exact:true}).click();
+ await page.getByRole('button',{name:'Define directory field'}).click();
  await attribute.getByLabel('Field key').fill('shift_area');
  await attribute.getByLabel('Field label').fill('Unintended replacement');
  await attribute.getByLabel('Field type').selectOption('choice');
@@ -182,6 +183,11 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  };
  await updateShift('shop floor');await expect(packing).not.toContainText('erin@northwind.example.com');
  await updateShift('packing');await expect(packing).toContainText('erin@northwind.example.com');
+ const exportLink=page.getByRole('link',{name:'Export all people CSV'});
+ const download=page.waitForEvent('download');
+ await exportLink.click();
+ assert.equal((await download).suggestedFilename(),'auth-people.csv');
+
  // Erin accepts her invitation: the same member, now active.
  const employee=await browser.newContext();
  assert.equal((await employee.request.post(app.origin+'/auth/identity/email/request',{data:{email:'erin@northwind.example.com'},headers:{origin:app.origin}})).status(),202);
@@ -197,12 +203,31 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
  const groupRow=page.locator('.group-row',{hasText:'Engineering staff'});
  await expect(groupRow).toContainText('Matches the rule: department is Engineering');await expect(groupRow).toContainText('cole@contractors.example.com');
+ assert.equal((await context.request.post(app.origin+'/api/auth/groups/create',{data:{name:'Warehouse closing crew'},headers:{origin:app.origin}})).status(),201);
+ await page.reload();
+ await rule.getByLabel('Group',{exact:true}).selectOption({label:'Warehouse closing crew'});
+ await rule.getByLabel('Where').selectOption({label:'Warehouse shift'});await rule.getByLabel('Value').fill('closing');
+ await rule.getByRole('button',{name:'Preview rule'}).click();
+ await expect(rule.locator('[data-rule-result]')).toContainText('cole@contractors.example.com');
+ await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
+ const closingCrew=page.locator('.group-row',{hasText:'Warehouse closing crew'});
+ await expect(closingCrew).toContainText('cole@contractors.example.com');
+ const closingCsv=async()=>{
+  const response=await context.request.get(app.origin+'/api/auth/directory.csv?f.x.warehouse_shift=closing');
+  assert.equal(response.status(),200);
+  return response.text();
+ };
+ assert.match(await closingCsv(),/"cole@contractors\.example\.com"/);
  // Rename and transfer one: same person, new name and location.
  await row('Cole Reed').getByRole('button',{name:'Edit Cole Reed'}).click();
  const edit=page.locator('#edit-dialog');
  await edit.getByLabel('Name',{exact:true}).fill('Colette Reed');await edit.getByLabel('Location').fill('US');
+ await edit.getByLabel('Warehouse shift').selectOption('weekend');
  await saved(()=>edit.getByRole('button',{name:'Save changes'}).click());
  await expect(row('Colette Reed')).toContainText('Contractor · Engineering · US');
+ await expect(row('Colette Reed')).toContainText('Warehouse shift: weekend');
+ await expect(closingCrew).toContainText('No members');
+ assert.doesNotMatch(await closingCsv(),/"cole@contractors\.example\.com"/);
  // A bulk edit previews who is affected and which groups they leave; applying it moves them.
  const bulk=page.locator('[data-directory-bulk]');
  await bulk.getByLabel('Department is').fill('Engineering');await bulk.getByLabel('Move to department').fill('Platform');
@@ -213,7 +238,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await saved(()=>bulk.getByRole('button',{name:'Apply preview'}).click());
  await expect(row('Erin Park')).toContainText('Employee · Platform · US');await expect(page.locator('.group-row',{hasText:'Engineering staff'})).toContainText('No members');
  // The employee's own profile: she edits her name; then the HR system takes it and the page says so.
- const mine=await employee.newPage();await mine.goto(app.origin+'/app/account');
+ const mine=await employee.newPage();await mine.clock.install();await mine.goto(app.origin+'/app/account');
  await mine.getByLabel('Name',{exact:true}).fill('Erin P. Park');
  await expect(mine.getByText('Saved',{exact:true})).toBeVisible();await mine.reload();
  await expect(mine.getByLabel('Name',{exact:true})).toHaveValue('Erin P. Park');await expect(mine.getByRole('heading',{name:'Erin P. Park'})).toBeVisible();

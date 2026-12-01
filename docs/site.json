@@ -14,6 +14,12 @@
           "title": "Passkeys and email links",
           "file": "sign-in.md",
           "summary": "How people sign in, what administrators need, and what to do about a lost passkey."
+        },
+        {
+          "slug": "adapting-auth",
+          "title": "Adapt Auth for your team",
+          "file": "adapting-auth.md",
+          "summary": "Brand sign-in, add directory fields, export people and configure a rule-based group."
         }
       ]
     },

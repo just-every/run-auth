@@ -9,13 +9,16 @@ import {loadDirectory} from './load.mjs';
 import {planEdits} from './plan.mjs';
 import {applyPlan,onboardPerson} from './apply.mjs';
 import {feedEdits} from './feed.mjs';
-import {filterPeople,searchView,groupsView,attributesView} from './model.mjs';
+import {filterPeople,searchView,groupsView,attributesView,directoryCsv} from './model.mjs';
 import {setRule,changeOwner} from './rules.mjs';
 import {CUSTOM_NAME,SOURCES} from './fields.mjs';
+import {commit} from '../../roles/commit.mjs';
+import {roleGuard} from '../../roles/policy.mjs';
+import {roleState} from '../../roles/state.mjs';
 
 const WRITES=['/directory/onboard','/directory/apply','/directory/edit','/directory/source','/directory/resolve','/directory/attributes','/groups/rule','/groups/owners/add','/groups/owners/remove'];
 export const isDirectoryAction=path=>path==='/directory/preview'||WRITES.includes(path);
-export const DIRECTORY_READS=['/api/auth/directory','/api/auth/directory/groups'];
+export const DIRECTORY_READS=['/api/auth/directory','/api/auth/directory/groups','/api/auth/directory.csv'];
 
 // Edits named one by one, or by a filter with one change for everyone it finds.
 function expand(dir,data) {
@@ -27,11 +30,22 @@ function expand(dir,data) {
 const refused=(plan)=>json({error:'edit_refused',refusals:plan.entries.flatMap(e=>e.refusals.map(r=>`${e.email??e.personId}: ${r}`)),plan},409);
 
 export async function directoryRead(ctx,request,path) {
- await requireSession(ctx,request,true);
- const dir=await loadDirectory(ctx),url=new URL(request.url),p=url.searchParams;
- if(path==='/api/auth/directory/groups')return json({groups:groupsView(dir)});
+ const s=await requireSession(ctx,request,true),p=new URL(request.url).searchParams;
+ if(path==='/api/auth/directory/groups')return json({groups:groupsView(await loadDirectory(ctx))});
  const fields=Object.fromEntries([...p].filter(([k])=>k.startsWith('f.')).map(([k,v])=>[k.slice(2),v]));
- return json({...await searchView(ctx,dir,{q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
+ const filters={q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields};
+ if(path==='/api/auth/directory.csv') {
+  requireLocalEmail(ctx,s);
+  const state=await roleState(ctx,s);
+  if([...p.keys()].some(key=>p.getAll(key).length!==1||
+     (!['q','state','group','conflicts'].includes(key)&&!(key.startsWith('f.')&&state.dir.defs.has(key.slice(2)))))||
+     (p.has('conflicts')&&!['0','1'].includes(p.get('conflicts'))))fail('invalid_directory_export_filter');
+  const {csv,rowCount}=directoryCsv(state.dir,filters);
+  await commit(ctx,s,roleGuard(ctx,s,state),'directory.people.export',null,{rowCount});
+  return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="auth-people.csv"','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
+ }
+ const dir=await loadDirectory(ctx);
+ return json({...await searchView(ctx,dir,{...filters,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
 }
 
 export async function directoryAction(ctx,request,path,data,{notify,additionalGuard}) {

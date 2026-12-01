@@ -25,6 +25,8 @@
 .signin-card .notice-list { margin-top: 20px; }
 .signin-card form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 28px; }
 .signin-card form .primary-button, .signin-card form button { width: 100%; min-height: 52px; margin-top: 8px; border: 0; border-radius: 999px; background: var(--rer-text); color: var(--rer-page); font-weight: 600; font-size: 16px; }
+.signin-card form .primary-button { background: var(--auth-brand-color, var(--rer-text)); color: var(--auth-brand-text, var(--rer-page)); }
+.signin-card form .primary-button:hover { background: var(--auth-brand-hover, var(--rer-text)); }
 .signin-card > .secondary-button { width: 100%; min-height: 52px; font-size: 16px; font-weight: 500; }
 .signin-card .provider-list { display: grid; gap: 12px; margin-top: 28px; }
 .signin-card .provider-form { margin: 0; }

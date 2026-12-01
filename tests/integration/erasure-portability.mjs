@@ -70,6 +70,8 @@ export async function erasurePortability(t) {
  }
  const ownerPasswordLogin=()=>app.post('/auth/identity/password',{email:app.vars.OWNER_EMAIL,password});
  assert.equal((await ownerPasswordLogin()).status,200);
+ await command('directory/attributes',{name:'archive_shift',label:'Archive shift',type:'choice',choices:['day','closing'],visibility:'admin'},201);
+ const retained=await command('directory/onboard',{email:'retained@northwind.example.com',name:'Retained worker',invite:false,set:{'x.archive_shift':'closing'}},201);
  await command('profile/display-language',{language:'es'});
  assert.equal((await app.post('/api/auth/profile/display-language',{language:'ar'},factor.cookie)).status,200);
  const previous={name:'Northwind',welcome:'Welcome to Northwind.'};
@@ -167,6 +169,9 @@ export async function erasurePortability(t) {
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  commandCookie=cookieOf(confirmed);
  const people=await (await app.get('/api/auth/people',{cookie:commandCookie})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email===workerEmail));
+ const directory=await (await app.get('/api/auth/directory?f.x.archive_shift=closing',{cookie:cookieOf(confirmed)})).json();
+ assert.deepEqual(directory.attributes.find(field=>field.key==='x.archive_shift'),{key:'x.archive_shift',label:'Archive shift',type:'choice',choices:['day','closing'],visibility:'admin',employeeEditable:false,standard:false});
+ assert.deepEqual(directory.people.map(person=>[person.id,person.fields['x.archive_shift']]),[[retained.id,{value:'closing',source:'manual',also:[]}]]);
  const publicSignIn=await (await app.get('/signin')).text(),privateMethods=await methods();
  assert.ok(publicSignIn.includes(published.name)&&publicSignIn.includes(published.welcome)&&!publicSignIn.includes(draft.name));
  assert.ok(privateMethods.includes(draft.name)&&privateMethods.includes(draft.welcome));

@@ -143,6 +143,8 @@ test('directory doors need a passkey administrator with fresh email proof; attri
  }
  r.now=Date.now()+11*60000;
  assert.equal((await r.call('/api/auth/directory',{cookie:r.owner.cookie})).status,200);
+ const staleExport=await r.call('/api/auth/directory.csv',{cookie:r.owner.cookie});
+ assert.equal(staleExport.status,403);assert.equal((await staleExport.json()).error,'local_email_step_up_required');
  assert.equal((await r.call('/api/auth/directory/preview',{method:'POST',data:{edits:[{personId:bob,set:{title:'x'}}]},cookie:r.owner.cookie})).status,200);
  const stale=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:bob,set:{title:'x'}},cookie:r.owner.cookie});
  assert.equal(stale.status,403);assert.equal((await stale.json()).error,'local_email_step_up_required');
@@ -155,7 +157,27 @@ test('directory doors need a passkey administrator with fresh email proof; attri
  const refused=await r.admin('directory/edit',{personId:bob,set:{'x.level':'high',title:'Analyst','x.nope':'1',start_date:'2026-02-30'}});
  assert.equal(refused.status,409);assert.deepEqual((await refused.json()).refusals,['bob@example.com: invalid_value:x.level','bob@example.com: unknown_field:x.nope','bob@example.com: invalid_value:start_date']);
  assert.equal((await person(r,'bob@example.com')).fields.title,undefined);
- await admin(r,'directory/edit',{personId:bob,set:{'x.level':'7','x.badge':'Blue',manager:ada}});
+ await admin(r,'directory/edit',{personId:bob,set:{'x.level':'7','x.badge':'Blue',manager:ada,title:'=1+2',department:'Supply, "West"'}});
+ const exportPath='/api/auth/directory.csv?f.x.badge=BLUE';
+ assert.equal((await r.call(exportPath)).status,401);
+ assert.equal((await r.call(exportPath,{cookie:r.ada})).status,403);
+ const roster=await r.call(exportPath,{cookie:r.owner.cookie});
+ assert.equal(roster.status,200);
+ assert.equal(roster.headers.get('cache-control'),'no-store');
+ const csv=await roster.text(),[header,row,end]=csv.split('\r\n');
+ assert.match(header,/"x.badge","x.level"$/);
+ assert.match(row,/"'=1\+2"/);
+ assert.match(row,/"Supply, ""West"""/);
+ assert.match(row,/"blue","7"$/);
+ assert.equal(end,'');
+ for(const filter of ['warehouse_shift=closing','f.x.unknown=blue','conflicts=yes','group=one&group=two']) {
+  const invalid=await r.call('/api/auth/directory.csv?'+filter,{cookie:r.owner.cookie});
+  assert.equal(invalid.status,400);assert.equal((await invalid.json()).error,'invalid_directory_export_filter');
+ }
+ const exports=(await r.db.prepare("SELECT detail FROM auth_role_events WHERE event='directory.people.export'").all()).results;
+ assert.deepEqual(exports.map(row=>JSON.parse(row.detail)),[{rowCount:1}]);
+ const moveIn=await r.admin('move-in/stage',{fileName:'auth-people.csv',exportDate:'2026-12-01',text:csv});
+ assert.equal(moveIn.status,400);assert.equal((await moveIn.json()).error,'directory_csv_is_report');
  const typed=(await person(r,'bob@example.com')).fields;assert.deepEqual([typed['x.level'].value,typed['x.badge'].value,typed.manager.value],['7','blue',ada]);
  assert.match(JSON.stringify(await (await r.admin('directory/edit',{personId:ada,set:{manager:bob}})).json()),/manager_cycle:manager/);
  assert.match(JSON.stringify(await (await r.admin('directory/edit',{personId:ada,set:{manager:'nobody'}})).json()),/manager_not_found:manager/);
@@ -251,7 +273,7 @@ test('scoped help desk separates view and edit, refuses privileged and out-of-gr
  const visible=await (await r.call('/api/auth/roles/people',{cookie:helper.cookie})).json();assert.deepEqual(visible.people.map(p=>p.id).sort(),['ada','bob']);
  assert.equal((await r.call('/api/auth/roles/people?personId=bob',{cookie:helper.cookie})).status,200,'view B succeeds');
  assert.equal((await command({personId:'bob'})).status,403);assert.equal((await r.call('/api/auth/roles/export',{cookie:helper.cookie})).status,403);
- for(const path of ['people','directory','move-in/subjects.csv?batch=foreign'])assert.equal((await r.call('/api/auth/'+path,{cookie:helper.cookie})).status,403,'legacy unscoped read/export remains closed');
+ for(const path of ['people','directory','directory.csv','move-in/subjects.csv?batch=foreign'])assert.equal((await r.call('/api/auth/'+path,{cookie:helper.cookie})).status,403,'unscoped reads and exports remain closed');
  assert.equal((await r.call('/api/auth/people/suspend',{method:'POST',cookie:helper.cookie,data:{personId:'bob'}})).status,403,'direct legacy write closed');
  assert.equal((await r.call('/api/auth/roles/preview',{method:'POST',cookie:helper.cookie,data:{kind:'grant',personId:'bob',roleId:'help-desk',resources:{view:{groups:['*']},edit:{groups:['*']}}}})).status,403,'cannot delegate a wider resource set');
  assert.equal((await command({personId:'ada'})).status,403,'reset requires a verified case even inside edit scope');

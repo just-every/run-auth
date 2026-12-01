@@ -44,6 +44,8 @@ function csvRecords(text) {
  }
  if(!records.length)refuse('file_not_recognised','This file is empty.');
  const headers=records[0].map(h=>h.trim());
+ if(['id','name','email','role','state','kind'].every((key,index)=>headers[index]===key))
+  refuse('directory_csv_is_report','The Auth People CSV is a roster report. To restore an Auth installation, use rer export and rer import with an installation archive.');
  const match=CSV_SOURCES.map(source=>({source,headers:source.normalizeHeader?headers.map(source.normalizeHeader):headers}))
   .find(candidate=>candidate.source.detect(candidate.headers));
  if(!match)refuse('file_not_recognised','Auth cannot recognise this CSV. It reads the user lists exported by Google Workspace, Microsoft Entra, Auth0, Okta (User Accounts report) and JumpCloud with their own column names, or a OneLogin User Details report with User Id, Email, Status and State, or a SAP Export Users CSV with active, userName and emails[0].value.');

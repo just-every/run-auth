@@ -78,27 +78,29 @@ const groupRow = (group: DirectoryGroup): string => {
   return `<div class="data-row group-row"><div><strong>${escape(group.name)}</strong><p class="data-meta">${escape(ruleText(group))}</p>${owners}${apps}${excluded}${members}</div></div>`
 }
 
+export function defineFieldDialog(): string {
+  return `<dialog class="toolbar-dialog directory-dialog" id="define-field-dialog" aria-labelledby="define-field-title"><h2 id="define-field-title">Define directory field</h2><p>Custom fields appear when you onboard and edit a person.</p>
+    <form class="directory-form" method="post" action="/api/auth/directory/attributes" data-directory-attribute>
+      <div class="directory-fields">
+        ${input('attribute-key', 'name', 'Field key', 'text', 'pattern="[a-z][a-z0-9_]{0,31}" aria-describedby="attribute-key-help" required')}
+        ${input('attribute-label', 'label', 'Field label', 'text', 'required', 80)}
+        ${select('attribute-type', 'type', 'Field type', [['text', 'Text'], ['choice', 'Choice'], ['number', 'Number'], ['boolean', 'Yes or no'], ['date', 'Date']])}
+        ${select('attribute-visibility', 'visibility', 'Who can see it', [['admin', 'Administrators'], ['employee', 'Administrators and the person']])}
+        <div class="field" data-attribute-choices hidden><label for="attribute-choices">Choices (one per line)</label><textarea id="attribute-choices" name="choices" rows="4" disabled></textarea></div>
+        <label class="checkbox-row" data-attribute-editable hidden><input type="checkbox" name="employeeEditable" disabled> Let people edit their own value</label>
+        <p data-attribute-error role="alert" hidden></p>
+      </div>
+      <p id="attribute-key-help">Use up to 32 lowercase letters, digits or underscores. Start with a letter. The type and choices are fixed once saved.</p>
+      <div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Save attribute</button></div>
+    </form></dialog>`
+}
+
 function attributePanel(attributes: DirectoryAttribute[]): string {
   const existing = attributes.filter(a => !a.standard)
     .map(a => `<li>${escape(a.label)} (<code>${escape(a.key)}</code>)</li>`).join('')
   return `<section class="panel stacked" aria-labelledby="attributes-heading">
     <div class="panel-header"><div><h2 id="attributes-heading">Directory attributes</h2><p>Custom fields appear when you onboard and edit a person.</p></div></div>
     ${existing ? `<ul>${existing}</ul>` : ''}
-    <details><summary>Define an attribute</summary>
-      <form class="directory-form" method="post" action="/api/auth/directory/attributes" data-directory-attribute>
-        <div class="directory-fields">
-          ${input('attribute-key', 'name', 'Field key', 'text', 'pattern="[a-z][a-z0-9_]{0,31}" aria-describedby="attribute-key-help" required')}
-          ${input('attribute-label', 'label', 'Field label', 'text', 'required', 80)}
-          ${select('attribute-type', 'type', 'Field type', [['text', 'Text'], ['choice', 'Choice'], ['number', 'Number'], ['boolean', 'Yes or no'], ['date', 'Date']])}
-          ${select('attribute-visibility', 'visibility', 'Who can see it', [['admin', 'Administrators'], ['employee', 'Administrators and the person']])}
-          <div class="field" data-attribute-choices hidden><label for="attribute-choices">Choices (one per line)</label><textarea id="attribute-choices" name="choices" rows="4" disabled></textarea></div>
-          <label class="checkbox-row" data-attribute-editable hidden><input type="checkbox" name="employeeEditable" disabled> Let people edit their own value</label>
-          <p data-attribute-error role="alert" hidden></p>
-        </div>
-        <p id="attribute-key-help">Use up to 32 lowercase letters, digits or underscores. Start with a letter. The type and choices are fixed once saved.</p>
-        <button class="primary-button" type="submit">Save attribute</button>
-      </form>
-    </details>
   </section>`
 }
 

@@ -43,6 +43,10 @@ The response returns `key: "x.team_assignment"`. Pass `{"x.team_assignment":"dis
 
 Sources identify people by their own id, bound once and never changed. The admin API `POST /api/auth/directory/source` takes `{source: "hr" | "directory", records: [{sourceId, personId?, email?, fields}]}`; a record whose id is new, even with a matching email, waits for you to say which person it is.
 
+## Custom fields and export
+
+Choose **Define directory field** to add a typed field to onboarding and editing. People rows show the effective value and the search box finds it. With a passkey and a recent email confirmation, **Export all people CSV** downloads a roster report with columns keyed by each field's stable name. See [Adapting Auth](adapting-auth.md) for the API and a worked example.
+
 ## Bulk edits
 
 **Bulk edit** chooses people by state, worker type, department or location, then a change (department, location, title or state). **Preview** lists each person, what changes, the groups and apps they gain or lose, and what is refused. **Apply preview** applies exactly that preview; if the directory moved in between, it asks you to preview again.
