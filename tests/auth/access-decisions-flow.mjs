@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
 import {passkeyPerson,post} from './agents-helpers.mjs';
-import {authenticate} from './webauthn.mjs';
-import {cookieOf} from './runtime.mjs';
+import {authenticate,register} from './webauthn.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
 import {scimServer} from './scim-server.mjs';
 
 const result=async(response,status=200)=>{assert.equal(response.status,status,await response.clone().text());return response.json();};
@@ -139,6 +139,8 @@ export async function twoStepRequestFlow(t) {
  const staleFinal=await decisionProof(r,approver,decision(staleFinalId));
  await result(await editManager('owner'));
  assert.equal((await result(await commit(staleFinal),409)).error,'request_state_changed');
+ await result(await editManager('manager'));
+ assert.equal((await result(await decide(r,approver,decision(staleFinalId)),409)).error,'request_state_changed','restoring the manager does not restore stale approval');
  assert.deepEqual(await grants(),[]);
  await result(await cancel(staleFinalId));
 
@@ -176,6 +178,40 @@ export async function twoStepRequestFlow(t) {
  assert.equal((await launcher()).state,'expired');
  await result(await r.call('/',{action:'maintain'}));
  assert.deepEqual(await grants(),[]);
+}
+export async function employerRequestFlow(t) {
+ const r=await samlInstall(t);
+ const org=await result(await r.admin('organizations/create',{name:'Independent reporting employer'}),201);
+ const prefix='/org/'+org.id;
+ const scoped={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ // Simulate the schema of an employer provisioned before this migration.
+ for(const table of ['auth_request_manager_steps','auth_request_manager_policies']) {
+  await r.db.prepare(`DROP TABLE org_${org.id}_${table}`).run();
+ }
+ const owner=await register(scoped,await emailSession(scoped,'owner@example.com'));
+ scoped.admin=(path,data)=>scoped.call('/api/auth/'+path,post(data,owner.cookie));
+ const activeMember=async email=>{
+  const {id}=await result(await scoped.admin('organizations/invite',{email}),201);
+  return {id,...await register(scoped,await emailSession(scoped,email))};
+ };
+ const manager=await activeMember('manager@example.com'),employee=await activeMember('employee@example.com');
+ const app=await addApp(scoped,{name:'Employer reports',entityId:'https://employer-reports.example.com',acsUrl:'https://employer-reports.example.com/acs',assign:[]});
+ const ownerId=(await result(await scoped.call('/api/auth/me',{cookie:owner.cookie}))).user.id;
+ await result(await scoped.admin('directory/edit',{personId:employee.id,set:{manager:manager.id}}));
+ const policy={appId:app.id,deciderId:'owner',maxDurationMs:60000,requireManager:true};
+ await result(await scoped.admin('requests/policy',policy),400);
+ await result(await scoped.admin('requests/policy',{...policy,deciderId:ownerId}));
+ const {id}=await result(await submitRequest(scoped,employee,{appId:app.id,purpose:'Prepare the report',durationMs:60000}),201);
+ const approval={kind:'request',targetId:id,operation:'approve',reason:'Approve reporting access'};
+ assert.equal((await decide(r,r.owner,approval)).status,404);
+ assert.equal((await scoped.call('/api/auth/requests',{cookie:r.owner.cookie})).status,401);
+ const followup=async actor=>(await result(await scoped.call('/api/auth/followup',{cookie:actor.cookie}))).obligations.find(row=>row.source_id==='access-request:'+id);
+ assert.ok(await followup(manager));
+ await result(await decide(scoped,manager,approval));
+ assert.equal(await followup(manager),undefined);
+ assert.ok(await followup(owner));
+ await result(await decide(scoped,owner,approval));
+ assert.equal((await followup(owner)).state,'completed');
 }
 export async function accessReviewsFlow(t) {
  const r=await samlInstall(t),manager=await passkeyPerson(r,'manager','manager@example.com','member'),alternate=await passkeyPerson(r,'alternate','alternate@example.com','member'),edge=await scimServer(t,'synthetic-auth-9');r.scimServer=edge.url;

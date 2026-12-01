@@ -27,7 +27,7 @@ export interface AccessRequestsModel {
   policies: Array<{ app_id: string; max_duration_ms: number; name: string; require_manager: number; decider_id?: string }>
   canManage: boolean
   meId: string
-  people?: Array<{ id: string; name?: string | null; email?: string }>
+  people?: Array<{ id: string; name?: string | null; email?: string; status?: string }>
   adminApps?: Array<{ id: string; name: string }>
 }
 
@@ -52,7 +52,7 @@ export function requestsPanel(model: { requests?: AccessRequestsModel; csrf?: st
     const saved = policies.get(app.id)
     return `<option value="${escape(app.id)}" data-decider-id="${escape(saved?.decider_id ?? '')}" data-max-duration-minutes="${Math.floor((saved?.max_duration_ms ?? 3600000) / 60000)}" data-require-manager="${Boolean(saved?.require_manager)}">${escape(app.name)}</option>`
   }).join('')
-  const approverOptions = data.people?.map(item => `<option value="${escape(item.id)}"${initialPolicy?.decider_id === item.id ? ' selected' : ''}>${escape(item.name || item.email || item.id)}${item.name && item.email ? ` · ${escape(item.email)}` : ''}</option>`).join('')
+  const approverOptions = data.people?.filter(item => item.status === 'active').map(item => `<option value="${escape(item.id)}"${initialPolicy?.decider_id === item.id ? ' selected' : ''}>${escape(item.name || item.email || item.id)}${item.name && item.email ? ` · ${escape(item.email)}` : ''}</option>`).join('')
   const policy = data.canManage && appOptions && approverOptions ? `<section class="panel stacked" data-access-request-policy><h2>Temporary access policy</h2><p>Choose an app approver and set the longest permitted access period. Changing the policy makes older pending requests stale.</p><form class="directory-form" method="post" action="/api/auth/requests/policy" data-access-form="request-policy">${csrfField(model.csrf)}<div class="directory-fields"><label class="field">App<select name="appId" required>${appOptions}</select></label><label class="field">App approver<select name="deciderId" required><option value="">Select an approver</option>${approverOptions}</select></label><label class="field">Maximum duration in minutes<input name="maxDurationMinutes" type="number" min="1" max="43200" value="${Math.floor((initialPolicy?.max_duration_ms ?? 3600000) / 60000)}" step="1" required></label></div><label class="checkbox-field"><input name="requireManager" type="checkbox"${initialPolicy?.require_manager ? ' checked' : ''}> Require the requester’s manager to approve first</label><button class="secondary-button" type="submit">Save request policy</button><p data-access-result role="status"></p></form></section>` : ''
   const rows = data.requests.map(request => {
     const decision = request.next_decider_id === data.meId && request.person_id !== data.meId ? `<form class="directory-form" method="post" action="/api/auth/decisions/options" data-access-decision="request">${csrfField(model.csrf)}<input type="hidden" name="targetId" value="${escape(request.id)}"><label class="field">Decision reason<input name="reason" required maxlength="500"></label><div class="button-row"><button class="primary-button" type="submit" name="operation" value="approve">Approve request with passkey</button><button class="danger-button" type="submit" name="operation" value="deny">Deny request with passkey</button></div><p data-access-result role="status"></p></form>` : ''

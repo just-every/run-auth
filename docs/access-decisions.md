@@ -41,10 +41,10 @@ With follow-up consent, reminders go to the approver for the current step.
 
 The final approval creates the exact direct assignment and starts its duration.
 A standing direct assignment blocks approval. Expiry removes the exact temporary
-assignment and queues SCIM revocation. If
-another path still grants access, or remote removal cannot be verified, the
+assignment and queues SCIM revocation. If another path still grants access, or
+remote removal cannot be verified, the
 request remains `revocation_pending`. Provider acknowledgment alone never closes
-it. A requester can cancel a pending request; nobody can approve their own.
+it. The requester can cancel a pending request.
 
 The full AUTH-REQUESTS-001 journeys still require security approver routing,
 extension and emergency policies, Slack/Teams carriers, and authorized Salesforce

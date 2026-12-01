@@ -1,14 +1,14 @@
 import {all,one} from '../core.mjs';
 import {itemDrift} from '../reviews/snapshot.mjs';
 import {businessDue} from './calendar.mjs';
-import {nextDeciderSql,pendingRoute,routingColumns,routingJoins} from '../requests/routing.mjs';
+import {managerStepJoin,nextDeciderSql,pendingRoute,routingColumns,routingJoins} from '../requests/routing.mjs';
 
 // These reserved source prefixes are created only by the obligation engine.
 // Existing employer namespaces keep their installed schema and history.
 export const decisionKind=ob=>ob.kind==='app_setup'?(ob.source_id.startsWith('access-request:')?'access_request':ob.source_id.startsWith('review-item:')?'review_item':null):null;
 export const reviewSourceId=ob=>ob.source_id.slice(ob.source_id.indexOf(':')+1);
 export async function decisionCandidates(ctx) {
- return all(ctx,`SELECT 'app_setup' AS kind,'access-request:'||r.id AS source_id,${nextDeciderSql} AS owner_id,r.person_id,r.app_id,r.created_at FROM auth_access_requests r WHERE r.state='pending'
+ return all(ctx,`SELECT 'app_setup' AS kind,'access-request:'||r.id AS source_id,${nextDeciderSql} AS owner_id,r.person_id,r.app_id,r.created_at FROM auth_access_requests r ${managerStepJoin} WHERE r.state='pending'
  UNION ALL SELECT 'app_setup','review-item:'||i.id,i.reviewer_id,i.subject_id,i.app_id,r.created_at FROM auth_review_items i JOIN auth_reviews r ON r.id=i.review_id WHERE r.status='open' AND i.decision IS NULL`);
 }
 export async function decisionSource(ctx,ob) {

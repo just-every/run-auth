@@ -14,17 +14,19 @@ export async function requestsRead(ctx,request) {
   approval.created_at AS manager_approved_at,approval.reason AS manager_approval_reason,${routingColumns}
   FROM auth_access_requests r ${routingJoins} JOIN oa_operators employee ON employee.id=r.person_id
   LEFT JOIN oa_operators decider ON decider.id=${nextDeciderSql}
-  LEFT JOIN auth_decision_operations approval ON approval.id=r.manager_approval_id
+  LEFT JOIN auth_decision_operations approval ON approval.id=step.approval_id
   LEFT JOIN oa_operators approved ON approved.id=approval.actor_id
-  ${admin?'':'WHERE r.person_id=? OR r.decider_id=? OR r.manager_id=?'}
+  ${admin?'':'WHERE r.person_id=? OR r.decider_id=? OR step.manager_id=?'}
   ORDER BY r.created_at DESC,r.id`,...(admin?[]:[s.person_id,s.person_id,s.person_id]));
  const requests=rows.map(row=>{
   const route=row.state==='pending'?pendingRoute(row):null;
-  const {current_revision,current_decider,disabled_at,current_manager,current_manager_version,current_manager_status,manager_approval_version,...record}=row;
+  const {current_revision,current_decider,disabled_at,current_requires_manager,current_manager,current_manager_version,current_manager_status,
+   current_manager_source,current_manager_set_at,manager_source,manager_set_at,manager_approval_version,...record}=row;
   return {...record,next_decider_id:route?.deciderId??null,next_decider_name:route?record.next_decider_name:null,approval_stage:route?.stage??null};
  });
- const policies=await all(ctx,`SELECT p.app_id,p.max_duration_ms,p.require_manager,a.name${admin?',p.decider_id':''}
-  FROM auth_request_policies p JOIN auth_apps a ON a.id=p.app_id WHERE a.disabled_at IS NULL`);
+ const policies=await all(ctx,`SELECT p.app_id,p.max_duration_ms,(m.app_id IS NOT NULL) AS require_manager,a.name${admin?',p.decider_id':''}
+  FROM auth_request_policies p JOIN auth_apps a ON a.id=p.app_id
+  LEFT JOIN auth_request_manager_policies m ON m.app_id=p.app_id WHERE a.disabled_at IS NULL`);
  return json({requests,policies});
 }
 export async function requestAction(ctx,request,path,data) {
@@ -34,12 +36,17 @@ export async function requestAction(ctx,request,path,data) {
   const app=await one(ctx,'SELECT id FROM auth_apps WHERE id=? AND disabled_at IS NULL',String(data.appId??''))??fail('app_not_found',404),decider=await one(ctx,"SELECT id FROM oa_operators WHERE id=? AND status='active'",String(data.deciderId??''))??fail('decider_not_found');
   const duration=Number(data.maxDurationMs);if(!Number.isSafeInteger(duration)||duration<60000||duration>30*86400000)fail('invalid_request_duration');
   if(data.requireManager!==undefined&&typeof data.requireManager!=='boolean')fail('invalid_request_policy');
-  const g=authority(ctx,s,['owner','admin']),result=await ctx.db.prepare(`INSERT INTO auth_request_policies(app_id,decider_id,max_duration_ms,updated_by,updated_at,require_manager)
-   SELECT ?,?,?,?,?,? WHERE ${g.clause}
-   AND EXISTS(SELECT 1 FROM auth_apps WHERE id=? AND disabled_at IS NULL)
-   AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active')
-   ON CONFLICT(app_id) DO UPDATE SET decider_id=excluded.decider_id,max_duration_ms=excluded.max_duration_ms,
-   updated_by=excluded.updated_by,updated_at=excluded.updated_at,require_manager=excluded.require_manager,revision=auth_request_policies.revision+1`).bind(app.id,decider.id,duration,s.person_id,now,data.requireManager?1:0,...g.args,app.id,decider.id).run();
+  const g=authority(ctx,s,['owner','admin']);
+  const statements=[ctx.db.prepare(`INSERT INTO auth_request_policies(app_id,decider_id,max_duration_ms,updated_by,updated_at)
+    SELECT ?,?,?,?,? WHERE ${g.clause}
+    AND EXISTS(SELECT 1 FROM auth_apps WHERE id=? AND disabled_at IS NULL)
+    AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active')
+    ON CONFLICT(app_id) DO UPDATE SET decider_id=excluded.decider_id,max_duration_ms=excluded.max_duration_ms,
+    updated_by=excluded.updated_by,updated_at=excluded.updated_at,revision=auth_request_policies.revision+1`).bind(app.id,decider.id,duration,s.person_id,now,...g.args,app.id,decider.id)];
+  if(data.requireManager!==undefined)statements.push(ctx.db.prepare(data.requireManager
+    ?'INSERT OR IGNORE INTO auth_request_manager_policies(app_id) SELECT ? WHERE changes()=1'
+    :'DELETE FROM auth_request_manager_policies WHERE app_id=? AND changes()=1').bind(app.id));
+  const [result]=await ctx.db.batch(statements);
   if(!result.meta.changes)fail('session_authority_changed',403);return json({ok:true});
  }
  if(!JSON.parse(s.amr).some(m=>['hwk','passkey'].includes(m)))fail('employee_passkey_required',403);
@@ -64,7 +71,7 @@ export async function requestTarget(ctx,s,{targetId,operation}) {
 export function requestStatements(ctx,s,target,operationId,won,p) {
  const row=target.snapshot.request,now=ctx.now();
  if(target.requestStage==='manager'&&target.operation==='approve')return [
-  p(`UPDATE auth_access_requests SET manager_approval_id=?,manager_approval_version=? WHERE id=? AND ${won.clause}`,
+  p(`UPDATE auth_request_manager_steps SET approval_id=?,approved_version=? WHERE request_id=? AND ${won.clause}`,
    operationId,row.current_manager_version,row.id,...won.args),
  ];
  return [p(`UPDATE auth_access_requests SET state=?,decided_by=?,decided_at=?,reason=?,operation_id=?,expires_at=? WHERE id=? AND state='pending' AND ${won.clause}`,target.operation==='approve'?'approved':'denied',s.person_id,now,target.reason,operationId,target.operation==='approve'?now+row.duration_ms:null,row.id,...won.args),

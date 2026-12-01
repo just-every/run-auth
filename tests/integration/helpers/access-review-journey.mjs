@@ -60,11 +60,11 @@ export async function accessReviewJourney(t) {
  await owner.reload();
  const ownerId=(await(await root.request.get(app.origin+'/api/auth/me')).json()).user.id;
  const policy=owner.locator('[data-access-form="request-policy"]');
- await policy.getByLabel('App',{exact:true}).selectOption(appData.id);
- await policy.getByLabel('App approver').selectOption(ownerId);
+ await policy.locator('[name=appId]').selectOption(appData.id);
+ await policy.locator('[name=deciderId]').selectOption(ownerId);
  await policy.getByRole('checkbox',{name:'Require the requester’s manager to approve first'}).check();
  await saved(owner,()=>policy.getByRole('button',{name:'Save request policy'}).click());
- await policy.getByLabel('App',{exact:true}).selectOption(appData.id);
+ await policy.locator('[name=appId]').selectOption(appData.id);
  await expect(policy.getByRole('checkbox',{name:'Require the requester’s manager to approve first'})).toBeChecked();
  const requestPage=await worker.goto(app.origin+'/app/account');assert.equal(requestPage.status(),200);const catalog=await(await workers.request.get(app.origin+'/api/auth/requests')).json();assert.ok(catalog.policies.some(p=>p.app_id===appData.id));const submission=worker.locator('[data-access-form=request-create]');await submission.locator('[name=appId]').selectOption(appData.id);await submission.getByLabel('App role, if needed').fill('reader');await submission.getByLabel('Purpose',{exact:true}).fill('Reconcile customer migration handover');await submission.getByLabel('Duration in minutes').fill('60');await saved(worker,()=>submission.getByRole('button',{name:'Request temporary access with passkey'}).click());
  const request=(await(await workers.request.get(app.origin+'/api/auth/requests')).json()).requests[0];assert.ok(request);
