@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "tests/auth/security.test.mjs": {
-      "sha256": "82f244370e2c5e43e6a39a7eb946711a8fe2e6ef844c1dfe4a97dfab789b8907",
+      "sha256": "bb0f1849e5e45a7448efadc1be4f50f9a0a5e3acb3bb8f9fa74a2daa5f8d86dd",
       "executable": false
     },
     "tests/auth/signed-token.mjs": {

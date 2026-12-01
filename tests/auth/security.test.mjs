@@ -186,7 +186,7 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
   await command(client,admin.cookie,'automations/save',{id:connection.id,version:0,name:'Department workflow',paths,responseField:'id',trigger:'person.department_changed',department:'Support'},201);
   return connection.id;
  };
- const peerGroup=await command(b,adminB.cookie,'groups/create',{name:'Confidential Northwind'},201);
+ const peerGroup=await command(b,adminB.cookie,'groups/create',{name:'Contoso Automation'},201);
  const automationA=await departmentWorkflow(a,adminA,group.id,personA.id);
  await departmentWorkflow(b,adminB,peerGroup.id,personB.id);
  await command(a,adminA.cookie,'directory/edit',{personId:personA.id,set:{department:'Support'}});
