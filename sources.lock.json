@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "tests/integration/password-browser.test.mjs": {
-      "sha256": "d1043395b6eb82421e4ea3e9158599211cff2fab71ef77b1528e9c2cc96acd9a",
+      "sha256": "c84731773bb55d3410767b4b8d91bb7edfeae5b2c5085e1c3c18ef9f9c10332c",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

@@ -19,16 +19,16 @@ test('workforce password recovery uses a registered passkey, unlocks and replace
   await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
   return {context,page};
  };
- const openEmail=async page=>{
-  await page.goto((await app.link()).href);
+ const openEmail=async(page,prefix='')=>{
+  await page.goto((await app.link(prefix)).href);
   await page.getByRole('button',{name:'Continue to Auth'}).click();
  };
- const confirmEmail=async({context,page},address,returnTo)=>{
-  assert.equal((await post(context,'/auth/identity/email/request',{email:address,returnTo})).status(),202);
-  await openEmail(page);
+ const confirmEmail=async({context,page},address,returnTo,prefix='')=>{
+  assert.equal((await post(context,prefix+'/auth/identity/email/request',{email:address,returnTo})).status(),202);
+  await openEmail(page,prefix);
  };
- const enroll=async page=>{
-  await page.goto(app.origin+'/app/methods');
+ const enroll=async(page,prefix='')=>{
+  await page.goto(app.origin+prefix+'/app/methods');
   const response=page.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'Register a passkey'}).click();
   assert.equal((await response).status(),200);
@@ -133,4 +133,20 @@ test('workforce password recovery uses a registered passkey, unlocks and replace
  await expect(passwordPage.getByText('Development identity, Password',{exact:true})).toBeVisible();
  assert.equal((await post(passwordClient,otherPrefix+base+'/sign-in',{email:employeeEmail,password:newPassword})).status(),403);
  assert.equal((await passwordClient.request.get(app.origin+otherPrefix+'/api/auth/me')).status(),401);
+
+ const otherOwner=await client(),otherEmployee=await client();
+ const otherPassword='Independent harbor 72!';
+ await confirmEmail(otherOwner,app.vars.OWNER_EMAIL,'/app/methods',otherPrefix);
+ await enroll(otherOwner.page,otherPrefix);
+ assert.equal((await post(otherOwner.context,otherPrefix+'/api/auth/factors/password/configure',{enabled:'on'})).status(),200);
+ assert.equal((await post(otherOwner.context,otherPrefix+'/api/auth/organizations/invite',{email:employeeEmail,name:'Independent Employee'})).status(),201);
+ await confirmEmail(otherEmployee,employeeEmail,'/app/methods',otherPrefix);
+ await enroll(otherEmployee.page,otherPrefix);
+ await otherEmployee.page.goto(app.origin+otherPrefix+recoveryPath);
+ assert.equal((await reset(otherEmployee.page,otherPassword)).status(),200);
+ const otherSignIn=password=>post(anonymous,otherPrefix+base+'/sign-in',{email:employeeEmail,password});
+ assert.equal((await otherSignIn(newPassword)).status(),403,'the same email in another enabled employer has its own credential');
+ assert.equal((await otherSignIn(otherPassword)).status(),200);
+ assert.equal((await post(anonymous,base+'/sign-in',{email:employeeEmail,password:otherPassword})).status(),403);
+ assert.equal((await passwordClient.request.get(app.origin+'/api/auth/me')).status(),200,'reset in the isolated employer keeps the root password session');
 });
