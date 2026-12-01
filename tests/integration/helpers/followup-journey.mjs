@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
+import {confirmBrowserEmail} from './refresh-signin.mjs';
 
 export async function followupJourney({app,browser,owner,page,shoot}) {
  const post=(context,path,data)=>context.request.post(app.origin+path,{data,headers:{origin:app.origin}});
@@ -24,6 +25,7 @@ export async function followupJourney({app,browser,owner,page,shoot}) {
  assert.equal((await post(owner,'/api/auth/recovery/cancel',{id:recovery.id})).status(),200);
  await page.reload();await expect(page.locator('[data-followup-panel] article',{hasText:'Recovery'}).locator('[data-followup-state]')).toHaveText('cancelled');
  await shoot('followup-recovery-cancelled',page);
+ await confirmBrowserEmail(app,page,app.vars.OWNER_EMAIL);
  const address='taylor@northwind.example.com';
  assert.equal((await post(owner,'/api/auth/people/invite',{email:address,name:'Taylor Kim'})).status(),201);
  await page.goto(app.origin+'/app/activity');

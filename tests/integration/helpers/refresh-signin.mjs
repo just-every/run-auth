@@ -22,3 +22,10 @@ export async function requestRefreshSignIn(app,page,address,button='Email me a s
  },{timeout:15000,message:'the requested sign-in proof reaches the real outbox'}).toBe(true);
  return link;
 }
+
+export async function confirmBrowserEmail(app,page,address) {
+ await page.goto(app.origin+'/app/methods');
+ await page.goto((await requestRefreshSignIn(app,page,address,'Confirm my email')).href);
+ await page.getByRole('button',{name:'Continue to Auth'}).click();
+ await expect(page).toHaveURL(app.origin+'/app/methods');
+}

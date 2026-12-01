@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
+import {confirmBrowserEmail} from './refresh-signin.mjs';
 
 // All setup uses human public doors; mail is inspected at the gated outbox edge.
 export async function followupRolesJourney(options) {
  for(const [width,fixtureBase] of [[1440,200],[390,300]]) {
+  await confirmBrowserEmail(options.app,options.page,options.app.vars.OWNER_EMAIL);
   const capture=async(name,target,prepare)=>{
    await options.shoot(`${name}-actions-${width}`,target,prepare);
    await target.setViewportSize({width,height:1000});
