@@ -15,12 +15,60 @@ const exportFile=fileURLToPath(new URL('../fixtures/move-in/google-30.json',impo
 const oktaExport=fileURLToPath(new URL('../fixtures/move-in/okta-user-accounts.csv',import.meta.url));
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 
-test('move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes',async t=>{
- const edge=await hookServer(t),providerEdge=await campaignProviderEdge(edge.fetch),sourceEdge=sourceFreshnessEdge(providerEdge.fetch),app=await openApp({upstreamProviders:[providerEdge.provider],outboundService:sourceEdge.fetch});t.after(()=>app.close());await app.claim();
+async function ownerBrowser(t) {
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
- const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();await page.clock.install({time:new Date()});
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ return {browser,context,page};
+}
+
+async function enrollOwner(app,page) {
+ // First owner: browser email link, setup, hardware passkey (as the main journey).
+ await page.goto(app.origin+'/signin?returnTo=%2Fsetup');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/setup');
+ await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
+ await page.goto(app.origin+'/app/methods');
+ const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
+ await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+}
+
+const outbox=async app=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
+
+test('Okta User Accounts CSV uploads and admits a reviewed person without sending mail',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const {context,page}=await ownerBrowser(t);await enrollOwner(app,page);
+ await page.goto(app.origin+'/app/people');
+ await page.getByRole('link',{name:'Move people in'}).click();
+ await page.getByLabel('Export file').setInputFiles(oktaExport);
+ await page.getByLabel('Exported on').fill('2026-11-30');
+ const upload=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ assert.equal((await upload).status(),201);
+ await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
+ await expect(page.getByText(/discards the original status text.*status-change date/)).toBeVisible();
+ const review=page.getByRole('region',{name:'Staged people table'});
+ await expect(review.locator('[data-move-in-row]')).toHaveCount(15);
+ await expect(review.getByRole('checkbox',{name:'Admit Noah Wilson'})).not.toBeChecked();
+ await expect(review.getByRole('checkbox',{name:'Admit Tobias Fischer'})).not.toBeChecked();
+ await expect(review.getByText('Active status unconfirmed')).toHaveCount(2);
+ await expect(review.getByRole('checkbox',{name:'Admit Élodie Dubois'})).not.toBeChecked();
+ const silvia=review.getByRole('checkbox',{name:'Admit Silvia "Sil" Moreno, Jr.'});
+ await expect(silvia).toBeChecked();
+ for(const checkbox of await review.locator('input[name=rows]:enabled').all())await checkbox.uncheck();
+ await silvia.check();
+ const oktaMail=await outbox(app);
+ await page.getByRole('button',{name:'Admit selected'}).click();
+ await expect(review.locator('[data-row-status=admitted]')).toHaveCount(1);
+ const oktaPeople=await(await context.request.get(app.origin+'/api/auth/people')).json();
+ assert.ok(oktaPeople.some(person=>person.email==='silvia.moreno@northwind.example.com'&&person.role==='member'&&person.status==='invited'));
+ assert.equal(await outbox(app),oktaMail,'Okta CSV admission sends no mail');
+});
+
+test('move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes',async t=>{
+ const edge=await hookServer(t),providerEdge=await campaignProviderEdge(edge.fetch),sourceEdge=sourceFreshnessEdge(providerEdge.fetch),app=await openApp({upstreamProviders:[providerEdge.provider],outboundService:sourceEdge.fetch});t.after(()=>app.close());await app.claim();
+ const {browser,context,page}=await ownerBrowser(t);await page.clock.install({time:new Date()});
  const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
  page.on('dialog',dialog=>dialog.accept());
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -49,17 +97,9 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
   await page.screenshot({path:join(directory,`move-in-${name}-${width}-${theme}.png`),fullPage:true});
  }await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({colorScheme:'light'});await page.waitForTimeout(250);};
 
- // First owner: browser email link, setup, hardware passkey (as the main journey).
- await page.goto(app.origin+'/signin?returnTo=%2Fsetup');
- await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);await page.getByRole('button',{name:'Email me a sign-in link'}).click();
- await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/setup');
- await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
- await page.goto(app.origin+'/app/methods');
- const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+ await enrollOwner(app,page);
  // One person already in Auth, so the review shows that class.
  assert.equal((await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:'existing@northwind.example.com',name:'Esme Existing'},headers:{origin:app.origin}})).status(),201);
- const outbox=async()=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
 
  // Owner actions are counted from the People page, as an owner would start.
  const actions=[],screens=new Set();const act=label=>actions.push(label);
@@ -74,17 +114,17 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  for(const reason of ['owner_address','existing_person','duplicate_in_file','disabled_at_source','refused_domain','invalid_email'])await expect(review.locator(`[data-move-in-row][data-reasons~="${reason}"]`).first()).toBeVisible();
  await expect(review.locator('input[name=rows]:checked')).toHaveCount(22);
  await expect(page.locator('[data-batch-proof-notice]')).toHaveCount(1);
- const mailBefore=await outbox();
+ const mailBefore=await outbox(app);
  await shoot('review',async width=>{if(width===390)for(const cell of await page.locator('[data-move-in-row] td').all()){const box=await cell.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width,'every review field stays in the mobile viewport');}});
 
  const admittedLoad=page.waitForEvent('load');await page.getByRole('button',{name:'Admit selected'}).click();await admittedLoad;act('Admit selected');
  await expect(review.locator('[data-row-status=admitted]')).toHaveCount(22);
- assert.equal(await outbox(),mailBefore,'admission sends no mail');
+ assert.equal(await outbox(app),mailBefore,'admission sends no mail');
  const invitedResponse=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/invite')),invitedLoad=page.waitForEvent('load');
  await page.getByRole('button',{name:'Send invitations'}).click();act('Send invitations');
  const sent=await invitedResponse;assert.equal(sent.status(),200,await sent.text());assert.deepEqual(await sent.json(),{invited:22,failed:[]});await invitedLoad;
  await expect(review.locator('[data-row-status=invited]')).toHaveCount(22);
- assert.equal(await outbox(),mailBefore+22,'one ordinary invitation per admitted person');
+ assert.equal(await outbox(app),mailBefore+22,'one ordinary invitation per admitted person');
  const people=await(await context.request.get(app.origin+'/api/auth/people')).json();
  assert.equal(people.filter(p=>p.status==='invited'&&p.role==='member').length,23);assert.equal(people.filter(p=>p.role!=='member').length,1);
  const batchUrl=page.url();
@@ -107,32 +147,6 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  await confirmEmail();await migrationJourney({app,edge,browser,owner:context,page,shoot});
  await confirmEmail();await campaignJourney({app,providerEdge,browser,owner:context,page,shoot});
  await confirmEmail();await sourceSetupJourney({app,providerEdge,owner:context,page,shoot,directory,accessible,sourceEdge});
-
- await confirmEmail();
- await page.goto(app.origin+'/app/people');
- await page.getByRole('link',{name:'Move people in'}).click();
- await page.getByLabel('Export file').setInputFiles(oktaExport);
- await page.getByLabel('Exported on').fill('2026-11-30');
- const upload=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
- await page.getByRole('button',{name:'Stage file'}).click();
- assert.equal((await upload).status(),201);
- await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
- await expect(page.getByText(/discards the original status text.*status-change date/)).toBeVisible();
- await expect(review.locator('[data-move-in-row]')).toHaveCount(15);
- await expect(review.getByRole('checkbox',{name:'Admit Noah Wilson'})).not.toBeChecked();
- await expect(review.getByRole('checkbox',{name:'Admit Tobias Fischer'})).not.toBeChecked();
- await expect(review.getByText('Active status unconfirmed')).toHaveCount(2);
- await expect(review.getByRole('checkbox',{name:'Admit Élodie Dubois'})).not.toBeChecked();
- const silvia=review.getByRole('checkbox',{name:'Admit Silvia "Sil" Moreno, Jr.'});
- await expect(silvia).toBeChecked();
- for(const checkbox of await review.locator('input[name=rows]:enabled').all())await checkbox.uncheck();
- await silvia.check();
- const oktaMail=await outbox();
- await page.getByRole('button',{name:'Admit selected'}).click();
- await expect(review.locator('[data-row-status=admitted]')).toHaveCount(1);
- const oktaPeople=await(await context.request.get(app.origin+'/api/auth/people')).json();
- assert.ok(oktaPeople.some(person=>person.email==='silvia.moreno@northwind.example.com'&&person.role==='member'&&person.status==='invited'));
- assert.equal(await outbox(),oktaMail,'Okta CSV admission sends no mail');
 
  assert.deepEqual(errors,[],'no browser runtime errors');
  const measured={owner_actions:actions,owner_action_count:actions.length,screens:[...screens],people_admitted:22,invitations_sent:22};

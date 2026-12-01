@@ -4400,7 +4400,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "0739ee75df51416312b7624355fa659519f9d006339abd8dbd7a6f4ab23f9000",
+      "sha256": "a91a8697cc9e18a44956084c0d24ff1d8bc834c8eeb0182280219fe3bcfa2d42",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {
