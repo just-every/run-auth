@@ -74,7 +74,6 @@ async function followupRolesAtWidth({app,browser,owner,page,shoot,width,fixtureB
  };
  try {
   await page.setViewportSize({width,height:1000});
-  await email(owner,app.vars.OWNER_EMAIL);
   const ownerId=(await body(await owner.request.get(app.origin+'/api/auth/me'))).user.id;
   const manager=await person(1),helpdesk=await person(2),employee=await person(3,false);
   const roleId=`synthetic-auth-${fixtureBase+4}`;

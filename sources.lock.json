@@ -4652,7 +4652,7 @@
       "executable": false
     },
     "tests/integration/helpers/followup-roles-journey.mjs": {
-      "sha256": "31f8324b14e0ecb7f17d1f6547645a18f85b5ae18d7a57d23faa18e5b08d5c3f",
+      "sha256": "a309f357ca5765cb18f5838920ee7af96c280f2949c32729f38d07fc621774a2",
       "executable": false
     },
     "tests/integration/helpers/hr-file-journey.mjs": {
