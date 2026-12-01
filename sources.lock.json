@@ -4308,7 +4308,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "bdd47d583c35c2a1ed08a996b316e7caace380dd0df3b8de57d8cda1c9a9d644",
+      "sha256": "96bcd7286d7243cb01b6c9bea7c1648e6a6b814688a982e50215146ec00c8811",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {

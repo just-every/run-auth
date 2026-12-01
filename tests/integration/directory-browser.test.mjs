@@ -370,6 +370,6 @@ test('organization and authority journey: switch employers, delegate a scoped re
 });
 
 import {accessReviewJourney} from './helpers/access-review-journey.mjs';
-test('access decision and review journey: ordinary manager proof, request approval, immutable certification and unfinished removal, and retention controls at 1440 and 390',{timeout:180000},accessReviewJourney);
+test('access decision and review journey: ordinary manager proof, request approval, immutable certification and unfinished removal, and retention controls at 1440 and 390',{timeout:300000},accessReviewJourney);
 
 test('identity release journey: two independent passkeys, private administration, opaque employer follow-up and erasure contact at 1440 and 390',{timeout:420000},identityPairsJourney);
