@@ -2,6 +2,7 @@ import {fail} from '../core.mjs';
 import {accountEvidence,accountIds,accountTarget,deactivateOrphan,orphanedAccount,orphanGuard} from '../provisioning/orphaned-accounts.mjs';
 
 const EVIDENCE_LIFETIME=10*60*1000;
+const liveBinding=(state,_params,ctx)=>orphanGuard(ctx,state.facts);
 
 export const ORPHAN_KIND={
  target(ctx,data) {
@@ -20,7 +21,8 @@ export const ORPHAN_KIND={
   const {boundState,...reviewed}=facts;
   return reviewed;
  },
- same:(state,params,ctx)=>orphanGuard(ctx,state.facts),
+ filingGuard:liveBinding,
+ same:liveBinding,
  check:({facts})=>!facts?'scim_account_not_bound':facts.assigned?'scim_assignment_present':facts.remote!=='active'?'scim_account_not_verified_active':null,
  effect:(ctx,{facts,observedAt})=>({orphanedAccount:facts?accountEvidence({state:facts,observedAt}):null}),
  expiresAt:(now,state)=>state.observedAt+EVIDENCE_LIFETIME,

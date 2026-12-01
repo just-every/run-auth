@@ -135,6 +135,38 @@ test('orphan review rechecks preparer key custody after a connector read',async 
  assert.equal((await r.db.prepare('SELECT COUNT(*) AS n FROM auth_agent_proposals').first()).n,0);
 });
 
+test('an assignment restored during a SCIM read prevents orphan findings and filing',async t=>{
+ const {r,scim,app,connect}=await provisioned(t,{pushGroups:false});
+ await connect();
+ const assignment={appId:app.id,principalType:'person',principalId:'ada'};
+ const key=await mint(r,r.owner.cookie);
+ const scan=()=>r.call('/api/auth/preparer?view=orphaned-accounts',{headers:{authorization:'Preparer '+key}});
+ const target=JSON.stringify([app.id,'ada']);
+ const fileReview=()=>preparer(r,key,{method:'POST',data:{kind:'deactivate_orphaned_account',target,reason:'Assignment removed'}});
+ assert.equal((await r.admin('company-apps/assign',assignment)).status,200);
+
+ const restoreDuringRead=async()=>{
+  scim.fail(1,503,3600);
+  assert.equal((await r.admin('company-apps/unassign',assignment)).status,200);
+  scim.beforeRequest=async({method})=>{
+   if(method!=='GET')return;
+   scim.beforeRequest=undefined;
+   assert.equal((await r.admin('company-apps/assign',assignment)).status,200);
+  };
+ };
+ await restoreDuringRead();
+ const result=await scan();
+ assert.equal(result.status,200);
+ assert.deepEqual(await result.json(),{orphanedAccounts:[],unverified:1,nextCursor:null});
+
+ await restoreDuringRead();
+ const refused=await fileReview();
+ assert.equal(refused.status,409);
+ assert.deepEqual(await refused.json(),{error:'scim_account_not_verified_active'});
+ assert.equal((await r.db.prepare('SELECT COUNT(*) AS n FROM auth_agent_proposals').first()).n,0);
+ assert.equal(remote(scim,'ada').active,true);
+});
+
 test('an existing isolated employer can file and approve orphan reviews after upgrade while its prior proposals and key scope are preserved',async t=>{
  const r=await openRuntime({legacyAgentProposals:true});t.after(()=>r.close());
  const scim=await scimServer(t);r.scimServer=scim.url;

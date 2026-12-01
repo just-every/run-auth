@@ -44,7 +44,12 @@ async function observe(ctx,row) {
  const connection=await revision(connector);
  if(local.assigned)return {state:{...local,connection,remote:'unchecked'},observedAt:null};
  const remote=await readAccount(ctx,connector,local.remoteId,local.personId);
- return {state:{...local,connection,remote},observedAt:ctx.now()};
+ const observedAt=ctx.now();
+ // The read can outlive the assignment, account binding or connector it
+ // started with. Only publish remote evidence if that snapshot still holds.
+ const guard=localGuard(local,connector);
+ const current=await one(ctx,`SELECT 1 WHERE ${guard.sql}`,...guard.args);
+ return {state:{...local,connection,remote:current?remote:'unverified'},observedAt};
 }
 
 export const orphanedAccount=(ctx,appId,personId)=>one(ctx,`${SELECT} AND b.app_id=? AND b.subject_id=?`,appId,personId).then(row=>observe(ctx,row));
@@ -68,11 +73,9 @@ export async function orphanedAccounts(ctx,cursor) {
  };
 }
 
-// Compare the directory and exact connector in the same SQL statement that
-// makes the approval claim and again immediately before the network write.
-export async function orphanGuard(ctx,state) {
- const connector=await connectorOf(ctx,state.appId);
- if(await revision(connector)!==state.connection)return {sql:'0',args:[],connector:null};
+// Keep the local side of the observation consistent when publishing evidence,
+// filing the proposal, claiming approval and dispatching the network write.
+function localGuard(state,connector) {
  return {
   sql:`EXISTS(SELECT 1 ${FROM} WHERE ${BOUND} AND b.app_id=? AND b.subject_id=? AND b.remote_id=? AND b.state=? AND b.updated_at=?
    AND a.version=? AND p.version=? AND p.email=? AND p.status=? AND e.verified_at=? AND c.base_url=? AND c.sealed_token=?
@@ -80,6 +83,12 @@ export async function orphanGuard(ctx,state) {
   args:[state.appId,state.personId,state.remoteId,state.boundState,state.boundAt,state.appVersion,state.personVersion,state.email,state.personStatus,state.verifiedAt,connector.base_url,connector.sealed_token,connector.created_at,connector.rotated_at],
   connector,
  };
+}
+
+export async function orphanGuard(ctx,state) {
+ const connector=await connectorOf(ctx,state.appId);
+ if(await revision(connector)!==state.connection)return {sql:'0',args:[],connector:null};
+ return localGuard(state,connector);
 }
 
 export async function deactivateOrphan(ctx,state,guard,authority,expiresAt) {

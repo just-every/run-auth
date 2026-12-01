@@ -108,7 +108,8 @@ test('agents journey: mint a key, an agent files a suspension, a person approves
 
  await page.goto(app.origin+'/app/activity');
  await expect(page.locator('[data-activity-detail]',{hasText:'Directory review agent'}).first()).toBeVisible();
- await expect(page.getByText('Agent Proposal Done').first()).toBeVisible();
+ const suspensionEvent=page.locator('.activity-row').filter({has:page.getByText('Target: '+id,{exact:true})});
+ await expect(suspensionEvent.getByText('Agent Proposal Done',{exact:true})).toBeVisible();
  await expect(page.getByText('Service app Northwind access reconciler · Accountable: owner@example.com').first()).toBeVisible();
  await shoot('activity');
  assert.ok(!(await page.content()).includes(key),'Activity never shows the key');

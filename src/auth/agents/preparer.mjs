@@ -60,12 +60,16 @@ export async function storeProposal(ctx,key,kindName,target,params,reason,guard=
   if(!guard)await requireLiveKey(ctx,key);
   fail(refusal,409);
  }
+ const targetGuard=kind.filingGuard?await kind.filingGuard(state,params,ctx):{sql:'1',args:[]};
  const id=random().slice(0,22),effect=await kind.effect(ctx,state,params),stateDigest=await digest(state,kind),now=ctx.now();
  const writeGuard=guard??keyAuthority(ctx,key);
- const stored=await ctx.db.prepare(`INSERT INTO auth_agent_proposals(id,key_id,kind,target,params,reason,effect,target_state,state_digest,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${writeGuard.clause}`)
-  .bind(id,key.id,kindName,target,JSON.stringify(params),reason,JSON.stringify(effect),JSON.stringify(state),stateDigest,now,kind.expiresAt?.(now,state)??now+PROPOSAL_LIFETIME,...writeGuard.args).run();
+ const stored=await ctx.db.prepare(`INSERT INTO auth_agent_proposals(id,key_id,kind,target,params,reason,effect,target_state,state_digest,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${writeGuard.clause} AND ${targetGuard.sql}`)
+  .bind(id,key.id,kindName,target,JSON.stringify(params),reason,JSON.stringify(effect),JSON.stringify(state),stateDigest,now,kind.expiresAt?.(now,state)??now+PROPOSAL_LIFETIME,...writeGuard.args,...targetGuard.args).run();
  if(!stored.meta.changes) {
-  if(!guard)fail('preparer_key_refused',401);
+  if(!guard) {
+   await requireLiveKey(ctx,key);
+   fail('scim_account_not_verified_active',409);
+  }
   fail('session_authority_changed',403);
  }
  await auditDetail(ctx,null,'agent_proposal_filed',id,{key:key.label,proposal:kindName.replace(/_/g,' '),target:effect.person?.email??effect.domain??effect.orphanedAccount?.email,reason});

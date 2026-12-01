@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "3f2982bb576e6d42b0693a7ce50a7e209c9882e48a2a3007be1d819e68c095b0",
+      "sha256": "4ef34701ecb1d32e8b6fcf83c5def21224b1d96975b440398498d24df4f96345",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b7e47d106cb6a19fb5b5c5d77e126947553f698b5e8ef7924088033e207a24ed",
+      "sha256": "dff248145f29a1c2685425c6dc197a1ff3d2ce0a68a66a10f5fefa35069ff531",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1408,11 +1408,11 @@
       "executable": false
     },
     "src/auth/agents/orphan-kind.mjs": {
-      "sha256": "367e4c33176ba510c5e3b70cb7813197dabab64d42ead6be8e8a256b351ae306",
+      "sha256": "75ac13b795486df926c9f6d0edbecc714416ed8326068a2162766096133c3888",
       "executable": false
     },
     "src/auth/agents/preparer.mjs": {
-      "sha256": "3a0fc1a847f17f55c9592f8ac4fcc008a6a571e31a2a3b40973bf0b277f68ed8",
+      "sha256": "c0aa853879e288dddc5fb153af2f9f6f26c25bc31f4be454d51ea428e865a254",
       "executable": false
     },
     "src/auth/agents/proposal-decision.mjs": {
@@ -2092,7 +2092,7 @@
       "executable": false
     },
     "src/auth/provisioning/orphaned-accounts.mjs": {
-      "sha256": "301b8985af49ff446aad448844142a0bda5e9ac0c676670489dea411d5d0d90b",
+      "sha256": "6478ef797623b1ef4981c995dcb1cf5319b9e518e776366a8e452b8216e04d3a",
       "executable": false
     },
     "src/auth/provisioning/scim.mjs": {
@@ -4068,7 +4068,7 @@
       "executable": false
     },
     "tests/auth/provisioning.test.mjs": {
-      "sha256": "b45df757a6c87a00ba316a76dc0248ed39f114a35a4ef91cae93e69a18eaa432",
+      "sha256": "980e7947f07ffccb4abba3eced51ed655e526fcd9ed78e0d0325ad4cd50a9769",
       "executable": false
     },
     "tests/auth/recovery-cases-flow.mjs": {
@@ -4300,7 +4300,7 @@
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
-      "sha256": "87e26cd4fe52c841669412cf69578ae7b837e0e3832dbdef41c6a7af6809d68f",
+      "sha256": "d58827fe007d10d00b97a0792753e8cf6ff45092cc4e8d975491dad636467afe",
       "executable": false
     },
     "tests/integration/automations-browser.test.mjs": {
