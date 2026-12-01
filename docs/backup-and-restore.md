@@ -86,6 +86,11 @@ schema refusal, start with the source commit and unchanged migration files.
 See [upgrade an adapted copy](/docs/upgrading-an-adapted-copy) to bring the
 restored data forward after import. Keep the original archive in either case.
 
+If a later archive records an erasure, restore from that archive. To check an
+earlier archive against that record, stage both archives in the destination
+and pass the later one with `--journal exports/auth-after-erasure.rer`.
+Auth refuses an archive taken before the erasure checkpoint.
+
 ## Locked out
 
 For the local owner, `pnpm recovery --local` saves a one-use emergency token
@@ -99,7 +104,7 @@ A new issuer host is a provider move. People must register passkeys there and
 each app's owner must approve the new link.
 
 This procedure covers the local root installation. Installation export and
-import refuse active isolated employers. An employer-owner archive and
-inactive restore are tracked in AUTH-TRANSFER-002. Hosted issuer disaster
-recovery is tracked in AUTH-OPS-001. Keep those boundaries when planning
-recovery for an employer or a hosted deployment.
+import refuse active isolated employers. A root archive may retain anonymous
+evidence from an erased employer. Credentials and sealed unfinished remote
+work stay excluded. An employer-owner archive and inactive restore are tracked
+in AUTH-TRANSFER-002. Hosted issuer disaster recovery is tracked in AUTH-OPS-001.

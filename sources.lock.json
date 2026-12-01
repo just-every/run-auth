@@ -248,7 +248,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "ad7dce155bea9ec3033957d9cfd7a7d30babfc0385392ec43b1e49264e0d7792",
+      "sha256": "07ed10b4a42d29ed39d3c6ea45253cc902a75ccdf7aa59920dc7558cd24676ad",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -1148,7 +1148,7 @@
       "executable": false
     },
     "scripts/installer/transfer.mjs": {
-      "sha256": "fc33677186f5a1e3adc06e7b73bdb90e6739351bf699e6f99ba205e02f494c49",
+      "sha256": "8130ec37d8e566675876a528c69073be721915f6453d4cf9829fe79b682c34f3",
       "executable": false
     },
     "scripts/installer/ui/background.svg": {
@@ -1624,7 +1624,7 @@
       "executable": false
     },
     "src/auth/erasure/portability.mjs": {
-      "sha256": "913d9a5e904101d12a89b2572114deb539b249ca2e9bdbb26bbe242325ca5671",
+      "sha256": "7bae7bfe24c62a0b35045b5b4b5ff36aa40a5145dc868a52e527d0628e88881d",
       "executable": false
     },
     "src/auth/erasure/remote.mjs": {
@@ -4324,7 +4324,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "eeee0abf009186138519534c33720b8dfd4c1b7bebc30b551c0dbae5362d0bd9",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {

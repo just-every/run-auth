@@ -1,5 +1,7 @@
 import {tombstone} from '@runeditrun/rer/modules/portability/journal';
 
+export const installationCheckpoint=sourceIdentity=>tombstone(sourceIdentity,'rer_portability_state',{id:1});
+
 export async function initializePortability(ctx) {
  const db=ctx.rootDb??ctx.db;
  await db.prepare('INSERT OR IGNORE INTO rer_portability_state(id,source_identity) VALUES(1,?)').bind(crypto.randomUUID()).run();
@@ -7,7 +9,7 @@ export async function initializePortability(ctx) {
 export async function installationFence(ctx,latch) {
  const db=ctx.rootDb??ctx.db,state=await db.prepare('SELECT source_identity FROM rer_portability_state WHERE id=1').first();
  if(!state)throw new Error('portability_state_required');
- const checkpoint=await tombstone(state.source_identity,'rer_portability_state',{id:1});
+ const checkpoint=await installationCheckpoint(state.source_identity);
  const marker=(ctx.organization?.namespace??'')+'auth_erasure_commits',held=`EXISTS(SELECT 1 FROM ${marker} WHERE id=?)`;
  // Redacted history keeps its stable primary keys. The checkpoint therefore
  // refuses the entire older archive, rather than banning those anonymous rows

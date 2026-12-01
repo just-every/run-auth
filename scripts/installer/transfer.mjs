@@ -11,6 +11,7 @@ import { readSettings } from '@runeditrun/rer/adapter-settings';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { RerError } from '@runeditrun/rer/errors';
 import { portableTables, registeredOrganizations, resolveStore, StoreRegistryError } from '../../src/auth/stores.mjs';
+import { installationCheckpoint } from '../../src/auth/erasure/portability.mjs';
 
 // Base still owns the archive, journal fence and atomic restore. Its default
 // inclusion is replaced with the same explicit store decisions erasure uses.
@@ -125,6 +126,18 @@ async function importAuth(context) {
   checkStores(manifest.tables.map(table=>table.name),organizations,true);
   checkStores(manifest.excludedTables,organizations);
   for(const table of manifest.tables)checkStores(table.dependencies,organizations,true);
+  // A verified later journal can already disqualify the entire archive,
+  // before the destination is opened. Base still rechecks it at finalize.
+  if(context.journal) {
+   let later;
+   for await(const record of fileRecords(context.journal))if(record.kind==='manifest')later=record;
+   if(later.sourceIdentity===manifest.sourceIdentity&&later.epoch>manifest.epoch) {
+    const checkpoint=await installationCheckpoint(manifest.sourceIdentity);
+    if(later.journal.includes(checkpoint)||manifest.journal.includes(checkpoint)) {
+     throw new RerError('restore_refused','Restore refused (erasure_epoch): use an archive taken after the later erasure checkpoint.',4);
+    }
+   }
+  }
   // Registry rows are authenticated by the complete archive before namespace
   // translation. Apply Auth's admission checks to every organization's rows.
   for await(const record of fileRecords(context.path))for(const item of record.kind==='part'?record.items:[])if(item.kind==='row') {
