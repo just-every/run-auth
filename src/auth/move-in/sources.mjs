@@ -1,3 +1,5 @@
+import {sapCsv} from './sap.mjs';
+
 // Each export is read only through column and field names its provider documents
 // (see tests/fixtures/move-in/README.md for the pages and read dates). A column
 // that could not be confirmed is not read: its value is treated as absent.
@@ -41,6 +43,7 @@ export const CSV_SOURCES=[
   columns:['_id','id','email','displayname','firstname','lastname','suspended','state','department'],
   map:row=>jumpcloud(row)},
  oneLoginCsv,
+ sapCsv,
 ];
 
 function jumpcloud(user) {
@@ -73,4 +76,4 @@ export const JSON_SOURCES=[
   map:user=>jumpcloud(user)},
 ];
 
-export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud',onelogin:'OneLogin'};
+export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud',onelogin:'OneLogin',sap:'SAP Cloud Identity Services'};

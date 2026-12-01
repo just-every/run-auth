@@ -1,3 +1,4 @@
+import './sap-import.test.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ownerInstall,stage,staged,review,byEmail,admit,count,fixture,table,post} from './move-in-helpers.mjs';

@@ -1,6 +1,6 @@
 # Moving people into Auth
 
-This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
+This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud, OneLogin or SAP Cloud Identity Services. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
 
 ## First: should you move at all?
 
@@ -54,6 +54,16 @@ In the destination employer in Auth, sign in with your administrator passkey and
 2. **Rehearse suspension and recovery while the old provider still works.** Suspend a test person on the People page and check the app refuses them. Run the local recovery token (`pnpm recovery --local`) and the delayed passkey recovery on My account, so you know how to get back in before anyone depends on Auth.
 3. **Import people.** On People, choose **Move people in**, stage the export, and review it. Each row is marked new, already a person, a duplicate inside the file, disabled at source, on an email domain Auth refuses, or your own address. Disabled and duplicate rows start unselected. Admit the rows you want; nobody is emailed until you choose **Send invitations**. If you change your mind, **Undo this batch** removes the people it admitted who have not signed in, hold no passkey or app grant, and have no later activity. Everyone else stays, and the undo lists them with the reason. After an undo, staging the same file again starts a new batch. A CSV with more than 200 columns is refused before its rows are read; export the provider's standard user list.
 4. **Keep the old provider until the last app has moved.** People sign in to Auth for the first time from their own email link. Leave the old provider running until every app you care about uses Auth and your recovery rehearsal has worked.
+
+## Import SAP Cloud Identity Services users
+
+In the SAP administration console, go to **Users & Authorizations → Export Users** and download the CSV. Keep `active`, `userName` and `emails[0].value` selected. Include `displayName`, `name.formatted`, or `name.givenName` and `name.familyName` for names. Select `id` for SCIM IDs and the enterprise SCIM department field for review context. [SAP Export Users documentation](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html)
+
+Auth stages one address per person. It uses the populated address marked primary or, if none is marked, the first populated email slot by index. Select both the value and primary flag for each email slot you export. Auth stages one display name, the active flag, the optional SCIM ID, and department context. All other data stays in the CSV, including usernames, user types, alternate addresses and their labels, separate name components, validity dates, and custom profile attributes.
+
+Rows with `active=FALSE` or an unrecognised active value start unselected. Check account validity dates in SAP before admitting people. If one SCIM ID has different addresses in the file, correct the export and stage it again. If the destination employer already admitted the SCIM ID, use the existing person in Auth.
+
+In the destination employer in Auth, sign in with your administrator passkey and confirm your email in **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the CSV and its export date, and select **Stage file**. Review the rows and admit the people you want to invite.
 
 ## Auth0 apps: the former subject map
 

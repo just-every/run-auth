@@ -20,7 +20,7 @@ async function administrator(ctx,request) {
 }
 const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL',String(id||''))||fail('batch_unavailable',404);
 const people=ctx=>all(ctx,'SELECT id,email,role FROM oa_operators');
-const subjectSources=new Set(['okta','onelogin']);
+const subjectSources=new Set(['okta','onelogin','sap']);
 const admittedSubjectsQuery=`SELECT r.source_id FROM auth_import_rows r JOIN auth_import_batches b ON b.id=r.batch_id
  JOIN oa_operators p ON p.id=r.person_id WHERE b.source_system=? AND r.status='admitted' AND r.source_id IS NOT NULL`;
 

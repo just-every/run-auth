@@ -144,7 +144,18 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  await expect(page.locator('[data-row-status=undone]')).toHaveCount(21);
  await shoot('undone');
  await page.goto(app.origin+'/app/activity');await expect(page.locator('[data-activity-detail]').first()).toBeVisible();await shoot('activity');
- await confirmEmail();await migrationJourney({app,edge,browser,owner:context,page,shoot});
+
+ await confirmEmail();
+ await page.goto(app.origin+'/app/move-in');
+ await page.getByLabel('Export file').setInputFiles(fileURLToPath(new URL('../fixtures/move-in/sap-export-users.csv',import.meta.url)));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
+ await expect(review.locator('[data-move-in-row]')).toHaveCount(14);
+ await expect(review.getByRole('checkbox',{name:'Admit Céline Nguyễn'})).not.toBeChecked();
+ await expect(page.getByRole('cell',{name:'SAP Cloud Identity Services',exact:true})).toBeVisible();
+ await expect(page.getByText(/Other fields stay in the CSV, including SAP usernames/)).toBeVisible();
+
+ await migrationJourney({app,edge,browser,owner:context,page,shoot});
  await confirmEmail();await campaignJourney({app,providerEdge,browser,owner:context,page,shoot});
  await confirmEmail();await sourceSetupJourney({app,providerEdge,owner:context,page,shoot,directory,accessible,sourceEdge});
 
