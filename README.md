@@ -16,7 +16,7 @@ Sign in with a touch: passkeys and email links for your team, and one sign-in ac
 npx -y @runeditrun/rer dev just-every/run-auth
 ```
 
-That one line clones Auth, installs everything, makes you the owner and prints a link that opens Auth signed in. It needs Node 22 or later; without Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth` brings its own. To set it up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. To start it again later, run `cd run-auth && rer dev`. Runs on macOS, Linux or Windows with WSL2, with git; rer brings pnpm.
+That one line clones Auth, installs everything, makes you the owner and prints a link that opens Auth signed in. It needs Node 22 or later; without Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth` brings its own. To set it up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. Auth runs on macOS, Linux or Windows with WSL2 and Git. For subsequent starts, use the checkout commands below.
 
 ## Start locally with your own owner email
 
@@ -50,11 +50,13 @@ Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts
 
 In a Linux container whose PID 1 does not reap orphaned children, setup can finish the owner claim and then exit with `Your application is running locally failed (Error)` while checking that the temporary Worker has exited. Run the container with an init process, or, if Tini is installed, retry with `tini -s -- pnpm exec rer setup --owner-email you@example.com --non-interactive`. Use the same owner address when retrying. Run foreground dev and verification under the same reaper in that container.
 
-For first enrollment, open `RER_OPEN` in a local browser to unlock the development outbox. In that browser, go to `/__dev/outbox` on the same origin and follow **Request an Auth sign-in link in this browser**. Request a link for the owner address, return to the outbox and open the new message's link in the same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the entry URL and sign-in links out of shared logs.
+For first enrollment, open `RER_OPEN` in a local browser to unlock the development outbox. Wait for Auth to open, then go to `/__dev/outbox` on the same origin and follow **Request an Auth sign-in link in this browser**. Request a link for the owner address, return to the outbox and open the new message's link in the same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the entry URL and sign-in links out of shared logs.
 
 For local browser automation, the default dev start saves its `RER_OPEN` URL in the owner-only file `.rer/local/open-url`. Pass it directly to the browser client.
 
 Stop dev with `pnpm exec rer dev --stop` before verifying. `pnpm exec rer verify` installs the pinned headless Chromium if needed. To install it ahead of time, run `pnpm exec playwright install chromium --only-shell`. For direct browser tests, `AUTH_CHROMIUM` can point to a system Chromium. Playwright's `install --with-deps chromium` installs missing Linux browser libraries.
+
+For a quick check of the checkout declarations, run `pnpm exec rer check --profile first-party`, `pnpm check:sources`, and `pnpm check:deployment-spec`.
 
 ## Adapt Auth for your team
 
