@@ -1060,7 +1060,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "3601cdfe84d7f85c362ef1605195b0cbc65956ee372c44ffe4268a511fd3b446",
+      "sha256": "fec456d2bb8c014543fc0f4339d53f05d0697cdd6d4f45aeb9c05b025032874b",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1240,7 +1240,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "ad64fd2c2c6ea6dd42bfa7896c9cdc51b94e675525c5436144a966aefd1a9fd1",
+      "sha256": "32ed69b54683766626471cc91040a5064d40fe7a51b79a0c8726078b053e274e",
       "executable": false
     },
     "scripts/installer/seed.mjs": {

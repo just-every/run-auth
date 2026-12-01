@@ -54,7 +54,7 @@ For first enrollment, open `RER_OPEN` in a local browser to unlock the developme
 
 For local browser automation, the default dev start saves its `RER_OPEN` URL in the owner-only file `.rer/local/open-url`. Pass it directly to the browser client.
 
-Stop dev with `pnpm exec rer dev --stop` before verifying. `pnpm exec rer verify` installs the pinned headless Chromium if needed. To install it ahead of time, run `pnpm exec playwright install chromium --only-shell`. For direct browser tests, `AUTH_CHROMIUM` can point to a system Chromium. Playwright's `install --with-deps chromium` installs missing Linux browser libraries.
+Stop dev with `pnpm exec rer dev --stop` before verifying. `pnpm exec rer verify` installs the pinned Chromium and headless shell if needed. The browser-extension journey needs the full Chromium executable. To install both ahead of time, run `pnpm exec playwright install chromium`. For direct browser tests, `AUTH_CHROMIUM` can point to a system Chromium. Playwright's `install --with-deps chromium` installs missing Linux browser libraries.
 
 For a quick check of the checkout declarations, run `pnpm exec rer check --profile first-party`, `pnpm check:sources`, and `pnpm check:deployment-spec`.
 
