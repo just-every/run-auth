@@ -73,7 +73,7 @@ export async function genericAuthorize(ctx,request,login,client) {
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
  if(login?.passkeyPersonId&&!matchesPasskeyStepUp(s,login.passkeyPersonId))return error('access_denied');
- const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
+ const tooOld=s&&maxAge>0&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
  const reauthenticate=Boolean(login?.reauthenticate)||prompts.includes('login')||maxAge===0||Boolean(tooOld);
  const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt&&
   (!reauthenticate||activeSignIn(s));

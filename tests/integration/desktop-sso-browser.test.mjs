@@ -26,6 +26,7 @@ async function browserPage(t,kdc,user) {
  let context;
  t.after(async()=>{await context?.close();await rm(profile,{recursive:true,force:true});});
  context=await chromium.launchPersistentContext(profile,{headless:true,executablePath:process.env.AUTH_CHROMIUM||chromium.executablePath(),env:kdc.credentials(user),
+  viewport:{width:1440,height:900},
   args:['--no-sandbox',`--auth-server-allowlist=${connectorHost}`,`--host-resolver-rules=MAP ${connectorHost} 127.0.0.1`]});
  const page=context.pages()[0]??await context.newPage(),cdp=await context.newCDPSession(page);
  await cdp.send('WebAuthn.enable');
@@ -106,6 +107,7 @@ test('a domain session opens an assigned app in Chromium and Payroll asks for th
  assert.deepEqual((await identity(context)).amr,['dev','kerberos']);
  await page.goto(authorize(other));await expect(page.getByText('App sign-in refused')).toBeVisible();
  await context.clearCookies();
+ await page.setViewportSize({width:390,height:844});
  await page.goto(authorize(payroll));
  await desktopButton(page).click();
  await expect(page.getByRole('heading',{name:'Use your passkey'})).toBeVisible();
@@ -116,9 +118,9 @@ test('a domain session opens an assigned app in Chromium and Payroll asks for th
  assert.deepEqual((await identity(context)).amr,['dev','kerberos','hwk']);
  // Simulate Ada selecting her own passkey at the ordinary account chooser.
  await cdp.send('WebAuthn.removeCredential',{authenticatorId,credentialId:ownerCredential.credentialId});
- for(const signedIn of [true,false]) {
+ for(const [policy,signedIn] of [['prompt=login',true],['prompt=login',false],['max_age=0',false]]) {
   if(!signedIn)await context.clearCookies();
-  await page.goto(authorize(intranet)+'&prompt=login');
+  await page.goto(authorize(intranet)+'&'+policy);
   await expect(page.getByRole('heading',{name:'Sign in to Auth'})).toBeVisible();
   await expect(desktopButton(page)).toHaveCount(0);
   await clickPasskey('Continue with a passkey','authenticate');

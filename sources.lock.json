@@ -2052,7 +2052,7 @@
       "executable": false
     },
     "src/auth/oidc-apps/flow.mjs": {
-      "sha256": "ad5841539cb36b5fc5bbe20c32e18146b563ff1a9062edcc220fa5f4e124f32a",
+      "sha256": "696b7c879f532218430c67a996611ab6574b4570844c0348196f4f7110121b3a",
       "executable": false
     },
     "src/auth/oidc-apps/session.mjs": {
@@ -4344,7 +4344,7 @@
       "executable": false
     },
     "tests/integration/desktop-sso-browser.test.mjs": {
-      "sha256": "e662eff093bae5dea8ca2e946a10a757973a5aad262bdfc7ce1fd8ef9ef85963",
+      "sha256": "5f2e7c0f7aa1f129f1301efcd093a6207ddf704d48c61787159a195af6513bb0",
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
