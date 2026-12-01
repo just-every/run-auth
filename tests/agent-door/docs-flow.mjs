@@ -7,7 +7,7 @@ import { createCapturedMail } from '@runeditrun/rer/internal/cli/agent-mail.mjs'
 import { createAgentConformanceNetwork } from '@runeditrun/rer/internal/cli/agent-network.mjs'
 import { createProtocol } from '../../src/modules/agent-door/conformance/protocol.mjs'
 import { signJws, seconds, autonomousPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { nativePerson } from './native-person.mjs'
+import { nativePerson, HOSTED_MAIL_FROM } from './native-person.mjs'
 import { checkAgentGuide, readAgentRegistry, readDoorVocabulary, generateAgentGuide, validateGuideMetadata } from '../../scripts/agent-docs.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -22,7 +22,7 @@ export async function openGuideInstallation() {
   try {
     hosted = await serveHosted(root, { outboundService: async request => { const copy = request.clone(), response = await network.fetch(request); if (response.ok) await workerMail.capture(copy); else await copy.body?.cancel(); return response }, bindings: {
       RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_APP_ORIGIN: HOSTED_ORIGIN,
-      RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(publicKeys), OWNER_EMAIL: email,
+      RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(publicKeys), OWNER_EMAIL: email, MAIL_FROM: HOSTED_MAIL_FROM,
       RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: HOSTED_ORIGIN, subject: installationId, email, keys: publicKeys }),
       AUTH_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     } })

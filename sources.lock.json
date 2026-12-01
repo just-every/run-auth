@@ -3808,11 +3808,11 @@
       "executable": false
     },
     "tests/agent-door/audit-targets.test.mjs": {
-      "sha256": "288af08f31668cb9303590f0eeec77de6484e56a1fa2bb3d7fb19ca08b9f917c",
+      "sha256": "59ad1950d7b9acc18fc92303c9bee203ae4cb79aca9eead675568dfcb51ca91f",
       "executable": false
     },
     "tests/agent-door/docs-flow.mjs": {
-      "sha256": "cb77d6f007429ea89c4d105f906e404c4604d05d860ef3c5fae6365f6d5eda03",
+      "sha256": "aed00b1bfcf55466ed871efbcd261ad16b25e39dec89e4eaa0095375e1226fc6",
       "executable": false
     },
     "tests/agent-door/initialize-owner.mjs": {
@@ -3824,11 +3824,11 @@
       "executable": false
     },
     "tests/agent-door/native-person.mjs": {
-      "sha256": "d3afe624289fa214a60fa7b3cf1534b8828e550d81727c4ae670d9fcf75de9eb",
+      "sha256": "843a8e13e50f7953d3c0a1c72093e60e6553028c7855c4cdc7bb3003208a4bf8",
       "executable": false
     },
     "tests/agent-door/untrusted-results.mjs": {
-      "sha256": "f7ae8ad95366a65bb6679feead3e5c70f55a8b847888922a32e59946c7a13cb8",
+      "sha256": "509c5a747c3856d81e8a71256a28461e9035b75ab3700b7b6f686429bc9c7ba4",
       "executable": false
     },
     "tests/auth/abuse.test.mjs": {
