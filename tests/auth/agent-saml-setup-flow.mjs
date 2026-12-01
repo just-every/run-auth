@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {SAML} from '@node-saml/node-saml';
 import {hash} from '../../src/auth/core.mjs';
 import {emailSession,migrateSamlSetup,openRuntime} from './runtime.mjs';
 import {authenticator,register} from './webauthn.mjs';
 import {activity,approvalProof,approve,mint,ownerInstall,passkeyPerson,post,preparer,signInAgain} from './agents-helpers.mjs';
+import {posted} from './saml-helpers.mjs';
 
 const ENTITY='https://expenses.example.test/saml';
 const ACS='https://expenses.example.test/acs';
@@ -74,6 +76,7 @@ export async function scopedSamlSetupFlow(t) {
 
 export async function legacyEmployerSamlSetupFlow(t) {
  const r=await openRuntime({legacyAgentSchema:true});t.after(()=>r.close());
+ r.now=Date.now();
  const owner=await passkeyPerson(r,'owner','owner@example.com','owner');
  const org=await result(await r.call('/api/auth/organizations/create',post({name:'Expenses Company'},owner.cookie)),201);
  const prefix='/org/'+org.id,client={origin:r.origin,call:(path,options)=>r.call(prefix+path,options),mails:()=>r.mails()};
@@ -103,7 +106,32 @@ export async function legacyEmployerSamlSetupFlow(t) {
  const outcomes=await Promise.all(proofs.map(proof=>client.call('/api/auth/agents/approve',{...proof.request,barrier})));
  assert.deepEqual(outcomes.map(response=>response.status).sort(),[200,409]);
  assert.equal((await outcomes.find(response=>response.status===409).json()).error,'proposal_stale');
- const apps=await companyApps(client,admin.cookie);
+ const {companyApps:apps,idp}=await result(await client.call('/api/auth/company-apps',{cookie:admin.cookie}),200);
  assert.deepEqual(apps.map(a=>[a.entityId,a.name,a.assignments]),[[ENTITY,'Expenses',[]]]);
  assert.deepEqual(await companyApps(r,owner.cookie),[]);
+
+ const issuer=r.origin+prefix;
+ assert.deepEqual(idp,{entityId:issuer+'/saml/metadata',metadataUrl:issuer+'/saml/metadata',ssoUrl:issuer+'/saml/sso',sloUrl:issuer+'/saml/slo'});
+ const published=await r.call(new URL(idp.metadataUrl).pathname);
+ assert.equal(published.status,200);
+ const xml=await published.text();
+ assert.ok(xml.includes(`entityID="${idp.entityId}"`));
+ assert.ok(xml.includes(`Location="${idp.ssoUrl}"`));
+ const idpCert=[...xml.matchAll(/<ds:X509Certificate>([^<]+)</g)].map(match=>match[1]);
+ assert.ok(idpCert.length);
+ const sp=new SAML({entryPoint:idp.ssoUrl,issuer:ENTITY,audience:ENTITY,callbackUrl:ACS,idpIssuer:idp.entityId,idpCert,identifierFormat:null,disableRequestedAuthnContext:true,wantAssertionsSigned:true,wantAuthnResponseSigned:true,validateInResponseTo:'always'});
+ const employeeEmail='employee@example.com';
+ await result(await client.call('/api/auth/people/invite',post({email:employeeEmail},admin.cookie)),201);
+ const employee=await emailSession(client,employeeEmail);
+ const {user}=await result(await client.call('/api/auth/me',{cookie:employee}),200);
+ const request=async()=>new URL(await sp.getAuthorizeUrlAsync('',undefined,{}));
+ const unassigned=await request();
+ assert.equal((await r.call(unassigned.pathname+unassigned.search,{cookie:employee})).status,403);
+ await result(await client.call('/api/auth/company-apps/assign',post({appId:apps[0].id,principalType:'person',principalId:user.id},admin.cookie)),200);
+ const signedIn=await request();
+ assert.equal((await r.call('/saml/sso'+signedIn.search,{cookie:owner.cookie})).status,400);
+ const response=await posted(await r.call(signedIn.pathname+signedIn.search,{cookie:employee}));
+ const {profile}=await sp.validatePostResponseAsync({SAMLResponse:response.SAMLResponse});
+ assert.equal(profile.issuer,idp.entityId);
+ assert.equal(profile.email,employeeEmail);
 }

@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c06964ea60804d356fe5ed9a1468f08f8a78501c0164f6efbfeb0b56c5f378b8",
+      "sha256": "12f81456c8d56dec1c558b68287dd93c1fe2b5d18779182d11d10ee5002a27b3",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e48732a00817478a9470d69498ea15bacd606cf3b7484562090399ec1ab01726",
+      "sha256": "88bd9a9c7d15673fbea2b2374b76344062af3246aa66fc223b2eb4c5424074fb",
       "executable": false
     },
     "deploy-demo.json": {
@@ -2404,7 +2404,7 @@
       "executable": false
     },
     "src/auth/workforce/routes.mjs": {
-      "sha256": "c071c409a6e89001e2267d3e32f97475204b9f77f8b99e76bad1bcbeb94cff15",
+      "sha256": "b612470e55017a6cf89e3df1bdd9b6f5b3faa23ea43a90f51c03f3f5a9969041",
       "executable": false
     },
     "src/auth/workforce/saml-apps.mjs": {
@@ -3852,7 +3852,7 @@
       "executable": false
     },
     "tests/auth/agent-saml-setup-flow.mjs": {
-      "sha256": "ac5b223f1a6da3d3c98912d0e5a9f8c92233d9b97074047eb02081c4cab1cb2f",
+      "sha256": "2a40e6eb3ab65a06d2aaea45a0c5397107d78f122ccc9da98f4c68d06332562f",
       "executable": false
     },
     "tests/auth/agents-helpers.mjs": {
