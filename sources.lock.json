@@ -816,7 +816,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "35145f7f7ebca436120c5f46866d2ef45a04b3af039b95976caee97c5a6b44bb",
+      "sha256": "368a1c20237a1508c6fdcade28dffa8460bd62eddc9065beb339705c9231a8c3",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -4244,7 +4244,7 @@
       "executable": false
     },
     "tests/auth/link/schema.mjs": {
-      "sha256": "1a5049a8763c6053e57f07e6a9803224c88e7a601a8b35c53baf606075a8f5eb",
+      "sha256": "f84c3b3606a7fdaa42b7f6282445408bcaf1c5665ee277d6b56f7f0277f34889",
       "executable": false
     },
     "tests/auth/link/scripted-app.mjs": {
@@ -4368,7 +4368,7 @@
       "executable": false
     },
     "tests/auth/runtime.mjs": {
-      "sha256": "537ec6f5ea1114ae88fb6fe40f2c52625aad535443075a2af792f40baabbf327",
+      "sha256": "4fbc419174a075e6ec6038441771785102a05ef8fe92054ccacaa4fa40270038",
       "executable": false
     },
     "tests/auth/saml-helpers.mjs": {

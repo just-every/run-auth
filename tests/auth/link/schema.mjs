@@ -7,5 +7,8 @@ export function statements(sql) {
  return out;
 }
 export async function apply(db,root,files) {
- for(const file of files)for(const sql of statements(await readFile(new URL(file,root),'utf8')))await db.prepare(sql).run();
+ for(const file of files) {
+  const sql=statements(await readFile(new URL(file,root),'utf8'));
+  if(sql.length)await db.batch(sql.map(statement=>db.prepare(statement)));
+ }
 }
