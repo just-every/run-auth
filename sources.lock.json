@@ -4608,7 +4608,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "f11ffac11f57b947c1e6b3b5f3ba003fffade0f84b4d2ada9d0701e82fd08ea8",
+      "sha256": "5e331c5ebf33df985dd9e5fd70218034858c1f631d9f4200ab299bf1b16c9e8f",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
@@ -4624,7 +4624,7 @@
       "executable": false
     },
     "tests/integration/helpers/capture-views.mjs": {
-      "sha256": "814d1b0e3c719a210f28af2b0aae7fe8318b0b13bc87ebd7055aab0b1b3d1c2d",
+      "sha256": "c2a23cb1df89727495d2ec9a87303ef0d53afaf00cd27c81da800efd0f58338f",
       "executable": false
     },
     "tests/integration/helpers/delegation-journey.mjs": {
@@ -4696,7 +4696,7 @@
       "executable": false
     },
     "tests/integration/helpers/tooltip.mjs": {
-      "sha256": "b5fd603e1057c29e0711772014304d33c20381820f6402e6168e98b44c5083ef",
+      "sha256": "10e108b9a4e57394d840919cbecec2286c8bf4fb007125a4f544c6dbab933cfe",
       "executable": false
     },
     "tests/integration/http.test.mjs": {

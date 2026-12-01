@@ -108,7 +108,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
   const results=await new AxeBuilder({page}).analyze();
   assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],`${width} ${theme} ${name}`);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}px`);
-  await checkTooltips(page);
+  await checkTooltips(page,true);
   await page.screenshot({path:join(directory,`directory-${name}-${width}-${theme}.png`),fullPage:true});
  }});
  const row=name=>page.locator('[data-person-row]',{hasText:name});

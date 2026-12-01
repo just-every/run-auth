@@ -31,7 +31,7 @@ export async function captureViews({page,views,errors,prepare=async()=>{},captur
  }
 }
 
-export async function checkTooltips(target) {
+export async function checkTooltips(target,advanceClock=false) {
  // These journeys drive several tabs and resize between checks. Measure
  // pointer entry on the active page after fonts and layout have settled.
  await target.bringToFront();
@@ -43,7 +43,7 @@ export async function checkTooltips(target) {
  const tip=target.locator('#auth-tooltip');
  await tip.waitFor({state:'attached'});
  for(const control of await target.locator('[data-tooltip]:visible').all()) {
-  await expectDelayedHover(target,control,250);
+  await expectDelayedHover(target,control,250,advanceClock);
   await expect(target.getByRole('tooltip')).toHaveText(await control.getAttribute('data-tooltip'));
   await target.mouse.move(0,0);
   await control.focus();
