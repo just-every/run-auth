@@ -132,7 +132,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "fe279ec3c94dbd696c3d657cc8e073037a7a44c40a6816e63ba8edc61160229d",
+      "sha256": "8617d8f4317152183a7c770f8183647b13421812d871e3d438c2b8a761ac52a2",
       "executable": false
     },
     ".gitignore": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
+      "sha256": "2f93fb1574bb78e087803484c7412b878180a90afb9a48811a58bf5a667b29bf",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1164,7 +1164,7 @@
       "executable": false
     },
     "scripts/test-budget.mjs": {
-      "sha256": "2d7346d7e64ad51e80a1ef84289aef52b777b965a61d627004d48f2006e0c758",
+      "sha256": "47281bdc880fe413d17d45400a7b5449c2b915635e11d6c1f06f0feee0a49905",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
@@ -1476,7 +1476,7 @@
       "executable": false
     },
     "src/auth/DEPENDENCIES.md": {
-      "sha256": "3d8a6fa031c536d3dab5fe10698da8088abe1ef1e9b9bfc4c9cb46da3d3aa9b9",
+      "sha256": "c93502bf73e4b9c5cfeb91f4ac8aeb8ab6bd286bb6edeea15f556cc7faf2816e",
       "executable": false
     },
     "src/auth/directory-sources/apply.mjs": {
@@ -3856,7 +3856,7 @@
       "executable": false
     },
     "tests/auth/agents-proposals.test.mjs": {
-      "sha256": "0f9884a70b0ccda31472361052a83cd1b99207159611c31c3976969a28fbb426",
+      "sha256": "37f968840cfed56a6c2eaba631f1e970cedcd3d3ba940d3df644b750beea6001",
       "executable": false
     },
     "tests/auth/audit.test.mjs": {
@@ -4016,7 +4016,7 @@
       "executable": false
     },
     "tests/auth/move-in-staging.test.mjs": {
-      "sha256": "98d4fe2f7ea8fc29b3b31310eb05797b78f0772611f8584d28f3ea9a9725d991",
+      "sha256": "88c1551b263eb7168a9c7a8a7f5863f771f4766284409df76517c959021cda42",
       "executable": false
     },
     "tests/auth/native-review-flow.mjs": {
@@ -4296,7 +4296,7 @@
       "executable": false
     },
     "tests/integration/browser.test.mjs": {
-      "sha256": "fb99b6b4d6becd04b5db32725c1483cba66216d7b29c1ab37a9bc9f6ae2685c7",
+      "sha256": "20251213fe4b1fde81a6f2fabfd3d401f08bc3f4b026da78b1196cd3ba5d33ec",
       "executable": false
     },
     "tests/integration/company-apps-browser.test.mjs": {

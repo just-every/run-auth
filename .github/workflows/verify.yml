@@ -106,7 +106,7 @@ jobs:
       - name: Check provider and actual Terraform and OpenTofu journeys
         if: matrix.shard == 'workforce'
         run: |
-          go -C packages/terraform-provider test -v ./... | tee -a "$RUNNER_TEMP/auth-test-results"
+          go -C packages/terraform-provider test -v ./... | tee "$RUNNER_TEMP/auth-go-test-results"
           pnpm run test:terraform | tee -a "$RUNNER_TEMP/auth-test-results"
       - if: matrix.shard == 'app'
         run: pnpm exec rer check --profile first-party
@@ -117,8 +117,6 @@ jobs:
           pnpm run typecheck
           pnpm run test:runtime
           pnpm run test:email-link
-          # These two smoke commands each execute one standalone test script.
-          printf '# tests 2\n' >> "$RUNNER_TEMP/auth-test-results"
           pnpm run test:site | tee -a "$RUNNER_TEMP/auth-test-results"
       - if: matrix.shard == 'protocol'
         run: pnpm run test:auth:protocol | tee -a "$RUNNER_TEMP/auth-test-results"
@@ -126,7 +124,17 @@ jobs:
         run: pnpm run test:auth:workforce | tee -a "$RUNNER_TEMP/auth-test-results"
       - id: count
         run: |
-          count=$(node scripts/test-budget.mjs count < "$RUNNER_TEMP/auth-test-results")
+          reports=1
+          extra=0
+          case '${{ matrix.shard }}' in
+            app) extra=2 ;; # The runtime and email-link smoke tests each run one standalone script.
+            workforce)
+              reports=2 # Terraform and Auth workforce both report Node totals.
+              extra=$(node scripts/test-budget.mjs count go < "$RUNNER_TEMP/auth-go-test-results")
+              ;;
+          esac
+          count=$(node scripts/test-budget.mjs count node "$reports" < "$RUNNER_TEMP/auth-test-results")
+          count=$((count + extra))
           echo '${{ matrix.shard }}='"$count" >> "$GITHUB_OUTPUT"
   browser:
     needs: plan
@@ -177,7 +185,9 @@ jobs:
       - run: pnpm run test:browser:${{ matrix.suite }} | tee "$RUNNER_TEMP/auth-test-results"
       - id: count
         run: |
-          count=$(node scripts/test-budget.mjs count < "$RUNNER_TEMP/auth-test-results")
+          reports=1
+          if [ '${{ matrix.suite }}' = static ]; then reports=2; fi # Offline and docs.
+          count=$(node scripts/test-budget.mjs count node "$reports" < "$RUNNER_TEMP/auth-test-results")
           echo '${{ matrix.suite }}='"$count" >> "$GITHUB_OUTPUT"
   verify:
     needs: [plan, shards, browser]
@@ -198,6 +208,8 @@ jobs:
           for result in $RESULTS; do test "$result" = success; done
       - uses: actions/checkout@v4
         if: needs.plan.outputs.skip != 'true'
+        with:
+          persist-credentials: false
       - name: Enforce the test budget
         if: needs.plan.outputs.skip != 'true'
         env:
