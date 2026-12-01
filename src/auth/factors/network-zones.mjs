@@ -1,4 +1,4 @@
-import {auditDetail,fail,hash,json,one,random,requireSession} from '../core.mjs';
+import {auditDetail,fail,hash,json,one,random,requireSession,run} from '../core.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 import {address,matchedIpRange,normalizeIpRanges} from '../network-address.mjs';
 
@@ -22,6 +22,13 @@ export async function networkZoneCurrent(ctx,appId,revision) {
  return Boolean((await one(ctx,`SELECT ${guard.clause} AS current`,...guard.args)).current);
 }
 
+export async function recordZoneIssuance(ctx,s,appId,event,revision) {
+ const guard=networkZoneGuard(appId,revision);
+ const result=await run(ctx,`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+  SELECT ?,?,?,? WHERE ${guard.clause}`,s.person_id,event,appId,ctx.now(),...guard.args);
+ return Boolean(result.meta.changes);
+}
+
 function evaluate(ranges,ip) {
  if(!ranges.length)return {allowed:true,rule:'No network restriction'};
  if(!ip)return {allowed:false,rule:'Default deny',reason:'Client address unverified'};
@@ -33,8 +40,8 @@ export async function checkNetworkZone(ctx,s,appId,door) {
  const zone=networkZoneOf(await one(ctx,'SELECT ranges,revision FROM auth_network_zones WHERE app_id=?',appId));
  const decision=evaluate(zone.ranges,ctx.clientNetworkAddress);
  if(zone.ranges.length)await auditDetail(ctx,s.person_id,'app_network_zone_decision',appId,{
-  door,result:decision.allowed?'Allowed':'Denied',matchedRule:decision.rule,
-  reason:decision.reason,addressEvidence:ctx.clientNetworkAddress?'Verified at ingress':'Unavailable',policyRevision:zone.revision,
+  door,result:decision.allowed?'Allowed':'Denied',matched_rule:decision.rule,
+  reason:decision.reason,address_evidence:ctx.clientNetworkAddress?'Verified at ingress':'Unavailable',policy_revision:zone.revision,
  });
  return {...decision,revision:zone.revision};
 }
@@ -65,13 +72,13 @@ export async function networkZoneAction(ctx,request,data,publish) {
  const guard=authority(ctx,s,['owner','admin']),previous=networkZoneGuard(appId,current.revision),revision=random();
  const q=(sql,...args)=>ctx.db.prepare(sql).bind(...args);
  const published=networkZoneGuard(appId,revision);
- const detail=JSON.stringify({app:app.name,allowedRanges:ranges,policyRevision:revision,result:ranges.length?'Published':'Removed network restriction'});
+ const detail=JSON.stringify({app:app.name,allowed_ranges:ranges,policy_revision:revision,result:ranges.length?'Published':'Removed network restriction'});
  const [saved]=await ctx.db.batch([
   q(`INSERT INTO auth_network_zones(app_id,ranges,revision) SELECT ?,?,? WHERE ${guard.clause}
    AND EXISTS(SELECT 1 FROM auth_apps WHERE id=? AND version=? AND disabled_at IS NULL) AND ${previous.clause}
    ON CONFLICT(app_id) DO UPDATE SET ranges=excluded.ranges,revision=excluded.revision`,
    appId,JSON.stringify(ranges),revision,...guard.args,appId,app.version,...previous.args),
-  // A RP redeems from its own network. The authorization code proves the
+  // A relying party redeems from its own network. The authorization code proves the
   // browser passed the rule at issuance, so publishing retires older codes.
   q(`DELETE FROM auth_oidc_codes WHERE client_id=(SELECT client_id FROM auth_oidc_clients WHERE app_id=?) AND ${published.clause}`,appId,...published.args),
   q(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)

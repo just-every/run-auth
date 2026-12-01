@@ -1,4 +1,4 @@
-import {checkNetworkZone,networkZoneCurrent} from '../factors/network-zones.mjs';
+import {checkNetworkZone,recordZoneIssuance} from '../factors/network-zones.mjs';
 import {requireFactorAssurance} from '../factors/policy.mjs';
 import {requireAppAccess} from '../onboarding/gate.mjs';
 // SAML single sign-on: SP-initiated requests over HTTP-Redirect and HTTP-POST,
@@ -101,8 +101,7 @@ async function issue(ctx,app,s,acs,inResponseTo,reply) {
  await requireAppAccess(ctx,s);
  await requireFactorAssurance(ctx,s,app.id);
  const response=await reply(element);
- if(!await networkZoneCurrent(ctx,app.id,zone.revision))return zoneRefusal();
- await audit(ctx,s.person_id,'saml_assertion_issued',app.id);
+ if(!await recordZoneIssuance(ctx,s,app.id,'saml_assertion_issued',zone.revision))return zoneRefusal();
  return response;
 }
 

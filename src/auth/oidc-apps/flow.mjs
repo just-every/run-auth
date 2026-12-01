@@ -1,4 +1,4 @@
-import {checkNetworkZone,networkZoneCurrent,networkZoneGuard} from '../factors/network-zones.mjs';
+import {checkNetworkZone,networkZoneCurrent,networkZoneGuard,recordZoneIssuance} from '../factors/network-zones.mjs';
 import {endFamily} from '../tokens/lifecycle.mjs';
 import {factorAssurance,factorPolicyGuard,factorMethods} from '../factors/policy.mjs';
 import {appAccess,appAccessGuard} from '../onboarding/gate.mjs';
@@ -97,8 +97,7 @@ export async function genericAuthorize(ctx,request,login,client) {
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
- if(!await networkZoneCurrent(ctx,client.app_id,zone.revision))return error('access_denied');
- await audit(ctx,s.person_id,'oidc_authorized',client.app_id);
+ if(!await recordZoneIssuance(ctx,s,client.app_id,'oidc_authorized',zone.revision))return error('access_denied');
  return respond(ctx,uri,mode,{code,...issued,state});
 }
 
@@ -128,15 +127,15 @@ export async function genericToken(ctx,request) {
  const s=await one(ctx,"SELECT s.*,p.email,p.display_name FROM auth_sessions s JOIN oa_operators p ON p.id=s.person_id WHERE s.id=? AND s.revoked_at IS NULL AND s.expires_at>? AND p.status='active' AND p.version=s.person_version",code.session_id,ctx.now());
  if(!s||JSON.parse(s.amr).includes('dev')&&!ctx.local)return oauthError('invalid_grant');
  const scopes=JSON.parse(code.scopes),issued=await tokens(ctx,client,s,{scopes,nonce:code.nonce,grantSid:code.refresh_consent_id,withIdToken:true,withAccessToken:!code.refresh_consent_id});
- if(!issued||!await networkZoneCurrent(ctx,client.app_id,code.zone_revision))return oauthError('invalid_grant');
- await audit(ctx,code.person_id,'id_token_issued',client.app_id);
+ if(!issued)return oauthError('invalid_grant');
  // The offline code response replaces UserInfo access with a resource token.
  // Its code-flow ID token omits the optional at_hash instead of binding a
  // discarded UserInfo token. Strict and ordinary OIDC issuance is unchanged.
  if(code.refresh_consent_id) {
+  if(!await networkZoneCurrent(ctx,client.app_id,code.zone_revision))return oauthError('invalid_grant');
   try {
    const offline=await initialFamily(ctx,client,code);
-   if(!await networkZoneCurrent(ctx,client.app_id,code.zone_revision)){
+   if(!await recordZoneIssuance(ctx,s,client.app_id,'id_token_issued',code.zone_revision)){
     await endFamily(ctx,offline.grant_id,'network_zone_changed');
     return oauthError('invalid_grant');
    }

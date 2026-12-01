@@ -327,7 +327,7 @@ test('a company app network zone gates launcher, IdP launch and both SP bindings
  assert.equal(field(await refused.text(),'SAMLResponse'),null);
  const history=await (await r.call('/api/auth/audit?event=app_network_zone_decision',{cookie:r.owner.cookie})).json();
  const decisions=history.events.filter(e=>e.subject_id===app.id).map(e=>JSON.parse(e.detail));
- assert.ok(decisions.some(d=>d.result==='Allowed'&&d.matchedRule==='2001:db8:2::/48'&&d.addressEvidence==='Verified at ingress'));
- assert.ok(decisions.some(d=>d.result==='Denied'&&d.matchedRule==='Default deny'&&d.reason==='Client address unverified'));
+ assert.ok(decisions.some(d=>d.result==='Allowed'&&d.matched_rule==='2001:db8:2::/48'&&d.address_evidence==='Verified at ingress'));
+ assert.ok(decisions.some(d=>d.result==='Denied'&&d.matched_rule==='Default deny'&&d.reason==='Client address unverified'));
  assert.ok(decisions.some(d=>d.result==='Denied'&&d.reason==='Outside the allowed networks'&&d.door==='SAML sign-in'));
 });

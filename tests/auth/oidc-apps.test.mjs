@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import * as oidc from 'openid-client';
 import {generateKeyPair,exportJWK,jwtVerify,createLocalJWKSet,decodeJwt} from 'jose';
+import {emailSession} from './runtime.mjs';
+import {register as registerPasskey} from './webauthn.mjs';
 import {samlInstall,browse} from './saml-helpers.mjs';
 
 const RP='https://rp.example.com';
@@ -327,6 +329,18 @@ test('a company OIDC app allows verified zones and retires outstanding codes whe
   const implicit=await authorize(source,app,uri,'id_token');
   assert.equal(implicit.get('error'),'access_denied');assert.equal(implicit.get('id_token'),null);
  }
+ const request=new URLSearchParams({client_id:app.clientId,redirect_uri:uri,response_type:'code',scope:'openid'});
+ const resume=async source=>{
+  const begin=await r.call('/oidc/authorize?'+request,allowed);
+  assert.equal(begin.status,303);
+  const returnTo=new URL(begin.headers.get('location'),r.origin).searchParams.get('returnTo');
+  const binding=begin.headers.get('set-cookie').split(';')[0];
+  const response=await r.call(returnTo,{...source,cookie:r.ada+'; '+binding});
+  assert.equal(response.status,302);
+  return new URL(response.headers.get('location')).searchParams;
+ };
+ assert.equal((await resume(outside)).get('error'),'access_denied','resuming checks the current network');
+ assert.ok((await resume(allowed)).get('code'));
  assert.ok((await authorize(allowed,app,uri,'id_token')).get('id_token'));
  const code=(await authorize(allowed)).get('code');assert.ok(code);
  const token=await redeem(code);
@@ -349,8 +363,26 @@ test('a company OIDC app allows verified zones and retires outstanding codes whe
  assert.deepEqual(model.companyApps.find(a=>a.id===app.id).networkZone.ranges,next.ranges);
  const foreign=await r.admin('organizations/create',{name:'Independent zone employer'});
  assert.equal(foreign.status,201);
- const scoped='/org/'+(await foreign.json()).id+'/api/auth/'+zone+'/publish';
- assert.equal((await r.call(scoped,{method:'POST',data:draft,cookie:r.owner.cookie})).status,401);
+ const prefix='/org/'+(await foreign.json()).id;
+ const tenant={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ const tenantOwner=await registerPasskey(tenant,await emailSession(tenant,'owner@example.com'));
+ const scoped=(path,data,cookie=tenantOwner.cookie)=>tenant.call('/api/auth/'+path,{method:'POST',data,cookie});
+ assert.equal((await scoped(zone+'/publish',draft,r.owner.cookie)).status,401);
+ assert.equal((await scoped(zone+'/preview',draft)).status,404,'a foreign admin cannot preview the root app');
+ const tenantAppResponse=await scoped('company-apps/create',{name:'Tenant payroll',entityId:'https://tenant-payroll.example.com',acsUrl:'https://tenant-payroll.example.com/acs',idpInitiated:true});
+ assert.equal(tenantAppResponse.status,201);
+ const tenantApp=await tenantAppResponse.json(),tenantDraft={appId:tenantApp.id,ranges:draft.ranges};
+ const tenantPreview=await (await scoped(zone+'/preview',tenantDraft)).json();
+ assert.equal((await scoped(zone+'/publish',{...tenantDraft,digest:tenantPreview.digest})).status,200);
+ const tenantPerson=(await (await tenant.call('/api/auth/me',{cookie:tenantOwner.cookie})).json()).user;
+ assert.equal((await scoped('company-apps/assign',{appId:tenantApp.id,principalType:'person',principalId:tenantPerson.id})).status,200);
+ const tenantLaunch='/saml/launch/'+tenantApp.id;
+ assert.equal((await tenant.call(tenantLaunch,{...allowed,cookie:tenantOwner.cookie})).status,200);
+ assert.equal((await tenant.call(tenantLaunch,{...unverified,cookie:tenantOwner.cookie})).status,403);
+ const tenantModel=await (await tenant.call('/api/auth/company-apps',{cookie:tenantOwner.cookie})).json();
+ assert.deepEqual(tenantModel.companyApps.map(a=>[a.id,a.networkZone.ranges]),[[tenantApp.id,draft.ranges]]);
+ const rootModel=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.equal(rootModel.companyApps.some(a=>a.id===tenantApp.id),false);
  r.now+=11*60000;
  const staleProof=await r.call('/api/auth/'+zone+'/publish',{method:'POST',data:{...draft,digest:preview.digest},cookie:r.owner.cookie});
  assert.equal((await staleProof.json()).error,'local_email_step_up_required');
