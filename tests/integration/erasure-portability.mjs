@@ -152,3 +152,61 @@ export async function requestPortability(t) {
  assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',ownerId,'app']);
  assert.equal((await decide(runtime,{key:owner.key,cookie},approve)).status,200);
 }
+
+export async function countryPortability(t) {
+ const {app,runtime,cli}=await archiveInstallation(t);
+ const owner=await register(runtime,await app.signIn());
+ const command=async(path,data,status=200)=>{
+  const response=await app.post('/api/auth/'+path,data,owner.cookie);
+  assert.equal(response.status,status,path);
+  return response.json();
+ };
+ const readFactors=async cookie=>{
+  const response=await app.get('/api/auth/factors',{cookie});
+  assert.equal(response.status,200);
+  return response.json();
+ };
+ const ownerId=(await (await app.get('/api/auth/me',{cookie:owner.cookie})).json()).user.id;
+ await command('factors/country-policy',{mode:'passkey',missing:'allow'});
+ assert.equal((await readFactors(owner.cookie)).countryPolicy.mode,'passkey');
+ const callback='http://localhost:4199/callback';
+ const oidc=await command('oidc-apps/create',{name:'Archive country decisions',authMethod:'client_secret_basic',redirectUris:callback},201);
+ await command('company-apps/assign',{appId:oidc.id,principalType:'person',principalId:ownerId,role:'member'});
+ const authorized=await app.get('/oidc/authorize?'+new URLSearchParams({client_id:oidc.clientId,redirect_uri:callback,response_type:'code',scope:'openid'}),{cookie:owner.cookie});
+ assert.equal(authorized.status,302);
+ assert.ok(new URL(authorized.headers.get('location')).searchParams.has('code'));
+ const countryActivity=async cookie=>{
+  const response=await app.get('/api/auth/audit?event=oidc_country_decision',{cookie});
+  assert.equal(response.status,200);
+  return (await response.json()).events.find(event=>event.subject_id===oidc.id);
+ };
+ const countryEvent=await countryActivity(owner.cookie);
+ assert.equal(JSON.parse(countryEvent.detail).result,'allow');
+
+ const path='exports/country-decisions.rer';
+ await app.pause();
+ await cli(['export','--output',path]);
+ const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
+ const archived=[];
+ for await(const record of fileRecords(join(app.directory,path))) {
+  if(record.kind==='manifest') {
+   assert.ok(record.excludedTables.includes('auth_oidc_country_history'));
+   assert.ok(record.excludedTables.includes('auth_settings'));
+  }
+  if(record.kind==='part')archived.push(...record.items);
+ }
+ const decision=archived.find(item=>item.table==='auth_activity'&&item.row.event==='oidc_country_decision'&&item.row.subject_id===oidc.id);
+ assert.ok(decision);
+ const detail=archived.find(item=>item.table==='auth_activity_details'&&item.row.activity_id===decision.row.id);
+ assert.deepEqual(JSON.parse(detail.row.detail),JSON.parse(countryEvent.detail));
+
+ await cli(['reset','--yes']);
+ await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
+ await cli(['import','--input',path,'--yes']);
+ await app.resume();
+ const authenticated=await authenticate(runtime,owner.key);
+ assert.equal(authenticated.response.status,200);
+ const cookie=cookieOf(authenticated.response);
+ assert.deepEqual(await countryActivity(cookie),countryEvent);
+ assert.equal((await readFactors(cookie)).countryPolicy.mode,'off');
+}

@@ -7,6 +7,8 @@ import {createServer} from 'node:http';
 import * as oidc from 'openid-client';
 import {generateKeyPair,exportJWK,jwtVerify,createLocalJWKSet,decodeJwt} from 'jose';
 import {samlInstall,browse} from './saml-helpers.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
+import {register as registerPasskey} from './webauthn.mjs';
 
 const RP='https://rp.example.com';
 // The relying party's own back-channel endpoint, at the network edge.
@@ -287,3 +289,124 @@ test('resource APIs use live app roles and tenant resources for employees and di
 
 import {refreshLifecycle} from './refresh-flow.mjs';
 test('native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal',refreshLifecycle);
+
+test('OIDC country policy allows known locations, requires a fresh WebAuthn assertion for new countries and applies the missing-country setting',async t=>{
+ const r=await samlInstall(t);
+ const redirect=RP+'/country-callback',app=await register(r,{name:'Country check',authMethod:'client_secret_basic',redirectUris:redirect,assign:['ada','bob']});
+ const ada=await registerPasskey(r,r.ada),bob=await registerPasskey(r,r.bob);
+ const path='/oidc/authorize?'+new URLSearchParams({client_id:app.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',state:'country-state'});
+ const configure=(missing,cookie=r.owner.cookie)=>r.call('/api/auth/factors/country-policy',{method:'POST',cookie,data:{mode:'passkey',missing}});
+ const launch=(edgeCountry,cookie=ada.cookie,extra={})=>r.call(path,{edgeCountry,cookie,...extra});
+ const target=response=>new URL(response.headers.get('location'),r.origin);
+ function hasCode(response) {
+  assert.equal(response.status,302);
+  const url=target(response);
+  assert.equal(url.origin,RP);
+  assert.equal(url.searchParams.get('state'),'country-state');
+  assert.ok(url.searchParams.get('code'));
+ }
+ function error(response,expected) {
+  assert.equal(response.status,302);
+  const url=target(response);
+  assert.equal(url.origin,RP);
+  assert.equal(url.searchParams.get('error'),expected);
+  assert.equal(url.searchParams.has('code'),false);
+ }
+ async function stepUp(response,key,cookie,edgeCountry,{verifyCountry=edgeCountry,beforeVerify}={}) {
+  assert.equal(response.status,303);
+  const signin=target(response),returnTo=signin.searchParams.get('returnTo');
+  assert.equal(signin.pathname,'/signin');assert.equal(signin.searchParams.get('stepup'),'country');
+  const browserCookie=cookieOf(response);
+  const offered=await r.call('/auth/identity/passkeys/authenticate/options',{method:'POST',edgeCountry,cookie:`${cookie}; ${browserCookie}`,data:{returnTo}});
+  assert.equal(offered.status,200);
+  const {transaction,options}=await offered.json();
+  const binding=cookieOf(offered);
+  await beforeVerify?.();
+  const verified=await r.call('/auth/identity/passkeys/authenticate/verify',{method:'POST',edgeCountry:verifyCountry,cookie:`${cookie}; ${browserCookie}; ${binding}`,data:{transaction,response:key.authenticate(options)}});
+  return {verified,returnTo,browserCookie,binding};
+ }
+ async function complete(response,edgeCountry,cookie=ada.cookie) {
+  const {verified,returnTo,browserCookie}=await stepUp(response,ada.key,cookie,edgeCountry);
+  assert.equal(verified.status,200,await verified.clone().text());
+  assert.equal((await verified.json()).returnTo,returnTo);
+  const resume=()=>r.call(returnTo,{edgeCountry,cookie:`${cookieOf(verified)}; ${browserCookie}`});
+  hasCode(await resume());
+  assert.equal((await resume()).status,400);
+ }
+ hasCode(await launch('GB')); // Off by default, and does not add to history.
+ assert.equal((await configure('deny',ada.cookie)).status,403);
+ assert.equal((await configure('deny')).status,200);
+ const org=await (await r.admin('organizations/create',{name:'Another employer'})).json();assert.ok(org.id);
+ const isolated={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+org.id+path,options)};
+ const orgOwner=await registerPasskey(isolated,await emailSession(isolated,'owner@example.com'));
+ const orgFactors=await (await isolated.call('/api/auth/factors',{cookie:orgOwner.cookie})).json();
+ assert.equal(orgFactors.countryPolicy.mode,'off');
+ isolated.admin=(path,data)=>isolated.call('/api/auth/'+path,{method:'POST',data,cookie:orgOwner.cookie});
+ assert.equal((await isolated.admin('factors/country-policy',{mode:'passkey',missing:'allow'})).status,200);
+ const orgPeople=await (await isolated.call('/api/auth/people',{cookie:orgOwner.cookie})).json();
+ const orgPerson=orgPeople.find(person=>person.email==='owner@example.com');
+ const orgApp=await register(isolated,{name:'Isolated app',authMethod:'client_secret_basic',redirectUris:redirect,assign:[orgPerson.id]});
+ const orgPath=path.replace(app.clientId,orgApp.clientId);
+ hasCode(await isolated.call(orgPath,{cookie:orgOwner.cookie}));
+ const orgChallenge=await isolated.call(orgPath,{cookie:orgOwner.cookie,edgeCountry:'US'});
+ assert.equal(orgChallenge.status,303);
+ assert.equal(target(orgChallenge).pathname,`/org/${org.id}/signin`);
+ await complete(await launch('US'),'US');
+ hasCode(await launch('US',r.ada)); // A known country only needs the employee's existing sign-in.
+ error(await r.call(path+'&prompt=none',{edgeCountry:'CA',cookie:ada.cookie}),'interaction_required');
+ assert.equal((await launch('US',bob.cookie)).status,303); // Countries belong to the person.
+ const challenge=await launch('CA');
+ const resume=target(challenge).searchParams.get('returnTo');
+ const withoutPasskey=await r.call(resume,{edgeCountry:'CA',cookie:`${r.ada}; ${cookieOf(challenge)}`});
+ assert.equal(withoutPasskey.status,303);
+ const wrongPerson=await stepUp(withoutPasskey,bob.key,ada.cookie,'CA');
+ assert.equal(wrongPerson.verified.status,403);
+ const changedCountry=await stepUp(await launch('CA'),ada.key,ada.cookie,'CA',{verifyCountry:'US'});
+ assert.equal(changedCountry.verified.status,403);
+ await complete(await launch('CA'),'CA');
+ hasCode(await launch('CA',r.ada));
+
+ // Seed earlier successful sign-ins, then revisit a country in the same session.
+ const history=r.db.prepare("INSERT INTO auth_oidc_country_history(person_id,session_id,country) VALUES('ada',?,'CA')");
+ await r.db.batch(Array.from({length:17},(_,i)=>history.bind(`earlier-session-${i}`)));
+ hasCode(await launch('US',r.ada));
+ await history.bind('latest-session').run();
+ const recent=(await r.db.prepare("SELECT country FROM auth_oidc_country_history WHERE person_id='ada' ORDER BY id DESC").all()).results;
+ assert.equal(recent.length,20);
+ assert.equal(recent[1].country,'US','reusing a session moves its country to the front of the bounded history');
+
+ // Email can expire while the browser is completing the WebAuthn ceremony.
+ const expiringProof=await stepUp(await launch('DE'),ada.key,ada.cookie,'DE',{beforeVerify:()=>
+  r.db.prepare("UPDATE auth_emails SET verified_at=? WHERE person_id='ada'").bind(r.now-30*86400000).run()});
+ assert.equal(expiringProof.verified.status,202);
+ assert.equal((await expiringProof.verified.json()).reproof,true);
+ const emailLink=new URL((await r.mails()).at(-1).text.match(/https?:\/\/\S+$/)[0]);
+ const confirmation=await r.call(emailLink.pathname+emailLink.search,{edgeCountry:'DE'});
+ assert.match(confirmation.headers.get('content-security-policy'),/form-action 'self' https:\/\/rp\.example\.com/);
+ const confirmed=await r.call(emailLink.pathname+emailLink.search,{method:'POST',edgeCountry:'DE',form:{},cookie:`${expiringProof.binding}; ${expiringProof.browserCookie}`});
+ assert.equal(confirmed.status,303);
+ assert.equal(confirmed.headers.get('location'),expiringProof.returnTo);
+ ada.cookie=cookieOf(confirmed);
+ hasCode(await r.call(expiringProof.returnTo,{edgeCountry:'DE',cookie:`${ada.cookie}; ${expiringProof.browserCookie}`}));
+
+ // Even a known country in client-supplied headers cannot satisfy a missing location.
+ error(await launch(undefined,ada.cookie,{headers:{'cf-ipcountry':'US','x-forwarded-country':'US'}}),'access_denied');
+ error(await launch('XX'),'access_denied');
+ assert.equal((await configure('allow')).status,200);
+ hasCode(await launch(undefined));
+ assert.equal((await configure('passkey')).status,200);
+ await complete(await launch(undefined),undefined);
+
+ const activity=await r.call('/api/auth/audit?event=oidc_country_decision',{cookie:r.owner.cookie});
+ assert.equal(activity.status,200);
+ const decisions=(await activity.json()).events.filter(event=>event.actor_id==='ada'&&event.subject_id===app.id).map(event=>JSON.parse(event.detail));
+ for(const [value,country,result] of [['known','US','allow'],['new','CA','passkey'],['new','CA','passkey_verified'],['unavailable','unavailable','deny'],['unavailable','unavailable','allow'],['unavailable','unavailable','passkey_verified']]) {
+  assert.ok(decisions.some(entry=>entry.signal==='new_country'&&entry.value===value&&entry.country===country&&entry.result===result&&entry.source==='cloudflare_request_cf'&&entry.policyRevision));
+ }
+ assert.equal((await configure('allow')).status,200);
+ const changedPolicy="UPDATE auth_settings SET value=json_set(value,'$.missing','deny','$.revision','concurrent') WHERE key='oidc_country_policy'";
+ error(await launch(undefined,ada.cookie,{factorRace:changedPolicy}),'access_denied');
+ const lostEmail=await r.call('/api/auth/factors/country-policy',{method:'POST',cookie:r.owner.cookie,data:{mode:'off',missing:'allow'},factorRace:"UPDATE auth_sessions SET local_email_verified_at=0 WHERE person_id='owner'"});
+ assert.equal(lostEmail.status,403);
+ error(await launch(undefined),'access_denied');
+});

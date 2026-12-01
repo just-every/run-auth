@@ -6,13 +6,15 @@ import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
 import {emit} from './events/store.mjs';
 import {evaluatePerson} from './workforce/people/evaluate.mjs';
+import {pendingAuthorizationLogin} from './authorization-login.mjs';
+import {genericClient} from './oidc-apps/clients.mjs';
 import {email,hash,random,binding,bindingName,cookie,challenge,consumeChallenge,one,run,limitState,json,createSession,audit,fail,AuthError,returnPath,session,sessionById} from './core.mjs';
-export async function sendProof(ctx, person, bindingHash, amr = ['email'], returnTo = '/app/account', upstreamProofId = null, hardwareSessionId = null, report = false, enrollmentSessionId = null) {
+export async function sendProof(ctx, person, bindingHash, amr = ['email'], returnTo = '/app/account', upstreamProofId = null, {hardwareSessionId=null,report=false,enrollmentSessionId=null,countryProof=null}={}) {
  await requirePolicy(ctx,person,upstreamProofId);
  if(upstreamProofId&&!await upstreamProof(ctx,person.id,upstreamProofId))fail('upstream_proof_expired',403);
  const allowance=await limitState(ctx,`proof-mail:${person.id}`,5,3600000);
  if(!allowance.allowed){if(report)throw mailLimited(allowance.retryAfter);return false;}
- const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo)},900000);
+ const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo),...(countryProof?{countryProof}:{})},900000);
  const link = `${ctx.origin}${ctx.basePath??''}/auth/identity/email/confirm?token=${encodeURIComponent(token)}`;
  if (!ctx.mail) fail('mail_not_configured',503);
  await ctx.mail({to:person.email,subject:'Your Auth sign-in link',text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to Auth</a></p>`});
@@ -35,7 +37,7 @@ async function startProof(ctx, request, data, address, bound, report = false) {
  if(person.status==='invited')await syncObligations(ctx);
  const proofId=current?.person_id===person.id&&await upstreamProof(ctx,person.id,current.upstream_proof_id)?current.upstream_proof_id:null;
  const hardwareId=current?.person_id===person.id&&JSON.parse(current.amr).includes('hwk')?current.id:null;
- if(await permitsSession(ctx,person,proofId))try {await sendProof(ctx,person,bound,tap?['tap','onboarding','email']:proofId?['oidc','email']:['email'],data.returnTo,proofId,hardwareId,report,tap?.id);}
+ if(await permitsSession(ctx,person,proofId))try {await sendProof(ctx,person,bound,tap?['tap','onboarding','email']:proofId?['oidc','email']:['email'],data.returnTo,proofId,{hardwareSessionId:hardwareId,report,enrollmentSessionId:tap?.id});}
  catch(error) {
   if(error instanceof AuthError&&error.message==='email_rate_limited'){if(report)throw error;return;}
   await audit(ctx,null,'email_delivery_failed',person.id);
@@ -74,11 +76,15 @@ export async function confirmEmail(ctx,request,data) {
  if(proof.payload.enrollmentSessionId&&(!enrollment||enrollment.person_id!==person.id||!JSON.parse(enrollment.amr).includes('tap')||(await session(ctx,request))?.id!==enrollment.id))fail('temporary_pass_unavailable',403);
  const hardware=await sessionById(ctx,request,proof.payload.hardwareSessionId);
  if(proof.payload.hardwareSessionId&&(!hardware||hardware.person_id!==person.id||!JSON.parse(hardware.amr).includes('hwk')))fail('passkey_session_expired',403);
+ const countryProof=proof.payload.countryProof;
+ const login=countryProof&&await pendingAuthorizationLogin(ctx,request,proof.payload.returnTo);
+ const stepUp=login?.countryStepUp;
+ const continuesCountryProof=stepUp?.proofId===countryProof?.id&&stepUp?.personId===person.id&&stepUp.country===(ctx.requestCountry??null)&&countryProof.expiresAt>ctx.now();
  await ctx.db.batch([
   ctx.db.prepare("UPDATE oa_operators SET status='active' WHERE id=? AND status='invited'").bind(proof.person_id),
   ctx.db.prepare("INSERT INTO auth_emails(person_id,verified_at,proof_kind) VALUES(?,?,'work') ON CONFLICT(person_id) DO UPDATE SET verified_at=excluded.verified_at,proof_kind='work'").bind(proof.person_id,ctx.now()),
  ]);
- const s=await createSession(ctx,proof.person_id,[...proof.payload.amr,...(hardware?['hwk']:[])],proof.payload.upstreamProofId,{request,app:await notificationApp(ctx,proof.payload.returnTo,request),localEmailVerifiedAt:ctx.now(),expiresAt:(hardware??enrollment)?.expires_at,sourceSession:hardware??enrollment,personVersion:person.status==='active'?person.version:null});
+ const s=await createSession(ctx,proof.person_id,[...proof.payload.amr,...(hardware?['hwk']:[])],proof.payload.upstreamProofId,{request,app:await notificationApp(ctx,proof.payload.returnTo,request),localEmailVerifiedAt:ctx.now(),expiresAt:(hardware??enrollment)?.expires_at,sourceSession:hardware??enrollment,personVersion:person.status==='active'?person.version:null,passkeyVerifiedAt:countryProof?.verifiedAt??null,countryProof:continuesCountryProof?countryProof:null});
  await syncObligations(ctx);
  await audit(ctx,proof.person_id,'email_confirmed');
  if(person.status==='invited'){await emit(ctx,'person.activated',{type:'person',id:person.id,email:person.email},{method:'email'});await evaluatePerson(ctx,person.id);}
@@ -93,7 +99,15 @@ async function continuingClient(ctx,token) {
  const proof=token&&await one(ctx,'SELECT payload FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>?',await hash(token),'email',ctx.now());
  const next=proof&&new URL(JSON.parse(proof.payload).returnTo,ctx.origin),transaction=next?.pathname==='/oidc/authorize/resume'&&next.searchParams.get('transaction');
  const login=transaction&&await one(ctx,'SELECT payload FROM auth_challenges WHERE id=? AND purpose=? AND expires_at>?',await hash(transaction),'authorize-login',ctx.now());
- const clientId=login&&new URL(JSON.parse(login.payload).path,ctx.origin).searchParams.get('client_id');
+ if(!login)return null;
+ const authorize=new URL(JSON.parse(login.payload).path,ctx.origin).searchParams;
+ const clientId=authorize.get('client_id'),redirectUri=authorize.get('redirect_uri');
+ const generic=await genericClient(ctx,clientId);
+ if(generic) {
+  if(!generic.redirectUris.includes(redirectUri))return null;
+  const callback=new URL(redirectUri);
+  return callback.origin==='null'?callback.protocol:callback.origin;
+ }
  const client=clientId&&await one(ctx,'SELECT origin FROM auth_clients WHERE id=? AND disabled_at IS NULL',clientId);
  return client?.origin??null;
 }

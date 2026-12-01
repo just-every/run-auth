@@ -44,5 +44,9 @@ test('two-step access request policies and approvals survive rer export and impo
  const {requestPortability}=await import('./erasure-portability.mjs');await requestPortability(t);
 });
 
+test('OIDC country Activity survives a rer archive round trip and the restored country policy starts off',async t=>{
+ const {countryPortability}=await import('./erasure-portability.mjs');await countryPortability(t);
+});
+
 import {continuityDrill} from './continuity-drill.mjs';
 test('scheduled installation continuity drill restores an owner through real archive and local recovery commands without replaying authority',continuityDrill);

@@ -4,6 +4,7 @@ export interface FactorsModel {
   totp: {id: string; created_at: number; confirmed_at: number}[]
   recoveryCodes: number
   recoveryEligible: boolean
+  countryPolicy?: {mode: string; missing: string}
   policies?: {app_id: string; method: string; max_age_seconds: number}[]
   apps?: {id: string; name: string}[]
 }
@@ -19,4 +20,12 @@ export function factorsPanel(model: AuthPageModel): string {
  const policies=f.policies??[],apps=f.apps??[]
  const settings=apps.length?`<details><summary>Settings: app assurance</summary><p>The owner chooses the proof required by each native web app. Existing apps keep their current behavior until a rule is saved. Passkeys resist phishing; TOTP does not. Email and recovery codes cannot satisfy these rules.</p>${policies.length?`<div class="data-list">${policies.map(rule=>`<div class="data-row"><strong>${escape(apps.find(app=>app.id===rule.app_id)?.name??'Removed app')}</strong><span>${rule.method==='passkey'?'Passkey required':'Passkey or TOTP'} · ${rule.max_age_seconds} seconds</span></div>`).join('')}</div>`:''}<form class="stacked" method="post" action="/api/auth/factors/policy" data-auth-action data-reload="true">${csrf}<div class="field"><label for="factor-app">App</label><select id="factor-app" name="appId">${apps.map(app=>`<option value="${escape(app.id)}">${escape(app.name)}</option>`).join('')}</select></div><div class="field"><label for="factor-method">Required assurance</label><select id="factor-method" name="method"><option value="passkey">Phishing-resistant passkey</option><option value="passkey_or_totp">Passkey or TOTP</option></select></div><div class="field"><label for="factor-age">Maximum proof age in seconds</label><input id="factor-age" name="maxAgeSeconds" type="number" min="60" max="3600" value="300" required></div><button class="secondary-button" type="submit">Save app assurance</button></form></details>`:''
  return `<section class="panel stacked" aria-labelledby="factors-heading"><div class="panel-header"><div><h2 id="factors-heading">Additional factors and recovery</h2></div></div>${inventory}${enrollment}${verify}<p>${f.recoveryCodes} unused recovery codes.</p>${codes}${recover}${settings}</section>`
+}
+
+
+export function countryPolicyPanel(model: AuthPageModel): string {
+ const policy = model.factors?.countryPolicy
+ if (!model.isAdmin || !policy) return ''
+ const selected = (value: string, current: string) => value === current ? ' selected' : ''
+ return `<section class="panel stacked" aria-labelledby="country-policy-heading"><div class="panel-header"><div><h2 id="country-policy-heading">New-country passkey check</h2><p>For company OpenID Connect apps, compare the country reported by Cloudflare with the employee’s last 20 successful app sign-ins, counting each session once per country. When enabled, a country without a match requires a fresh passkey. History starts with successful sign-ins under this rule.</p></div></div><form class="stacked" method="post" action="/api/auth/factors/country-policy" data-auth-action data-reload="true">${csrfField(model.csrf)}<div class="field"><label for="country-mode">New country</label><select name="mode" id="country-mode"><option value="off"${selected('off', policy.mode)}>Off</option><option value="passkey"${selected('passkey', policy.mode)}>Require a fresh passkey</option></select></div><div class="field"><label for="country-missing">Country unavailable</label><select name="missing" id="country-missing"><option value="passkey"${selected('passkey', policy.missing)}>Require a fresh passkey</option><option value="allow"${selected('allow', policy.missing)}>Allow</option><option value="deny"${selected('deny', policy.missing)}>Deny</option></select></div><p>Confirm your email in this browser before saving.</p><button class="secondary-button" type="submit">Save country rule</button></form></section>`
 }

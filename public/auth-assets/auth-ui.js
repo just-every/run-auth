@@ -17,6 +17,7 @@
   }
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
+    country_passkey_context_changed: 'Your sign-in country or account changed, or the request expired. Open the app again to restart sign-in.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -235,7 +236,7 @@
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.' : passkeyError(error), 'error')
+      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey.' + (button.hasAttribute('data-country-passkey') ? '' : ' You can also request an email link.') : passkeyError(error), 'error')
       button.disabled = false
     }
   }

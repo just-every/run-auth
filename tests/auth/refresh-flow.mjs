@@ -45,6 +45,17 @@ export async function refreshLifecycle(t) {
  const rawRefresh=async(token,extra={},keyPair=key,envelope={})=>r.call('/oidc/token',{method:'POST',form:{grant_type:'refresh_token',client_id:app.clientId,refresh_token:token,...extra},headers:{dpop:await proof('/oidc/token',null,keyPair)},...envelope});
  const check=async(token,extra={},keyPair=key)=>r.call('/api/auth/resource-apis/check',{method:'POST',data:{apiId:api.id,action:'read',resource:'document:budget',...extra},headers:{authorization:'dpop '+token,dpop:await proof('/api/auth/resource-apis/check',token,keyPair)}});
  const inventory=async(cookie=r.ada,query='')=>(await (await r.call('/api/auth/refresh'+query,{cookie})).json()).grants;
+ const beforePolicy=await (await make()).authorization({resource:'https://native.example.com/documents',scopes:['read'],deviceName:'Pending device'});
+ const pendingUrl=new URL(beforePolicy.url);
+ const pending=await r.call(pendingUrl.pathname+pendingUrl.search,{cookie:r.ada});
+ const pendingId=new URL(pending.headers.get('location'),r.origin).searchParams.get('refreshConsent');assert.ok(pendingId);
+ await command('factors/country-policy',{mode:'passkey',missing:'deny'});
+ const refused=await command('refresh/consent',{id:pendingId,decision:'approve'},409,r.ada);
+ assert.equal(refused.error,'consent_authority_changed');
+ await command('factors/country-policy',{mode:'passkey',missing:'allow'});
+ const allowed=await connect({deviceName:'Allowed missing country',decision:'deny'});
+ assert.equal(allowed.error,undefined);
+ await command('factors/country-policy',{mode:'off',missing:'passkey'});
  assert.equal((await connect({scopes:['write']})).error,'invalid_scope','consent cannot exceed the current app role');
  await connect({decision:'deny'});
  assert.equal((await inventory()).length,0);

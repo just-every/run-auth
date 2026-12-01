@@ -6,7 +6,7 @@ export function organizationRequest(request) {
  const url=new URL(request.url),match=/^\/org\/([a-f0-9]{32})(?=\/|$)/.exec(url.pathname);
  if(!match)return {request,id:'root',basePath:''};
  url.pathname=url.pathname.slice(match[0].length)||'/';
- return {request:new Request(url,request),id:match[1],basePath:match[0]};
+ return {request:new Request(url,{method:request.method,headers:request.headers,body:request.body,cf:request.cf}),id:match[1],basePath:match[0]};
 }
 export async function organizationContext(ctx,id='root') {
  if(id==='root')return {...ctx,organizationId:'root',basePath:'',issuer:ctx.origin,rootDb:ctx.db,mail:ctx.mail?(message=>ctx.mail(message,{db:ctx.db,organizationId:'root'})):undefined};

@@ -1,6 +1,7 @@
 import {deliveryBrowser} from './helpers/delivery-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import {mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -296,3 +297,39 @@ test('attack protection settings persist, explain refusal and preserve proved re
 
 import {factorsJourney} from './helpers/factors-journey.mjs';
 test('native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation',factorsJourney);
+
+test('new-country settings persist and an unavailable country prompts for a passkey before the OIDC callback',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:900}}),page=await context.newPage(),cdp=await context.newCDPSession(page);
+ await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await ownerSetup(app,page);
+ const settings=page.getByRole('region',{name:'New-country passkey check'});
+ await expect(settings.getByLabel('New country',{exact:true})).toHaveValue('off');
+ await settings.getByLabel('New country',{exact:true}).selectOption('passkey');
+ await settings.getByLabel('Country unavailable',{exact:true}).selectOption('passkey');
+ await successfulAction(page,'/api/auth/factors/country-policy',settings.getByRole('button',{name:'Save country rule'}));
+ await expect(settings.getByLabel('New country',{exact:true})).toHaveValue('passkey');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+
+ const rp=createServer((_request,response)=>{
+  response.writeHead(200,{'content-type':'text/html'});response.end('<!doctype html><title>Expenses</title><p>Signed in</p>');
+ });
+ await new Promise(resolve=>rp.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>rp.close(resolve)));
+ const redirect=`http://127.0.0.1:${rp.address().port}/callback`;
+ const post=(path,data)=>context.request.post(app.origin+'/api/auth/'+path,{headers:{origin:app.origin},data});
+ const registered=await post('oidc-apps/create',{name:'Expenses',authMethod:'client_secret_basic',redirectUris:redirect});assert.equal(registered.status(),201,await registered.text());
+ const client=await registered.json();
+ const people=await (await context.request.get(app.origin+'/api/auth/people')).json();
+ const owner=people.find(person=>person.email===app.vars.OWNER_EMAIL);
+ assert.equal((await post('company-apps/assign',{appId:client.id,principalType:'person',principalId:owner.id,role:'member'})).status(),200);
+ const authQuery=new URLSearchParams({client_id:client.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',state:'country-browser'});
+ await page.goto(app.origin+'/oidc/authorize?'+authQuery);
+ await expect(page.getByRole('heading',{name:'Confirm with a passkey'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Email me a sign-in link'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Continue with a passkey'}).click();
+ await page.waitForURL(redirect+'*');
+ const callback=new URL(page.url());assert.ok(callback.searchParams.get('code'));assert.equal(callback.searchParams.get('state'),'country-browser');
+ await page.goto(app.origin+'/app/activity?event=oidc_country_decision');
+ await expect(page.getByRole('region',{name:'Activity table'}).getByText(/passkey verified/i)).toBeVisible();
+});

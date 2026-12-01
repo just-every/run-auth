@@ -1,3 +1,4 @@
+import {trustedCountry} from './factors/country.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
@@ -238,7 +239,7 @@ export function createAuthRuntime(options) {
  if(options.mail&&options.mailProvider!=='none')root.mail=(message,store)=>sendDelivery({...root,db:store?.db??root.db},message,prepared=>options.mail(prepared,store));
  const select=async request=>{
   const selected=organizationRequest(request),id=options.organizationId??selected.id;
-  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request)}};
+  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request),requestCountry:trustedCountry(root,request)}};
  };
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},

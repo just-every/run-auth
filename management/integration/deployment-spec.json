@@ -504,6 +504,12 @@
       "name": "0084_auth_move_in_okta.sql",
       "sha256": "8566f1e534e2cd11eb9a0c209dc0e338ec52b5472d69bb8fcb3a48543113668d",
       "sql": "-- Preview data shares the lifetime of its staging batch and carries no live access.\nCREATE TABLE auth_import_okta (\n batch_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_import_batches(id) ON DELETE CASCADE,\n snapshot TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0085_auth_country_history.sql",
+      "sha256": "1fa9faf5ad9dbf3982648ac02bc29cef59a47f0cef516ccd363d0c5e249a935e",
+      "sql": "CREATE TABLE auth_oidc_country_history (\n id INTEGER PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n session_id TEXT NOT NULL,\n country TEXT NOT NULL,\n UNIQUE (person_id, session_id, country)\n);\nCREATE INDEX auth_oidc_country_recent ON auth_oidc_country_history(person_id,id DESC);\nCREATE TRIGGER auth_oidc_country_trim AFTER INSERT ON auth_oidc_country_history\nBEGIN\n DELETE FROM auth_oidc_country_history WHERE person_id=NEW.person_id AND id IN (\n  SELECT id FROM auth_oidc_country_history WHERE person_id=NEW.person_id ORDER BY id DESC LIMIT -1 OFFSET 20\n );\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

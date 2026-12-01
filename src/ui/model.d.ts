@@ -379,6 +379,7 @@ export interface WorkforceModel {
 }
 
 export interface SignInPageModel {
+  passkeyOnly?: boolean
   issuer?: string
   returnTo?: string
   notice?: string | null
