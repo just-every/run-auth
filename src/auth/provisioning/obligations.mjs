@@ -17,10 +17,11 @@ const USERS='/Users',GROUPS='/Groups',userPath=id=>`${USERS}/${encodeURIComponen
 export const ESCALATE_AFTER=900000;
 
 const kick=(ctx,appId)=>{const work=dispatch(ctx,appId);if(ctx.waitUntil)ctx.waitUntil(work);else return work;};
-export async function dispatchOffboarding(ctx,personId) {
+export async function dispatchOffboarding(ctx,personId,planId) {
  await maintainFamilies(ctx);
  await syncObligations(ctx);
- const work=dispatch(ctx,null,personId);
+ const apps=await all(ctx,'SELECT app_id FROM auth_offboarding_apps WHERE plan_id=?',planId);
+ const work=Promise.all(apps.map(({app_id})=>dispatch(ctx,app_id,personId)));
  if(ctx.waitUntil)ctx.waitUntil(work);else await work;
 }
 export async function queue(ctx,appId,subjects,reason) {
@@ -41,7 +42,8 @@ export async function queueApp(ctx,appId,reason) {
  if(reason==='app_removed')await maintainFamilies(ctx,{appId,reason});
  else await maintainFamilies(ctx);
  const connector=await connectorOf(ctx,appId);if(!connector)return;
- const people=new Set([...await appSubjects(ctx,appId),...(await offboardingSubjects(ctx,appId)).map(p=>p.id)]);
+ const unresolved=(await offboardingSubjects(ctx,appId)).filter(p=>p.verified_at===null);
+ const people=new Set([...await appSubjects(ctx,appId),...unresolved.map(p=>p.id)]);
  const subjects=[...people].map(id=>['person',id]);
  await queue(ctx,appId,[...subjects,...await groupsOf(ctx,appId,connector)],reason);
 }
@@ -199,7 +201,8 @@ const serial=`NOT EXISTS(SELECT 1 FROM auth_provisioning other WHERE other.id<>q
 export async function dispatch(ctx,appId=null,personId=null) {
  const now=ctx.now();
  const due=await all(ctx,`SELECT * FROM auth_provisioning q WHERE state='pending' AND next_attempt_at<=?
-  AND (claimed_until IS NULL OR claimed_until<=?) AND ${serial}${appId?' AND app_id=?':''}${personId?" AND subject_type='person' AND subject_id=?":''}
+  AND (claimed_until IS NULL OR claimed_until<=?) AND ${serial}${appId?' AND app_id=?':''}
+  ${personId?" AND ((subject_type='person' AND subject_id=?) OR (subject_type='group' AND reason='person_terminated'))":''}
   ORDER BY CASE subject_type WHEN 'person' THEN 0 ELSE 1 END,event_at LIMIT ${BATCH}`,now,now,now,...(appId?[appId]:[]),...(personId?[personId]:[]));
  for(const row of due) {
   const claimedAt=ctx.now(),lease=claimedAt+CLAIM;
@@ -241,6 +244,7 @@ async function requeueGroup(ctx,appId,groupId) {
 // what it should be is queued. Accounts Auth did not make are left alone.
 export async function reconcile(ctx,appId) {
  const connector=await connectorOf(ctx,appId);if(!connector)return null;
+ const leavers=new Map((await offboardingSubjects(ctx,appId)).map(p=>[p.id,p.verified_at]));
  const seen=new Set(),drift=new Set();let start=1,pages=0,total=0;
  for(;pages<50;pages++) {
   const page=await scim(ctx,connector,'GET',`/Users?startIndex=${start}&count=100`);
@@ -251,13 +255,16 @@ export async function reconcile(ctx,appId) {
    const personId=mine?.subject_id??(remote.externalId&&await one(ctx,'SELECT id FROM oa_operators WHERE id=?',remote.externalId)?remote.externalId:null);
    if(!personId)continue;seen.add(personId);
    const desired=await desiredPerson(ctx,appId,personId);
-   if(desired.active?!sameUser(remote,desired.user,desired.mapped):remote.active!==false)drift.add(personId);
+   const mustDelete=connector.deprovision==='delete'&&leavers.has(personId);
+   if(desired.active?!sameUser(remote,desired.user,desired.mapped):remote.active!==false||mustDelete)drift.add(personId);
   }
   start+=resources.length;if(!resources.length||start>total)break;
  }
  for(const id of await appSubjects(ctx,appId))if(!seen.has(id)&&(await desiredPerson(ctx,appId,id)).active)drift.add(id);
  await run(ctx,'UPDATE auth_scim_connectors SET last_reconciled_at=? WHERE app_id=?',ctx.now(),appId);
- await queue(ctx,appId,[...drift].map(id=>['person',id]),'reconcile');
+ const affected=new Set(drift);
+ for(const [id,verifiedAt] of leavers)if(verifiedAt===null)affected.add(id);
+ await queue(ctx,appId,[...affected].map(id=>['person',id]),'reconcile');
  return {ok:true,remoteUsers:total,pages:pages+1,drift:drift.size};
 }
 

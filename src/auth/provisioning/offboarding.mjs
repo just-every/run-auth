@@ -4,6 +4,10 @@ import {all,one} from '../core.mjs';
 // has an account or may have started creating one. The latter can outlive an
 // assignment or connector. Use only the current employer's database.
 export function stageOffboarding(ctx,id) {
+ const groups=`SELECT a.app_id,m.group_id,l.started_at
+  FROM auth_offboarding_plans l JOIN auth_group_members m ON m.person_id=l.person_id
+  JOIN auth_app_assignments a ON a.principal_type='group' AND a.principal_id=m.group_id
+  JOIN auth_scim_connectors c ON c.app_id=a.app_id AND c.push_groups=1 WHERE l.id=?`;
  return [
   ctx.db.prepare(`INSERT INTO auth_offboarding_apps(plan_id,app_id)
    SELECT l.id,a.id FROM auth_offboarding_plans l CROSS JOIN auth_apps a WHERE l.id=? AND (
@@ -20,6 +24,12 @@ export function stageOffboarding(ctx,id) {
   ctx.db.prepare(`INSERT INTO auth_provisioning(id,app_id,subject_type,subject_id,reason,event_at,state,next_attempt_at)
    SELECT lower(hex(randomblob(16))),a.app_id,'person',l.person_id,'person_terminated',l.started_at,'pending',l.started_at
    FROM auth_offboarding_plans l JOIN auth_offboarding_apps a ON a.plan_id=l.id WHERE l.id=?`).bind(id),
+  ctx.db.prepare(`UPDATE auth_provisioning SET state='superseded'
+   WHERE subject_type='group' AND state IN ('pending','failed','blocked') AND (app_id,subject_id) IN
+   (SELECT app_id,group_id FROM (${groups}))`).bind(id),
+  ctx.db.prepare(`INSERT INTO auth_provisioning(id,app_id,subject_type,subject_id,reason,event_at,state,next_attempt_at)
+   SELECT lower(hex(randomblob(16))),app_id,'group',group_id,'person_terminated',started_at,'pending',started_at
+   FROM (${groups})`).bind(id),
  ];
 }
 
@@ -39,8 +49,8 @@ export function reopenOffboarding(ctx,personId,appId) {
 }
 
 export function offboardingSubjects(ctx,appId) {
- return all(ctx,`SELECT l.person_id AS id FROM ${CURRENT} JOIN auth_offboarding_apps a ON a.plan_id=l.id
-  WHERE a.app_id=? AND a.verified_at IS NULL`,appId);
+ return all(ctx,`SELECT l.person_id AS id,a.verified_at FROM ${CURRENT} JOIN auth_offboarding_apps a ON a.plan_id=l.id
+  WHERE a.app_id=?`,appId);
 }
 
 export async function offboardingPlans(ctx) {

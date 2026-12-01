@@ -11,6 +11,8 @@ rer export --output exports/auth.rer
 
 The archive holds people and their emails, passkey public keys, linked apps, the identifiers each app knows people by, and history, with a signed map of which app may sign in whom. It leaves out sessions, private keys and secrets, so keep it private but know that it cannot sign anyone in by itself. The `exports/` folder is never published or served.
 
+SCIM offboarding plans and their verified results travel with the installation archive. Reconnect the SCIM apps after restoring so Auth can resume unresolved removals.
+
 ## Restore
 
 Import into a fresh, empty copy of Auth, then start it on the same address (host and port) the old copy used:

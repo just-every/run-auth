@@ -4,6 +4,7 @@ import {promisify} from 'node:util';
 import {cp,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {openApp,cookieOf} from './runtime.mjs';
 import {register,authenticate} from '../auth/webauthn.mjs';
 const execute=promisify(execFile),root=fileURLToPath(new URL('../../',import.meta.url));
@@ -17,6 +18,9 @@ export async function erasurePortability(t) {
  for(const name of ['package.json','edition.json','rer-project.json','rer-setup.json','wrangler.jsonc','scripts','src','public','migrations','deploy.json','composition.lock.json','.node-version','OPERATIONS.json','OPERATIONS.md','ACCEPTANCE.md','RUN-LOCALLY.md','SEED-COMMAND-CONTRACT.md','AUTH-COMMANDS.md','pnpm-lock.yaml'])await cp(join(root,name),join(app.directory,name),{recursive:true,errorOnExist:true,force:false});
  const runtime={origin:app.origin,call:(path,{method='GET',data,cookie}={})=>method==='POST'?app.post(path,data,cookie):app.get(path,cookie?{cookie}:{})};
  const owner=await register(runtime,await app.signIn());
+ const setup=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:app.origin,cookie:owner.cookie},body:new URLSearchParams({confirm:'yes'})});
+ assert.equal(setup.status,303);
+ assert.equal(setup.headers.get('location'),'/app');
  let commandCookie=owner.cookie;
  const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
@@ -37,6 +41,37 @@ export async function erasurePortability(t) {
  const company=await command('company-apps/create',{name:'Archive credential custody',entityId:'https://archive.example.com',acsUrl:'https://archive.example.com/acs'},201);
  await command('provisioning/connect',{appId:company.id,baseUrl:edge.url+'/scim/v2',token:'synthetic-auth-20'},201);
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
+ const leaver=await command('directory/onboard',{email:'leaver@northwind.example.com',name:'Sam Reed'},201);
+ await app.signIn('/app/account','leaver@northwind.example.com');
+ const secondEdge=await scimServer(t,'synthetic-auth-22');
+ const secondApp=await command('company-apps/create',{name:'Pending archive removal',entityId:'https://pending.example.com',acsUrl:'https://pending.example.com/acs'},201);
+ const connectSecond=()=>command('provisioning/connect',{appId:secondApp.id,baseUrl:secondEdge.url+'/scim/v2',token:'synthetic-auth-22'},201);
+ await connectSecond();
+ for(const appId of [company.id,secondApp.id])await command('company-apps/assign',{appId,principalType:'person',principalId:leaver.id});
+ const awaitState=async(read,ready)=>{
+  const deadline=Date.now()+10000;
+  let value=await read();
+  while(!ready(value)&&Date.now()<deadline){await delay(100);value=await read();}
+  assert.ok(ready(value),'SCIM operation settled');
+  return value;
+ };
+ const appIds=[company.id,secondApp.id];
+ await awaitState(async()=>{
+  const response=await app.get('/api/auth/company-apps',{cookie:commandCookie});assert.equal(response.status,200);
+  return (await response.json()).companyApps.filter(item=>appIds.includes(item.id)&&item.obligations.some(job=>job.subject_id===leaver.id&&job.state==='verified')).length;
+ },count=>count===appIds.length);
+ const readPlan=async()=>{
+  const response=await app.get('/api/auth/directory?state=terminated',{cookie:commandCookie});assert.equal(response.status,200);
+  return (await response.json()).people.find(person=>person.id===leaver.id)?.offboarding;
+ };
+ secondEdge.lose(503,'PATCH');
+ await command('directory/edit',{personId:leaver.id,state:'terminated'});
+ const pendingApp=plan=>plan?.apps.find(item=>item.appId===secondApp.id);
+ const beforeRestore=await awaitState(readPlan,plan=>plan?.apps.find(item=>item.appId===company.id)?.status==='verified'&&pendingApp(plan)?.status==='pending'&&pendingApp(plan)?.dispatchedAt!==null);
+ const peoplePage=await app.get('/app/people',{cookie:commandCookie});assert.equal(peoplePage.status,200);
+ const peopleHtml=await peoplePage.text();
+ assert.match(peopleHtml,/Archive credential custody<\/strong> <span class="data-meta">Removal verified/);
+ assert.match(peopleHtml,/Pending archive removal<\/strong> <span class="data-meta">Pending verification/);
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
@@ -53,7 +88,7 @@ export async function erasurePortability(t) {
  for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer')))if(record.kind==='manifest')before=record;
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
- for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
+ for(const secret of ['synthetic-auth-20','synthetic-auth-21','synthetic-auth-22'])assert.ok(!JSON.stringify(archived).includes(secret),'SCIM credentials absent from the real archive');
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
@@ -73,6 +108,13 @@ export async function erasurePortability(t) {
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
  commandCookie=cookieOf(confirmed);
+ const restored=await readPlan();
+ assert.deepEqual(restored,{...beforeRestore,apps:beforeRestore.apps.map(item=>item.appId===secondApp.id?{...item,status:'needs_attention'}:item)});
+ const writes=secondEdge.writes().length;
+ await connectSecond();
+ const resolved=await awaitState(readPlan,plan=>pendingApp(plan)?.status==='verified');
+ assert.equal(pendingApp(resolved).dispatchedAt,pendingApp(beforeRestore).dispatchedAt);
+ assert.equal(secondEdge.writes().length,writes,'reconnect verifies removal by reading the existing account');
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

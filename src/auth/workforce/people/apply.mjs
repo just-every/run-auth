@@ -48,12 +48,12 @@ function entryStatements(ctx,g,actorId,dir,e,termination) {
 const touched=e=>e.writes.length||e.state||e.emailChange||e.nameChange||e.bind||e.groups.added.length||e.groups.removed.length;
 
 // Effects that follow a committed change. Identity fences go out for anything that ends sessions.
-async function afterwards(ctx,actorId,e,bulk) {
+async function afterwards(ctx,actorId,e,bulk,termination) {
  const id=e.personId,subject=await personSubject(ctx,id);
  if(e.state){
   if(e.state.kind==='suspend'||e.state.kind==='terminate')await fencePerson(ctx,id);
   await emit(ctx,EVENTS[e.state.kind],subject,{});
-  if(e.state.kind==='terminate')await dispatchOffboarding(ctx,id);
+  if(termination)await dispatchOffboarding(ctx,id,termination.id);
   else await personChanged(ctx,id,REASONS[e.state.kind]);
  }
  if(e.emailChange&&e.state?.kind!=='terminate'){await fencePerson(ctx,id);await personChanged(ctx,id,'person_email_changed');}
@@ -86,7 +86,7 @@ export async function applyAuthorizedPlan(ctx,actor,guard,dir,planned,{bulk=fals
   }
   await actor.assertAuthority();
   if(stateAt>=0&&!done[stateAt].meta.changes)fail('person_changed',409);
-  await afterwards(ctx,actor.actorId,e,bulk);
+  await afterwards(ctx,actor.actorId,e,bulk,termination);
   results.push({personId:e.personId,changed:true});
  }
  return results;

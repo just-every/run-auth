@@ -152,6 +152,12 @@ test('directory termination keeps a per-worker SCIM plan pending across restart 
  const sync=await r.call('/api/auth/provisioning/sync',{method:'POST',data:{appId:app.id},cookie:r.owner.cookie});
  assert.equal(sync.status,200);
  assert.equal(user.active,false);assert.ok((await state(app.id)).verifiedAt>verified.verifiedAt);
+
+ r.now++;
+ healthy.users.set(deleted.id,{...deleted,active:false});
+ await cmd('provisioning/sync',{appId:other.id});
+ assert.equal(remote(healthy,'ada'),undefined,'delete policy also removes inactive remote accounts');
+ assert.ok((await state(other.id)).verifiedAt>verifiedDelete.verifiedAt);
 });
 
 test('the scheduled worker resumes SCIM offboarding after interruption immediately after the directory commit',async t=>{
@@ -213,6 +219,27 @@ test('SCIM offboarding checks the stable identity when its stored remote ID disa
   [['ada','verified','deactivate'],['bob','verified','none']]);
  assert.equal(replacement.active,false);
  assert.ok(scim.log.some(({method,path})=>method==='GET'&&path==='/scim/v2/Users/replacement-user'));
+});
+
+test('SCIM group membership is removed after restart even when the leaver account still needs verification',async t=>{
+ const {r,scim,app,connect}=await provisioned(t);
+ await connect();
+ const group=await (await r.admin('groups/create',{name:'Sales'})).json();
+ for(const email of ['ada@example.com','bob@example.com']) {
+  assert.equal((await r.admin('groups/add',{groupId:group.id,email})).status,200);
+ }
+ assert.equal((await r.admin('company-apps/assign',{appId:app.id,principalType:'group',principalId:group.id})).status,200);
+ const [remoteGroup]=scim.groups.values();
+ assert.equal(remoteGroup.members.length,2);
+ const interrupted=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:'ada',state:'terminated'},cookie:r.owner.cookie,offboardingFault:true});
+ assert.equal(interrupted.status,500);
+ await r.restart();
+ scim.fail(1,503);
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal(remote(scim,'ada').active,true);
+ assert.deepEqual(remoteGroup.members.map(member=>member.value),[remote(scim,'bob').id]);
+ const directory=await r.call('/api/auth/directory?state=terminated',{cookie:r.owner.cookie});
+ assert.equal((await directory.json()).people[0].offboarding.apps[0].status,'pending');
 });
 
 test('owner erasure previews every store, honors legal holds, anonymizes decisions and keeps refused remote deletion visible',async t=>{
