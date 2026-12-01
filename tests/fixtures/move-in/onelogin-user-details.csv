@@ -1,0 +1,17 @@
+User Id,Email,Full name,First name,Last name,Status,State,Department,Username,Created,Last login,Role
+1047601,ines@riverstone.example.com,"Inés ""Ness"" Martín, Jr.",Inés,Martín,Active,Approved,"Research, Development & Quality",imartin,2025-02-12T09:48:11Z,2026-10-10T15:20:01Z,Administrators
+1047602,celine@riverstone.example.com,,Céline,Nguyễn,Suspended,Approved,Finance,cnguyen,2025-02-13T10:00:01Z,2026-09-30T11:53:00Z,Employees
+1047603,ayumi@riverstone.example.com,,あゆみ,,Never invited,Approved,Engineering,ayumi,2026-10-10T20:11:12Z,,Employees
+1047604,,Marta Varga,Marta,Varga,Active,Approved,Support,marta@riverstone.example.com,2025-03-11T13:11:41Z,2026-10-10T20:30:00Z,Employees
+1047605,devon-voss,Devon Voss,Devon,Voss,Active,Approved,,dvoss,2025-03-12T08:09:10Z,2026-10-09T19:15:23Z,Employees
+1047606,SAM@riverstone.example.com,Sam Lee,Sam,Lee,Active,Approved,Engineering,slee,2025-03-13T15:00:00Z,2026-10-10T16:12:00Z,Employees
+1047607,sam@riverstone.example.com,Samuel Lee,Samuel,Lee,Active,Approved,Engineering,samuel.lee,2026-03-13T15:00:00Z,,Employees
+1047608,sam+contractor@riverstone.example.com,Sam Lee,Sam,Lee,Active,Approved,Engineering,sam.contractor,2026-09-01T19:00:00Z,2026-10-10T19:15:23Z,Contractors
+1047609,alex@riverstone.example.com,,,,,,,alex,2025-06-13T11:21:03Z,,
+1047610,hope@riverstone.example.com,Hope Foster,Hope,Foster,Active,Unlicensed,Operations,hfoster,2026-09-28T15:19:10Z,,Employees
+1047611,kenji@riverstone.example.com,Kenji Mori,Kenji,Mori,Inactive,Approved,Operations,kmori,2025-06-12T03:12:28Z,2026-08-30T01:02:13Z,Employees
+1047612,zhara@riverstone.example.com,Zhara Patel,Zhara,Patel,Locked,Approved,Finance,zpatel,2026-06-12T13:12:28Z,2026-10-10T02:17:19Z,Employees
+1047613,malo@riverstone.example.com,Malo Le Guen,Malo,Le Guen,Unactivated,Unapproved,Support,mleguen,2026-09-09T12:31:20Z,,
+1047614,imani@riverstone.example.com,Imani Ndlovu,Imani,Ndlovu,,Rejected,Design,indlovu,2026-09-10T10:01:00Z,,
+1047615,olivia@riverstone.example.com,Olivia Reyes,Olivia,Reyes,Never logged in,Approved,Design,oreyes,2026-09-11T09:00:00Z,,Employees
+1047616,liam@riverstone.example.com,Liam O'Shea,Liam,O'Shea,Active,Approved,,loshea,2026-10-02T12:15:11Z,2026-10-11T08:15:50Z,Employees

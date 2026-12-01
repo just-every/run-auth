@@ -1,6 +1,8 @@
 // Each export is read only through column and field names its provider documents
 // (see tests/fixtures/move-in/README.md for the pages and read dates). A column
 // that could not be confirmed is not read: its value is treated as absent.
+import {oneLoginCsv} from './onelogin.mjs';
+
 const text=value=>typeof value==='string'?value.trim():typeof value==='number'?String(value):'';
 const joined=(...parts)=>parts.map(text).filter(Boolean).join(' ');
 const flag=value=>{const v=text(String(value??'')).toLowerCase();return v==='true'?true:v==='false'?false:null;};
@@ -38,6 +40,7 @@ export const CSV_SOURCES=[
   detect:headers=>headers.includes('email')&&headers.includes('username')&&!headers.includes('user_id'),
   columns:['_id','id','email','displayname','firstname','lastname','suspended','state','department'],
   map:row=>jumpcloud(row)},
+ oneLoginCsv,
 ];
 
 function jumpcloud(user) {
@@ -70,4 +73,4 @@ export const JSON_SOURCES=[
   map:user=>jumpcloud(user)},
 ];
 
-export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud'};
+export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud',onelogin:'OneLogin'};

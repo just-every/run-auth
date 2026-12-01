@@ -1,6 +1,6 @@
 # Moving people into Auth
 
-This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
+This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
 
 ## First: should you move at all?
 
@@ -38,6 +38,7 @@ The original routes and fields below were checked in October 2026. The Okta CSV 
 | **Auth0** | Management API bulk user export job, CSV or JSON (newline-delimited). Include at least `user_id`, `email`, `name` and `blocked`. [Auth0: bulk user exports](https://auth0.com/docs/manage-users/user-migration/bulk-user-exports) | user id, email, name, blocked. | Password hashes (ordinary exports omit them, and Auth uses no passwords anyway), factors, organizations, connections, callbacks. |
 | **Okta Workforce Identity** | Download the User Accounts CSV as described below. Auth also accepts a saved JSON response from the Users API list (`GET /api/v1/users`). [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | User ID, primary email or email-shaped login, full name and disabled state. The API JSON also provides department. | Auth uses the login only when primary email is blank, reduces account status to a disabled indicator, and discards other columns, including status-change dates. Groups, factors and app assignments stay in Okta. |
 | **JumpCloud** | Admin portal, Identity Management, Users, Export, All Data, as CSV or JSON (`jcuserlist_yyyymmdd`). [JumpCloud: users list](https://jumpcloud.com/support/admin-portal-users-list) | id, email, names, state or suspended, department. Auth uses the username field to recognize the format and the file name to identify the export date. | Username and other profile fields are discarded. JumpCloud's page lists no columns; Auth uses the documented API field names. Check your first real file stages correctly. Devices and policies never move. |
+| **OneLogin** | Activity → Reports → New Report → User Details. Save the report and download it as CSV. | User Id, Email, Full name or First name and Last name, disabled state derived from Status and State, and Department for review. | Original Status and State text, separate name components and every column outside that list. |
 
 The test fixtures that match these formats, and which columns could not be confirmed, are listed in [tests/fixtures/move-in/README.md](tests/fixtures/move-in/README.md).
 
@@ -57,6 +58,14 @@ In the destination employer in Auth, sign in with your administrator passkey and
 ## Auth0 apps: the former subject map
 
 Apps that used Auth0 know each person by Auth0's `user_id`. After admitting an Auth0 file, the review offers a CSV of each old `user_id` and the Auth email it was admitted as. Give it to an app's owner so they can rebind accounts deliberately. A former subject is only data: Auth never accepts a token carrying it, and apps receive Auth's own per-app subject, never the old one. Only admitted people are in the map; people you did not admit, or whom an undo removed, are not.
+
+## Import a OneLogin User Details CSV
+
+In OneLogin, open **Activity → Reports → New Report** and select **User Details**. This report requires a OneLogin subscription with Single Sign-On. Include **User Id**, **Email**, **Status**, **State** and **Full name** (or **First name** and **Last name**). Add **Department** if you want it shown during review. Run the report for the people you're moving and download it as CSV. [OneLogin Reports](https://onelogin.service-now.com/kb_view_customer.do?sysparm_article=KB0010386)
+
+In the destination employer in Auth, sign in with your administrator passkey, confirm your email in **Sign-in methods** and open **People → Move people in** within ten minutes. Choose the CSV, enter its download date and select **Stage file**. Review the rows before admitting them as invitations. Suspended, inactive, locked, unactivated, unapproved, rejected and unlicensed accounts start unselected. Missing, unfamiliar and password-related statuses also need an explicit selection. Correct any missing or invalid email addresses in OneLogin before downloading a revised report. Resolve conflicting addresses for the same OneLogin ID there, too. If that ID already has a person in Auth, the existing record stays in place.
+
+Auth combines name components into one display name and keeps Department only in the review. It discards every other report column, including alternate addresses (Work Email and Personal Email), usernames, contact and directory attributes, timestamps, app and group memberships, roles and permissions, policies, linked accounts, and authentication details. The OneLogin ID remains in the batch for review and duplicate checks.
 
 ## Data you stage
 

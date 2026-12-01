@@ -20,12 +20,13 @@ async function administrator(ctx,request) {
 }
 const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL',String(id||''))||fail('batch_unavailable',404);
 const people=ctx=>all(ctx,'SELECT id,email,role FROM oa_operators');
-const admittedOktaSubjects=`SELECT r.source_id FROM auth_import_rows r JOIN auth_import_batches b ON b.id=r.batch_id
- JOIN oa_operators p ON p.id=r.person_id WHERE b.source_system='okta' AND r.status='admitted' AND r.source_id IS NOT NULL`;
+const subjectSources=new Set(['okta','onelogin']);
+const admittedSubjectsQuery=`SELECT r.source_id FROM auth_import_rows r JOIN auth_import_batches b ON b.id=r.batch_id
+ JOIN oa_operators p ON p.id=r.person_id WHERE b.source_system=? AND r.status='admitted' AND r.source_id IS NOT NULL`;
 
 async function classifyRows(ctx,rows,source,format) {
- const admittedSubjects=source==='okta'?new Set((await all(ctx,admittedOktaSubjects)).map(row=>row.source_id)):null;
- return classify(ctx,rows,await people(ctx),{reviewUnknownStatus:source==='okta'&&format==='csv',admittedSubjects});
+ const admittedSubjects=subjectSources.has(source)?new Set((await all(ctx,admittedSubjectsQuery,source)).map(row=>row.source_id)):null;
+ return classify(ctx,rows,await people(ctx),{reviewUnknownStatus:subjectSources.has(source)&&format==='csv',admittedSubjects});
 }
 
 // The upload carries the file text, so it has its own larger body limit.
@@ -78,10 +79,10 @@ async function admit(ctx,request,data) {
   const extension=await invokeHooks(ctx,'user_import',{sourceId:row.sourceId??String(row.idx),email:row.email,name:row.displayName||row.email});
   const liveGuard=authority(ctx,s,['owner','admin']);
   const id=random(),now=ctx.now(),created=`EXISTS(SELECT 1 FROM oa_operators WHERE id=?)`;
-  const sourceId=batch.source_system==='okta'?row.sourceId:null;
-  const subjectGuard=sourceId?` AND NOT EXISTS (${admittedOktaSubjects} AND r.source_id=?)`:'';
+  const sourceId=subjectSources.has(batch.source_system)?row.sourceId:null;
+  const subjectGuard=sourceId?` AND NOT EXISTS (${admittedSubjectsQuery} AND r.source_id=?)`:'';
   const statements=[
-   ctx.db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${liveGuard.clause} AND EXISTS(SELECT 1 FROM auth_import_batches WHERE id=? AND undone_at IS NULL)${subjectGuard} ON CONFLICT(email) DO NOTHING`).bind(id,row.email,extension.profile?.name??row.displayName??row.email,now,...liveGuard.args,batch.id,...(sourceId?[sourceId]:[])),
+   ctx.db.prepare(`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${liveGuard.clause} AND EXISTS(SELECT 1 FROM auth_import_batches WHERE id=? AND undone_at IS NULL)${subjectGuard} ON CONFLICT(email) DO NOTHING`).bind(id,row.email,extension.profile?.name??row.displayName??row.email,now,...liveGuard.args,batch.id,...(sourceId?[batch.source_system,sourceId]:[])),
    ctx.db.prepare(`UPDATE auth_import_rows SET status='admitted',person_id=?,admitted_at=? WHERE batch_id=? AND idx=? AND status='staged' AND ${created}`).bind(id,now,batch.id,row.idx,id),
   ];
   if(['auth0','google','custom'].includes(batch.source_system)&&row.sourceId)statements.push(ctx.db.prepare(`INSERT OR IGNORE INTO auth_former_subjects(source_system,subject,person_id,batch_id,created_at) SELECT ?,?,?,?,? WHERE ${created}`).bind(batch.source_system,row.sourceId,id,batch.id,now,id));
@@ -90,7 +91,7 @@ async function admit(ctx,request,data) {
   if(inserted.meta.changes){admitted.push(row.email);taken.add(row.email);continue;}
   await requireAuthority(ctx,s,liveGuard);
   await openBatch(ctx,batch.id);
-  const subjectExists=sourceId&&await one(ctx,admittedOktaSubjects+' AND r.source_id=?',sourceId);
+  const subjectExists=sourceId&&await one(ctx,admittedSubjectsQuery+' AND r.source_id=?',batch.source_system,sourceId);
   skipped.push({email:row.email,reasons:[subjectExists?'existing_source_id':'existing_person']});
  }
  if(admitted.length)await auditDetail(ctx,s.person_id,'move_in_admitted',batch.id,{admitted,skipped});

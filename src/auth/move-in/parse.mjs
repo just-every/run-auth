@@ -45,7 +45,7 @@ function csvRecords(text) {
  const headers=records[0].map(h=>h.trim());
  const match=CSV_SOURCES.map(source=>({source,headers:source.normalizeHeader?headers.map(source.normalizeHeader):headers}))
   .find(candidate=>candidate.source.detect(candidate.headers));
- if(!match)refuse('file_not_recognised','Auth cannot recognise this CSV. It reads the user lists exported by Google Workspace, Microsoft Entra, Auth0, Okta (User Accounts report) and JumpCloud with their own column names.');
+ if(!match)refuse('file_not_recognised','Auth cannot recognise this CSV. It reads the user lists exported by Google Workspace, Microsoft Entra, Auth0, Okta (User Accounts report) and JumpCloud with their own column names, or a OneLogin User Details report with User Id, Email, Status and State.');
  const {source,headers:sourceHeaders}=match;
  const unescape=source.unescape||(value=>value);
  // Each record keeps only the columns its source reads.

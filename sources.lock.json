@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e96a4dd32cf0e92c52bd413a4d3a04ef2cd5e485a35d7e8a3d4a62880865e27c",
+      "sha256": "067291ce65ff9d5aa21b1f51fe5f20fa89281478671e70ef32b2a17e203af5d4",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b5ed9d0f2c57aa06c03900969e23a87c1652150d6d54550eacaca58e71de4f18",
+      "sha256": "0811873072c7da8f7a5635346caa0e31ccafea1792955661c65cd3a32269becf",
       "executable": false
     },
     "deploy-demo.json": {
@@ -332,7 +332,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "d031c46122d95c70f54978ec16200f8581888de805152f21f649963e2f9ecf83",
+      "sha256": "d8f957fb114d5f825863ea3c795decbd0c89de7e86ed6ad56c387aec16c2d868",
       "executable": false
     },
     "docs/upstream-campaigns.md": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "cb0f2bcc05ebfcb99e11732687cf572c159a9e25640f86967de2470f1c2585cd",
+      "sha256": "e15a973b4c0781b9f58d1ebf9e924ba0f6bf49bbb4b71226f2c0b27711ccfb78",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -708,7 +708,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "fc73a0932152788f906ae74484a874fefe0f7a6fc0f964ae566a144e44ecfaf8",
+      "sha256": "ef12784bfe0598f557536855a45d66926a56775db63c906f2aeb1c3c7642bf78",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -944,7 +944,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0a561f21f7d4099d9d81624cb9f3ebd51fab9e7d58f3b1516d3b51f5295862c2",
+      "sha256": "9edc16f4d183b55436b13a2022d72bfbeb58b57df150b119e6bbd692ea845913",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1899,8 +1899,12 @@
       "sha256": "1644d1cd7b10370b01ba7408ded40bf9d2869f58ee0de38039e8e67fad6a75c9",
       "executable": false
     },
+    "src/auth/move-in/onelogin.mjs": {
+      "sha256": "89cdfc5330de0f4bf8a782981aed092fe0d7f44e68c46a6f987aa7a7d1fa6d07",
+      "executable": false
+    },
     "src/auth/move-in/parse.mjs": {
-      "sha256": "115f75b0b825373a0e3634e204ef80b00678663de0fea81362d2933edeaa5f9f",
+      "sha256": "3a51f64f944a439fd897eaa58ec83b5222d28a825a7a534efcd770804aa78a5c",
       "executable": false
     },
     "src/auth/move-in/review.mjs": {
@@ -1908,11 +1912,11 @@
       "executable": false
     },
     "src/auth/move-in/routes.mjs": {
-      "sha256": "18041fbf536fc91352a241a3cf167ac2f969cc267322549bccfd3a2aba1216e4",
+      "sha256": "b8f38a354f7f312f34f2d3e04890ac0bd73b51bebd977c6e84b2b92d482e86c4",
       "executable": false
     },
     "src/auth/move-in/sources.mjs": {
-      "sha256": "134fca73ccc75aa54637ce82d47837aa04d8beea5f8178df59504bfaa1f8b3a9",
+      "sha256": "4f6573a016817f2921a6d0ce1f5a18c35a6003bb4e87b2ee88defc27688c3855",
       "executable": false
     },
     "src/auth/notifications/app.mjs": {
@@ -3756,7 +3760,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "06141a87fa0f67486075757c07b7250ea4af1dc5eccfaea1b8d22d65626e1325",
+      "sha256": "4510ce2c4b6f78a5cdc6935fc4b3eaa5422ea5d4f678a97dbb8bbac5662b8ac4",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4039,6 +4043,10 @@
       "sha256": "736a8eba98b71b2922ba39a8736e1e90347d4633850a997d9c5936bda5bde97c",
       "executable": false
     },
+    "tests/auth/onelogin-import.test.mjs": {
+      "sha256": "c886982042ed7657833ea01226135b558b7aa37bffa551971f02f791a43fee0a",
+      "executable": false
+    },
     "tests/auth/policy-helpers.mjs": {
       "sha256": "6f4abea90520a25c2865e1e9276010a7b79ab0510ca83e677432c6f969c2ac50",
       "executable": false
@@ -4287,8 +4295,12 @@
       "sha256": "8f0e3ce929a7fa3b7f8ad3f0da1e1002c89c1a4c49580672cd3839619ec2e9ff",
       "executable": false
     },
+    "tests/fixtures/move-in/onelogin-user-details.csv": {
+      "sha256": "c2e56ad9f12f8ae9a54af689fa6c5f0eb1f7a579cece51bcf1cb33134e30aa52",
+      "executable": false
+    },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "fc46441bb192746e3a3afad435be6bad2172bc42afa3f48bf40bccbd572852f2",
+      "sha256": "8268f66756b7f9717127a42fb9a1180e579cd74cd4a78f63b069bb37e858fe5a",
       "executable": false
     },
     "tests/integration/agents-browser.test.mjs": {
@@ -4409,6 +4421,10 @@
     },
     "tests/integration/move-in-browser.test.mjs": {
       "sha256": "a91a8697cc9e18a44956084c0d24ff1d8bc834c8eeb0182280219fe3bcfa2d42",
+      "executable": false
+    },
+    "tests/integration/onelogin-browser.test.mjs": {
+      "sha256": "3ecaba049f090cffb467ceed89e7b851efdbf6628a883ddd19ca68bfff616ac0",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

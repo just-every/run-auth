@@ -4,7 +4,7 @@ import type { AuthPageModel, MoveInBatch, MoveInRow } from '../model.js'
 import { asArray, csrfField, emptyState, escape, timeElement } from '../helpers.js'
 import { campaignPanels } from './move-in-campaigns.js'
 
-const sources: Record<string, string> = { custom: 'Custom directory', google: 'Google Workspace', microsoft: 'Microsoft Entra', auth0: 'Auth0', okta: 'Okta', jumpcloud: 'JumpCloud' }
+const sources: Record<string, string> = { custom: 'Custom directory', google: 'Google Workspace', microsoft: 'Microsoft Entra', auth0: 'Auth0', okta: 'Okta', jumpcloud: 'JumpCloud', onelogin: 'OneLogin' }
 const sourceName = (value?: string): string => sources[value ?? ''] ?? 'Unknown source'
 
 const findings: Record<string, string> = {
@@ -14,8 +14,8 @@ const findings: Record<string, string> = {
   refused_domain: 'Email domain Auth refuses',
   invalid_email: 'No valid email address',
   duplicate_in_file: 'Same address appears more than once in this file',
-  conflicting_source_id: 'Same Okta ID has different email addresses in this file',
-  existing_source_id: 'Okta ID already admitted: nothing changes',
+  conflicting_source_id: 'Source ID has different email addresses in this file',
+  existing_source_id: 'Source ID already admitted',
   disabled_at_source: 'Disabled at source',
   unconfirmed_source_status: 'Active status unconfirmed',
   formula_text: 'Name starts with a spreadsheet formula character',
@@ -62,8 +62,9 @@ const review = (model: AuthPageModel, batch: MoveInBatch, rows: MoveInRow[]): st
   const unsent = admitted.filter(row => !row.invitedAt).length
   const staged = rows.filter(row => row.status === 'staged').length
   const oktaCsv = batch.source_system === 'okta' && batch.format === 'csv'
-  const fieldCoverage = oktaCsv ? '<p>Auth stages the Okta ID, full name, primary email and disabled state. An email-shaped login fills a blank primary email. Auth discards the original status text, separate username and other columns, including the status-change date.</p>' : ''
-  const selectionHelp = oktaCsv ? 'Duplicate rows and accounts without a confirmed active status start unselected.' : 'Disabled-at-source and duplicate rows start unselected.'
+  const oneLogin = batch.source_system === 'onelogin'
+  const fieldCoverage = oktaCsv ? '<p>Auth stages the Okta ID, full name, primary email and disabled state. An email-shaped login fills a blank primary email. Auth discards the original status text, separate username and other columns, including the status-change date.</p>' : oneLogin ? '<p>Auth stages OneLogin IDs, names, email addresses and a status summary. Department appears as review context. Auth discards the original status and state text and all other columns, including usernames, login dates, groups and roles.</p>' : ''
+  const selectionHelp = oktaCsv || oneLogin ? 'Duplicate rows and accounts without a confirmed active status start unselected.' : 'Disabled-at-source and duplicate rows start unselected.'
   const next = open ? `<section class="panel" aria-labelledby="next-heading"><h2 id="next-heading">After admission</h2><div class="data-list">
 <div class="data-row"><div><strong>Send invitations</strong><p>Admission sends no mail. This sends the ordinary invitation email to the ${unsent} ${unsent === 1 ? 'person' : 'people'} admitted from this file who have not been sent one.</p></div><form method="post" action="/api/auth/move-in/invite" data-auth-action data-reload="true"><input type="hidden" name="batchId" value="${escape(batch.id)}">${csrfField(model.csrf)}<button class="secondary-button" type="submit"${unsent ? '' : ' disabled'}>Send invitations</button></form></div>
 <div class="data-row"><div><strong>Undo this batch</strong><p>Removes the people this file admitted who have never signed in and hold no passkey, app grant or later activity. Everyone else stays and is listed with the reason.</p></div><form method="post" action="/api/auth/move-in/undo" data-auth-action data-reload="true" data-confirm="Undo this batch? Untouched people it admitted are removed."><input type="hidden" name="batchId" value="${escape(batch.id)}">${csrfField(model.csrf)}<button class="danger-button" type="submit"${admitted.length ? '' : ' disabled'}>Undo this batch</button></form></div>
@@ -77,7 +78,7 @@ export function renderMoveInPage(model: AuthPageModel): string {
   const moveIn = model.moveIn ?? { batches: [], batch: null, rows: [] }
   const batches = asArray<MoveInBatch>(moveIn.batches)
   const today = new Date().toISOString().slice(0, 10)
-  const stage = `<section class="panel" aria-labelledby="stage-heading"><div class="panel-header"><div><h2 id="stage-heading">Stage an export</h2><p>Choose a user list exported from Google Workspace (CSV or JSON), Microsoft Entra (CSV), Auth0 (CSV or NDJSON), Okta (User Accounts CSV or Users API JSON) or JumpCloud (CSV or JSON). Staged rows cannot sign in, receive no mail and appear only on this page. First choose Confirm my email in <a href="/app/methods#email-confirmation">Sign-in methods</a> and complete the link in this browser within ten minutes. See MOVE-IN.md for what moves and what does not.</p></div></div><form class="inline-form" method="post" action="/api/auth/move-in/stage" data-move-in-upload><div class="field"><label for="move-in-file">Export file</label><input id="move-in-file" name="file" type="file" accept=".csv,.json,.ndjson,.txt,text/csv,application/json" required></div><div class="field"><label for="move-in-date">Exported on</label><input id="move-in-date" name="exportDate" type="date" value="${today}" required></div><button type="submit">Stage file</button></form></section>`
+  const stage = `<section class="panel" aria-labelledby="stage-heading"><div class="panel-header"><div><h2 id="stage-heading">Stage an export</h2><p>Choose a user list exported from Google Workspace (CSV or JSON), Microsoft Entra (CSV), Auth0 (CSV or NDJSON), Okta (User Accounts CSV or Users API JSON), JumpCloud (CSV or JSON), or OneLogin (User Details CSV). Staged rows cannot sign in, receive no mail and appear only on this page. First choose Confirm my email in <a href="/app/methods#email-confirmation">Sign-in methods</a> and complete the link in this browser within ten minutes. See MOVE-IN.md for what moves and what does not.</p></div></div><form class="inline-form" method="post" action="/api/auth/move-in/stage" data-move-in-upload><div class="field"><label for="move-in-file">Export file</label><input id="move-in-file" name="file" type="file" accept=".csv,.json,.ndjson,.txt,text/csv,application/json" required></div><div class="field"><label for="move-in-date">Exported on</label><input id="move-in-date" name="exportDate" type="date" value="${today}" required></div><button type="submit">Stage file</button></form></section>`
   const list = `<section class="table-panel move-in-batches" aria-label="Staged exports"><div class="table-scroll" tabindex="0" role="region" aria-label="Staged exports table"><table><thead><tr><th scope="col">File</th><th scope="col">Source</th><th scope="col">Exported</th><th scope="col">Rows</th><th scope="col">Admitted</th><th scope="col">State</th></tr></thead><tbody>${batchRows(batches, moveIn.batch?.id)}</tbody></table></div></section>`
   const body = moveIn.batch ? review(model, moveIn.batch, asArray<MoveInRow>(moveIn.rows)) : batches.length ? '' : emptyState('Stage an export to review it here.')
   const toolbar = '<div class="toolbar"><a class="action" href="/app/people">Back to People</a></div>'
