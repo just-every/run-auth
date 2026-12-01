@@ -89,6 +89,9 @@ const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods
 export async function authResponse(request: Request, original: Bindings, execution: ExecutionContext, allowDevSession?: AuthRuntimeOptions['allowDevSession']): Promise<Response | null> {
  const selected = organizationRequest(request)
  if (selected.id !== 'root') {
+  // Each employer is addressed by one prefix. A second prefix must not
+  // replace the employer already selected for this request.
+  if (original.AUTH_ORGANIZATION_ID) return devNotFound()
   if (new URL(request.url).origin !== runtimeBindings(original).AUTH_ORIGIN) return new Response(null, { status: 403, headers: privateHeaders })
   if (new URL(selected.request.url).pathname === OWNER_SIGNIN_PATH) return devNotFound()
   if (!await organizationDatabase(original.DB, selected.id)) return devNotFound()

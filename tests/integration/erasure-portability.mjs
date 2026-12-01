@@ -19,9 +19,34 @@ export async function erasurePortability(t) {
  const owner=await register(runtime,await app.signIn());
  let commandCookie=owner.cookie;
  const command=async(path,data,status=200)=>{const response=await app.post('/api/auth/'+path,data,commandCookie);assert.equal(response.status,status,path+' '+await response.clone().text());return response.json();};
+ const setup=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:app.origin,cookie:commandCookie},body:new URLSearchParams({confirm:'yes'})});
+ assert.equal(setup.status,303);
+ const methods=async()=>{
+  const response=await app.get('/app/methods',{cookie:commandCookie});
+  assert.equal(response.status,200);
+  return response.text();
+ };
+ const brandingRevision=async()=>{
+  const match=(await methods()).match(/name="revision" value="([^"]*)"/);
+  assert.ok(match,'Sign-in methods includes the branding revision');
+  return match[1];
+ };
+ const previewBranding=async(name,welcome)=>command('signin-branding/preview',{revision:await brandingRevision(),name,welcome});
+ const publishBranding=async(name,welcome)=>{
+  await previewBranding(name,welcome);
+  await command('signin-branding/publish',{revision:await brandingRevision()});
+ };
  await command('erasure/policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
- const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
- const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
+ const workerEmail='worker@northwind.example.com';
+ const worker=await command('directory/onboard',{email:workerEmail,name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
+ const factor=await register(runtime,await app.signIn('/app/account',workerEmail));await register(runtime,factor.cookie);
+ const previous={name:'Northwind',welcome:'Welcome to Northwind.'};
+ const published={name:'Northwind and Partners',welcome:'Welcome to the Northwind team.'};
+ const draft={name:'Private brand preview',welcome:'Welcome to the preview.'};
+ await publishBranding('Old Northwind',`Contact ${workerEmail} for help.`);
+ await publishBranding(previous.name,previous.welcome);
+ await previewBranding('Old draft',`Ask ${workerEmail} for help.`);
+ const preErasureRevision=await brandingRevision();
  const cli=async(args,expected=0)=>{
   let result;
   try {result={...(await execute(process.execPath,[join(root,'node_modules/@runeditrun/rer/global/rer.mjs'),...args],{cwd:app.directory,env:commandEnv,maxBuffer:8*1024*1024})),code:0};}
@@ -45,6 +70,14 @@ export async function erasurePortability(t) {
  }
  await app.pause();await cli(['export','--output','exports/before-erasure.rer']);await app.resume();
  const preview=await command('erasure/preview',{kind:'person',target:worker.id});await command('erasure/confirm',{previewId:preview.id,confirmation:'ERASE',confirmRemoteDeletion:true});
+ assert.ok(preview.stores.some(row=>row.store==='auth_signin_branding'&&row.anonymized===1));
+ assert.ok(!(await methods()).includes(workerEmail),'erasure removes private copy containing the erased email');
+ assert.match(await (await app.get('/signin')).text(),/Welcome to Northwind\./);
+ assert.equal((await command('signin-branding/rollback',{revision:preErasureRevision},409)).error,'signin_branding_changed');
+ assert.equal((await command('signin-branding/rollback',{revision:await brandingRevision()},409)).error,'signin_branding_no_rollback');
+ await publishBranding(published.name,published.welcome);
+ await previewBranding(draft.name,draft.welcome);
+ const archivedRevision=await brandingRevision();
  const revocations=(await (await app.get('/api/auth/activity',{cookie:commandCookie})).json()).find(row=>row.event==='erasure_credentials_revoked');
  assert.ok(revocations);const revocationAudit=JSON.parse(revocations.detail);assert.equal(revocationAudit.counts.passkeys,2);assert.ok(!JSON.stringify(revocations).includes('worker@northwind.example.com'));assert.ok(!JSON.stringify(revocations).includes('Morgan Ellis'));
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
@@ -53,6 +86,10 @@ export async function erasurePortability(t) {
  for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer')))if(record.kind==='manifest')before=record;
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
+ const archivedBranding=archived.find(item=>item.kind==='row'&&item.table==='auth_signin_branding')?.row;
+ assert.deepEqual(archivedBranding,{
+  singleton:1,revision:archivedRevision,draft:JSON.stringify(draft),published:JSON.stringify(published),previous:JSON.stringify(previous),
+ });
  for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
@@ -67,12 +104,19 @@ export async function erasurePortability(t) {
  const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
- const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
+ commandCookie=cookieOf(confirmed);
+ const people=await (await app.get('/api/auth/people',{cookie:commandCookie})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email===workerEmail));
+ const publicSignIn=await (await app.get('/signin')).text(),privateMethods=await methods();
+ assert.ok(publicSignIn.includes(published.name)&&publicSignIn.includes(published.welcome)&&!publicSignIn.includes(draft.name));
+ assert.ok(privateMethods.includes(draft.name)&&privateMethods.includes(draft.welcome));
+ assert.equal(await brandingRevision(),archivedRevision);
+ await command('signin-branding/rollback',{revision:archivedRevision});
+ const rolledBack=await (await app.get('/signin')).text();
+ assert.ok(rolledBack.includes(previous.name)&&rolledBack.includes(previous.welcome)&&!rolledBack.includes(published.name));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
- commandCookie=cookieOf(confirmed);
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

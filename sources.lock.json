@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e0c51f97c70d0dafdf2bc1aa30c970f8412d6da9e62cf1715da71d13c34373f9",
+      "sha256": "c1aea99cd05c36599e85adfe84deef8b6c2c2bc35a421131fd7684bafb34dbf5",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2805e66957b5049987637780d7dc6e11cdf2d4819ccd91bde273554eed747844",
+      "sha256": "4751851ea7bcaa3e24b792f020f5fb648b1e0f5b4d838f6a091d955d9e336480",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1212,7 +1212,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "a7d0990186dc6b2bdb68007d17ca804519e492e51514e557bd2e54156b9afdb2",
+      "sha256": "b7da1e6eaf677ce2ef8894fc73da842b4fe0e4d7cdfc3ae6259e515c6ba1f380",
       "executable": false
     },
     "src/auth/abuse/index.mjs": {
@@ -1608,7 +1608,7 @@
       "executable": false
     },
     "src/auth/erasure/plan.mjs": {
-      "sha256": "792d1153ccf6705ab654025fdbf302aeb4240f6240f816e4365cfbead7f27eed",
+      "sha256": "bfafe11b1732bb6ac47f43b7e871c8eb7f07eaa5b71027d7242709ca1b948aa9",
       "executable": false
     },
     "src/auth/erasure/portability.mjs": {
@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "ddb78c1f2917c0699079af318c24d5934225afb320964b83bbf60f22b553bb01",
+      "sha256": "602fc72d7d13fecdaf9313ab9bee4244758a24a5014b76884494213da112664f",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
@@ -4420,7 +4420,7 @@
       "executable": false
     },
     "tests/integration/security-settings-browser.test.mjs": {
-      "sha256": "ba93c5d39c2e2a8469ed7ae3bea27e0eb9b69538da42b66119e19097c04bb374",
+      "sha256": "bbb8de70489e8302f6f5d79cfc249bb62d61b81a90573ab969d6196e669fc563",
       "executable": false
     },
     "tests/runtime.mjs": {

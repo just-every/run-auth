@@ -312,6 +312,9 @@ test('employer sign-in branding stays private until published and rolls back wit
  const created=await post(admin,'/api/auth/organizations/create',{name:'Northwind employer'});
  assert.equal(created.status(),201);
  const {id}=await created.json(),prefix='/org/'+id;
+ const other=await post(admin,'/api/auth/organizations/create',{name:'Fabrikam employer'});
+ assert.equal(other.status(),201);
+ const otherPrefix='/org/'+(await other.json()).id;
  const actionPath=(scope,action)=>scope+'/api/auth/signin-branding/'+action;
  const panel=page.getByRole('region',{name:'Sign-in branding'});
  const preview=panel.getByRole('region',{name:'Private preview'});
@@ -368,6 +371,10 @@ test('employer sign-in branding stays private until published and rolls back wit
  await publicPage.setViewportSize({width:390,height:850});
  await signedOut(prefix,newName,newWelcome);
  assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await signedOut(otherPrefix,'Auth');
+ const nested=await publicBrowser.request.get(app.origin+otherPrefix+prefix+'/signin');
+ assert.equal(nested.status(),404);
+ assert.ok(!(await nested.text()).includes(newName));
  await signedOut('','Contoso','Welcome to the Contoso team.');
 
  page.once('dialog',dialog=>dialog.accept());
