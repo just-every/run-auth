@@ -7,13 +7,18 @@ import { delegatedAgentsPanel } from './delegation.js'
 const kindNames: Record<string, string> = {
   repair_signin: 'Repair sign-in', suspend_person: 'Suspend a person', restore_person: 'Restore a person', invite_person: 'Invite a person',
   remove_invitation: 'Remove an invitation', add_domain_rule: 'Require a provider for a domain', remove_domain_rule: 'Remove a domain’s required provider',
+  deactivate_orphaned_account: 'Deactivate an orphaned SCIM account',
 }
 const outcomeReasons: Record<string, string> = {
   approved: 'approved', stale: 'its target changed after filing', expired: 'it expired before approval', rejected_by_person: 'a person rejected it',
   second_administrator_required: 'it needs a second administrator', last_administrator: 'it would leave no administrator',
+  scim_deactivation_unverified: 'SCIM read-back did not confirm deactivation',
+  scim_deactivation_target_changed: 'the account binding, assignment or approval authority changed',
 }
 const kindName = (kind: string): string => kindNames[kind] ?? kind
-const target = (effect: AgentEffect): string => effect.diagnostic?.worker ?? effect.person?.email ?? effect.domain ?? effect.app?.name ?? 'Unknown target'
+const target = (effect: AgentEffect): string => effect.orphanedAccount
+  ? `${effect.orphanedAccount.email} · ${effect.orphanedAccount.app}`
+  : effect.diagnostic?.worker ?? effect.person?.email ?? effect.domain ?? effect.app?.name ?? 'Unknown target'
 
 const endedReasons: Record<NonNullable<AgentKey['ended_reason']>, string> = {
   owner_suspended: 'its owner was suspended', owner_demoted: 'its owner is no longer an administrator',
@@ -39,7 +44,7 @@ const proposalState = (proposal: AgentProposal): string => {
   const reason = proposal.outcome?.reason ? outcomeReasons[proposal.outcome.reason] ?? proposal.outcome.reason.replace(/_/g, ' ') : ''
   if (proposal.status === 'pending') return `<span class="status-pill invited" data-proposal-status="pending">Waiting for a person</span>`
   if (proposal.status === 'expired') return '<span class="status-pill suspended" data-proposal-status="expired">Expired</span>'
-  if (proposal.status === 'done') return `<span class="status-pill" data-proposal-status="done">${proposal.effect.diagnostic ? 'Repair applied' : 'Done'}</span>`
+  if (proposal.status === 'done') return `<span class="status-pill" data-proposal-status="done">${proposal.effect.diagnostic ? 'Repair applied' : proposal.effect.orphanedAccount ? 'Deactivation verified' : 'Done'}</span>`
   return `<span class="status-pill suspended" data-proposal-status="${escape(proposal.status)}">${proposal.status === 'failed' ? 'Failed' : 'Rejected'}${reason ? `: ${escape(reason)}` : ''}</span>`
 }
 
@@ -48,8 +53,28 @@ const proposalRows = (proposals: AgentProposal[]): string => proposals.length
   : emptyState('No proposals have been filed.')
 
 // One effect as a short list: who, what changes, and which apps and sessions it reaches.
-const effectRows = (effect: AgentEffect): string => {
+const evidenceAge = (observedAt: number, now: number): string => {
+  const minutes = Math.max(0, Math.floor((now - observedAt) / 60000))
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+  if (days) return `${days} ${days === 1 ? 'day' : 'days'} ago`
+  if (hours) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  return minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago` : 'Less than a minute ago'
+}
+
+const effectRows = (effect: AgentEffect, now: number): string => {
   if (effect.diagnostic) return diagnosticEffect(effect)
+  if (effect.orphanedAccount === null) return emptyState('The directory or SCIM account binding is unavailable.')
+  if (effect.orphanedAccount) {
+    const account = effect.orphanedAccount
+    return `<dl class="effect-list">
+      <div><dt>Directory identity</dt><dd>${escape(account.email)} (${escape(account.personStatus)}). Email verified ${timeElement(account.verifiedAt)}.</dd></div>
+      <div><dt>Directory assignment</dt><dd>${account.assigned ? 'Direct or group assignment present' : 'No direct or group assignment'}</dd></div>
+      <div><dt>SCIM account</dt><dd>${escape(account.app)} · ${escape(account.remoteId)} · ${escape(account.remote)}</dd></div>
+      <div><dt>SCIM evidence age</dt><dd>${account.observedAt === null ? 'SCIM read skipped because an assignment is present.' : `${evidenceAge(account.observedAt, now)} · ${timeElement(account.observedAt)}`}</dd></div>
+      ${account.remote === 'active' && !account.assigned ? '<div><dt>Proposed change</dt><dd>Set this account’s active flag to false and confirm it by reading the account back.</dd></div>' : ''}
+    </dl>`
+  }
   const rows: Array<[string, string]> = []
   if (effect.person) {
     rows.push(['Person', `${effect.person.name && effect.person.name !== effect.person.email ? `${effect.person.name}, ` : ''}${effect.person.email}`])
@@ -73,17 +98,17 @@ const effectRows = (effect: AgentEffect): string => {
   return `<dl class="effect-list">${rows.map(([name, value]) => `<div><dt>${escape(name)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`
 }
 
-const review = (model: AuthPageModel, proposal: AgentProposal): string => {
+const review = (model: AuthPageModel, proposal: AgentProposal, now: number): string => {
   const open = proposal.status === 'pending' && (!proposal.effect.diagnostic || Boolean(proposal.effect.diagnostic.repair))
   const changed = proposal.unchanged
     ? noticeBox('Nothing about the target has changed since the agent filed this.', 'success')
     : noticeBox(`Changed since filing: ${(proposal.changed ?? []).join('; ')}. Approving now is refused as stale.`, 'error')
   const keyNote = proposal.key_ended_reason ? noticeBox(`The key ${proposal.key_label} has ended for good: ${endedReasons[proposal.key_ended_reason]}. A person can still approve or reject what it filed.`, 'info') : proposal.key_revoked_at ? noticeBox(`The key ${proposal.key_label} was revoked ${new Date(proposal.key_revoked_at).toISOString().slice(0, 10)}. A person can still approve or reject what it filed.`, 'info') : ''
-  const decided = open ? '' : `<p data-proposal-outcome>${proposalState(proposal)}${proposal.decided_by_email ? ` by ${escape(proposal.decided_by_email)}` : ''}${proposal.decided_at ? ` ${timeElement(proposal.decided_at)}` : ''}.</p>`
+  const decided = open ? '' : `<p data-proposal-outcome>${proposalState(proposal)}${proposal.decided_by_email ? ` by ${escape(proposal.decided_by_email)}` : ''}${proposal.decided_at ? ` ${timeElement(proposal.decided_at)}` : ''}.${proposal.outcome?.verifiedAt ? ` SCIM read-back confirmed the account was inactive at ${timeElement(proposal.outcome.verifiedAt)}.` : ''}</p>`
   const actions = open
     ? `<div class="button-row review-actions"><form method="post" action="/api/auth/agents/reject" data-auth-action data-redirect="/app/agents?proposal=${encodeURIComponent(proposal.id)}"><input type="hidden" name="proposalId" value="${escape(proposal.id)}">${csrfField(model.csrf)}<button class="danger-button" type="submit">Reject</button></form><button class="primary-button" type="button" data-proposal-approve="${escape(proposal.id)}">Approve with passkey</button></div><p class="data-meta">Approving asks for your passkey and needs an email confirmation in this browser within the last ten minutes (<a href="/app/methods#email-confirmation">Sign-in methods</a>). It runs once, only if nothing above has changed.</p>`
     : decided
-  return `<section class="panel proposal-review" aria-labelledby="proposal-heading"><div class="panel-header"><div><h2 id="proposal-heading">${escape(kindName(proposal.kind))}: ${escape(target(proposal.effect))}</h2><p>Filed by the key ${escape(proposal.key_label)} (accountable: ${escape(proposal.key_owner_email)}) ${timeElement(proposal.created_at)}. ${open ? `Expires ${timeElement(proposal.expires_at)}.` : ''}</p></div>${proposalState(proposal)}</div><blockquote class="agent-reason"><span class="data-meta">Agent’s reason</span><p>${escape(proposal.reason)}</p></blockquote>${keyNote}${open ? changed : ''}<div class="section-grid"><section class="panel" aria-labelledby="effect-filed"><h3 id="effect-filed">When filed</h3>${effectRows(proposal.effect)}</section><section class="panel" aria-labelledby="effect-now"><h3 id="effect-now">Now</h3>${proposal.fresh ? effectRows(proposal.fresh) : ''}</section></div>${actions}</section>`
+  return `<section class="panel proposal-review" aria-labelledby="proposal-heading"><div class="panel-header"><div><h2 id="proposal-heading">${escape(kindName(proposal.kind))}: ${escape(target(proposal.effect))}</h2><p>Filed by the key ${escape(proposal.key_label)} (accountable: ${escape(proposal.key_owner_email)}) ${timeElement(proposal.created_at)}. ${open ? `Expires ${timeElement(proposal.expires_at)}.` : ''}</p></div>${proposalState(proposal)}</div><blockquote class="agent-reason"><span class="data-meta">Agent’s reason</span><p>${escape(proposal.reason)}</p></blockquote>${keyNote}${open ? changed : ''}<div class="section-grid"><section class="panel" aria-labelledby="effect-filed"><h3 id="effect-filed">When filed</h3>${effectRows(proposal.effect, now)}</section><section class="panel" aria-labelledby="effect-now"><h3 id="effect-now">Now</h3>${proposal.fresh ? effectRows(proposal.fresh, now) : ''}</section></div>${actions}</section>`
 }
 
 export function renderAgentsPage(model: AuthPageModel): string {
@@ -93,6 +118,6 @@ export function renderAgentsPage(model: AuthPageModel): string {
   const pending = proposals.filter(p => p.status === 'pending').length
   const mint = `<form class="inline-form" method="post" action="/api/auth/agents/mint" data-agent-mint>${csrfField(model.csrf)}<div class="field"><label for="agent-key-label">Key label</label><input id="agent-key-label" name="label" maxlength="80" placeholder="Directory review agent" required></div><button type="submit">Mint a key</button></form><div class="agent-secret" data-agent-secret hidden><label for="agent-secret-value">Copy this key now. Auth keeps only its digest and will not show it again.</label><input id="agent-secret-value" readonly data-agent-secret-value></div>`
   const keyPanel = `<section class="panel" aria-labelledby="keys-heading"><div class="panel-header"><div><h2 id="keys-heading">Preparer keys</h2><p>A key lets an agent read the people inventory and file proposals through the preparer API. It cannot sign in, open these pages, approve, or change anything itself, and it is not an app access token. Each key expires 30 days after minting or renewal and stops at once when revoked or when its accountable administrator loses that role. Minting, renewing and revoking need an email confirmation in this browser within ten minutes.</p></div></div>${mint}${keyRows(keys, model, now)}</section>`
-  const proposalPanel = `<section class="panel" aria-labelledby="proposals-heading"><div class="panel-header"><div><h2 id="proposals-heading">Proposals</h2><p>What agents asked for, with the effect Auth computed when they filed. Nothing changes until a person approves; proposals expire after 24 hours.</p></div><span class="pill">${pending} waiting</span></div>${proposalRows(proposals)}</section>`
-  return `${agents.proposal ? `<div class="toolbar"><a class="action" href="/app/agents">All proposals and keys</a></div>${review(model, agents.proposal)}` : ''}${diagnosticPanel(model)}${proposalPanel}${keyPanel}${adminServicesPanel(model)}${delegatedAgentsPanel(model)}`
+  const proposalPanel = `<section class="panel" aria-labelledby="proposals-heading"><div class="panel-header"><div><h2 id="proposals-heading">Proposals</h2><p>Most proposals expire after 24 hours. SCIM deactivation proposals expire ten minutes after the evidence was read.</p></div><span class="pill">${pending} waiting</span></div>${proposalRows(proposals)}</section>`
+  return `${agents.proposal ? `<div class="toolbar"><a class="action" href="/app/agents">All proposals and keys</a></div>${review(model, agents.proposal, now)}` : ''}${diagnosticPanel(model)}${proposalPanel}${keyPanel}${adminServicesPanel(model)}${delegatedAgentsPanel(model)}`
 }

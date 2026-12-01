@@ -430,7 +430,9 @@ Existing evidence: `tests/auth/agents-proposals.test.mjs` — "sign-in diagnosis
 
 **AUTH-AGENT-003 — Find orphaned and excessive access (partial).** Feed real approved connector data containing a departed worker’s remote account, an excessive role and an unused but required emergency grant. Review the cited findings, approve only the first two, and verify downstream state plus the worker’s allowed tasks; stale data or changed employment invalidates the proposal.
 
-Existing evidence and limits: src/auth/agents/preparer.mjs; src/auth/agents/approval.mjs; tests/auth/agents-proposals.test.mjs — allow-listed inventory and human-approved suspension/domain proposals exist; cross-app usage analysis and regression verification do not.
+<!-- contract-status:AUTH-AGENT-003 -->
+Existing evidence and limits: `tests/auth/provisioning.test.mjs` — a local SCIM server proves verified directory/account binding, evidence timestamps, exact passkey-approved deactivation by read-back, stale and expired proposals, and isolated employer scope across upgrades. `tests/integration/agents-browser.test.mjs` — the Agents journey shows the original SCIM evidence and age, approves with a passkey and displays the verified result. — Covers bound active SCIM accounts whose directory assignments were removed. Employment, usage and review-history correlation, excessive roles and dormant grants, and downstream allowed-task regression proof remain open.
+<!-- /contract-status -->
 
 **AUTH-AGENT-004 — Person-bound delegated agent identities (done).** Authorize an agent to update one approved app assignment until a fixed deadline, invoke its target API/MCP tool and inspect attribution. Deny another person, purpose, resource, target, scope, expired grant and replay/substitution; show and revoke the active grant in My account and prove its next request is refused.
 

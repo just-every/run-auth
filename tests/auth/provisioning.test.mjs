@@ -2,6 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
 import {scimServer} from './scim-server.mjs';
+import {activity,approve,file,mint,passkeyPerson,post,preparer,signInAgain} from './agents-helpers.mjs';
+import {emailSession,openRuntime} from './runtime.mjs';
+import {register} from './webauthn.mjs';
+import {apply} from './link/schema.mjs';
 
 const BASE='https://scim.example.com/scim/v2';
 const remote=(scim,externalId)=>[...scim.users.values()].find(u=>u.externalId===externalId);
@@ -13,6 +17,125 @@ async function provisioned(t,{pushGroups=true}={}) {
  const app=await addApp(r,{entityId:'https://crm.example.com',acsUrl:'https://crm.example.com/acs',assign:[]});
  return {r,scim,app,connect:async(token=scim.token)=>{const res=await r.admin('provisioning/connect',{appId:app.id,baseUrl:BASE,token,pushGroups});assert.equal(res.status,201,await res.clone().text());}};
 }
+
+test('an agent reviews only verified orphaned SCIM accounts; passkey approval requires read-back and restored assignments invalidate proposals',async t=>{
+ const {r,scim,app}=await provisioned(t,{pushGroups:false});
+ const command=async(path,data,status=200)=>{
+  const response=await r.admin(path,data);assert.equal(response.status,status,await response.clone().text());return response.json();
+ };
+ // Even when the connector normally deletes, this proposal approves
+ // deactivation only. Fail ordinary unassignment at the network edge.
+ await command('provisioning/connect',{appId:app.id,baseUrl:BASE,token:scim.token,deprovision:'delete'},201);
+ const assignment=id=>({appId:app.id,principalType:'person',principalId:id});
+ for(const id of ['ada','bob','carol'])await command('company-apps/assign',assignment(id));
+ const group=await command('groups/create',{name:'Account holders'},201);
+ await command('groups/add',{groupId:group.id,personId:'bob'});
+ for(const id of ['ada','bob','carol']) {
+  scim.fail(1,503,3600);await command('company-apps/unassign',assignment(id));
+ }
+ const unbound={id:'elsewhere',externalId:'ada',userName:'ada@example.com',active:true};scim.users.set(unbound.id,unbound);
+ const key=await mint(r,r.owner.cookie),scanPath='/api/auth/preparer?view=orphaned-accounts';
+ const scan=()=>r.call(scanPath,{headers:{authorization:'Preparer '+key}});
+ assert.equal((await r.call(scanPath,{cookie:r.owner.cookie})).status,401);
+ assert.equal((await r.call('/api/auth/agents',{headers:{authorization:'Preparer '+key}})).status,401);
+ const writes=scim.writes().length;
+ const found=await scan();assert.equal(found.status,200);
+ const evidence=await found.json(),find=id=>evidence.orphanedAccounts.find(item=>item.personId===id);
+ assert.deepEqual(evidence.orphanedAccounts.map(item=>item.personId),['ada','bob'],'unverified email and unbound remote users are excluded');
+ assert.deepEqual(find('ada'),{target:JSON.stringify([app.id,'ada']),appId:app.id,app:app.name,personId:'ada',email:'ada@example.com',personStatus:'active',
+  remoteId:remote(scim,'ada').id,remote:'active',assigned:false,verifiedAt:find('ada').verifiedAt,observedAt:r.now});
+ assert.ok(find('ada').verifiedAt>0);
+ assert.equal(evidence.unverified,0);assert.equal(evidence.nextCursor,null);
+ const fileAccount=async id=>{
+  const response=await preparer(r,key,{method:'POST',data:{kind:'deactivate_orphaned_account',target:find(id).target,reason:'Directory assignment removed'}});
+  assert.equal(response.status,201,await response.clone().text());return response.json();
+ };
+ const ada=await fileAccount('ada'),bob=await fileAccount('bob');
+ assert.equal(scim.writes().length,writes,'the scan and filing only read the connector');
+ assert.equal(ada.expiresAt,ada.effect.orphanedAccount.observedAt+600000);
+ const model=async id=>(await (await r.call('/api/auth/agents?proposal='+id,{cookie:r.owner.cookie})).json()).proposal;
+ assert.deepEqual((await model(ada.id)).effect.orphanedAccount,find('ada'));
+ assert.equal((await r.call('/api/auth/agents/approve/options',post({proposalId:ada.id},r.ada))).status,403);
+ const groupAssignment={appId:app.id,principalType:'group',principalId:group.id};
+ await command('company-apps/assign',groupAssignment);
+ const bobReview=await model(bob.id);
+ assert.equal(bobReview.unchanged,false);assert.equal(bobReview.fresh.orphanedAccount.assigned,true);
+ const beforeStale=scim.writes().length;
+ const refused=await approve(r,r.owner,bob.id);assert.equal(refused.status,409);
+ assert.deepEqual(await refused.json(),{error:'proposal_stale',changed:['A direct or group app assignment is now present']});
+ assert.equal(scim.writes().length,beforeStale);assert.equal(remote(scim,'bob').active,true);
+ assert.equal((await model(bob.id)).outcome.reason,'stale');
+ assert.deepEqual((await (await scan()).json()).orphanedAccounts.map(item=>item.personId),['ada']);
+
+ // A successful PATCH response alone does not close the proposal as verified.
+ const start=scim.log.length,adaRemote=remote(scim,'ada'),path='/scim/v2/Users/'+adaRemote.id;
+ scim.beforeRequest=({method})=>{if(method==='PATCH')scim.fail(1,200);};
+ const unavailable=await approve(r,r.owner,ada.id);assert.equal(unavailable.status,200);
+ assert.deepEqual(await unavailable.json(),{id:ada.id,status:'failed',outcome:{reason:'scim_deactivation_unverified'}});
+ assert.equal(adaRemote.active,true);assert.equal((await model(ada.id)).outcome.verifiedAt,undefined);
+ scim.beforeRequest=({method})=>{if(method==='PATCH')scim.lose(503,'PATCH');};
+ const next=await fileAccount('ada'),beforeApproval=scim.log.length;
+ const approved=await approve(r,r.owner,next.id);assert.equal(approved.status,200,await approved.clone().text());
+ assert.deepEqual(await approved.json(),{id:next.id,status:'done',outcome:{reason:'scim_deactivation_verified',verifiedAt:r.now}});
+ assert.deepEqual(scim.log.slice(beforeApproval).map(({method,path})=>[method,path]),[['GET',path],['PATCH',path],['GET',path]]);
+ assert.deepEqual(scim.log[beforeApproval+1].body.Operations,[{op:'replace',path:'active',value:false}]);
+ assert.equal(adaRemote.active,false);assert.equal(unbound.active,true);
+ assert.ok(scim.log.slice(start).every(request=>request.method!=='DELETE'));
+ assert.equal((await activity(r,'agent_proposal_done')).at(-1).detail.verifiedAt,r.now);
+ assert.equal((await (await scan()).json()).orphanedAccounts.length,0);
+ assert.equal((await approve(r,r.owner,next.id)).status,409);
+
+ // Expiry invalidates otherwise identical evidence, with a fresh approver.
+ adaRemote.active=true;
+ const expired=await fileAccount('ada');
+ r.now=expired.expiresAt;
+ const returning=await signInAgain(r,r.owner,'owner@example.com'),beforeExpiry=scim.writes().length;
+ const late=await approve(r,returning,expired.id);assert.equal(late.status,409);
+ assert.equal((await late.json()).error,'proposal_expired');assert.equal(scim.writes().length,beforeExpiry);
+});
+
+test('an existing isolated employer can file and approve orphan reviews after upgrade while its prior proposals and key scope are preserved',async t=>{
+ const r=await openRuntime({legacyAgentProposals:true});t.after(()=>r.close());
+ const scim=await scimServer(t);r.scimServer=scim.url;
+ const owner=await passkeyPerson(r,'owner','owner@example.com','owner');
+ const created=await r.call('/api/auth/organizations/create',post({name:'Separate company'},owner.cookie));
+ assert.equal(created.status,201);
+ const {id}=await created.json();
+ const selected={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+id+path,options)};
+ const employer=await register(selected,await emailSession(selected,'owner@example.com'));
+ const key=await mint(selected,employer.cookie),rootKey=await mint(r,owner.cookie);
+ const prior=await file(selected,key,{kind:'invite_person',target:'employee@example.com',reason:'Joiner'});
+ await apply(r.db,new URL('../../migrations/core/',import.meta.url),['0082_auth_orphaned_account_proposals.sql']);
+ const after=await preparer(selected,key);assert.equal(after.status,200);
+ assert.ok((await after.json()).proposals.some(p=>p.id===prior&&p.status==='pending'));
+
+ const command=async(path,data,status=200)=>{
+  const response=await selected.call('/api/auth/'+path,post(data,employer.cookie));
+  assert.equal(response.status,status,await response.clone().text());return response.json();
+ };
+ const app=await command('company-apps/create',{name:'Isolated CRM',entityId:'https://company.example.com',acsUrl:'https://company.example.com/acs'},201);
+ await command('provisioning/connect',{appId:app.id,baseUrl:BASE,token:scim.token},201);
+ const personId=(await (await selected.call('/api/auth/me',{cookie:employer.cookie})).json()).user.id;
+ const assignment={appId:app.id,principalType:'person',principalId:personId};
+ await command('company-apps/assign',assignment);scim.fail(1,503,3600);
+ await command('company-apps/unassign',assignment);
+
+ const scanPath='/api/auth/preparer?view=orphaned-accounts';
+ const scan=(client,key)=>client.call(scanPath,{headers:{authorization:'Preparer '+key}});
+ const start=scim.log.length;
+ assert.equal((await scan(r,key)).status,401);assert.equal((await scan(selected,rootKey)).status,401);
+ assert.deepEqual((await (await scan(r,rootKey)).json()).orphanedAccounts,[]);
+ assert.equal(scim.log.length,start);
+ const {orphanedAccounts:[finding]}=await (await scan(selected,key)).json();
+ assert.equal(finding.appId,app.id);
+ const data={kind:'deactivate_orphaned_account',target:finding.target,reason:'The company assignment was removed'};
+ const refused=await preparer(r,rootKey,{method:'POST',data});
+ assert.equal(refused.status,409);assert.equal((await refused.json()).error,'scim_account_not_bound');
+ const proposalId=await file(selected,key,data);
+ const approved=await approve(selected,employer,proposalId);
+ assert.equal(approved.status,200,await approved.clone().text());assert.equal((await approved.json()).status,'done');
+ assert.equal(remote(scim,personId).active,false);
+});
 
 test('a group assignment provisions its members and the group over SCIM; role changes update the one account; unassignment and suspension deactivate, verified by read-back',async t=>{
  const {r,scim,app,connect}=await provisioned(t);

@@ -252,8 +252,9 @@
       const started = await requestJSON('/api/auth/agents/approve/options', { proposalId: button.dataset.proposalApprove })
       const credential = await navigator.credentials.get({ publicKey: requestOptions(started.options) })
       if (!credential) throw new Error('No passkey was selected.')
-      await requestJSON('/api/auth/agents/approve', { transaction: started.transaction, response: credentialJSON(credential) })
-      showStatus('Approved and done. Refreshing…', 'success')
+      const decision = await requestJSON('/api/auth/agents/approve', { transaction: started.transaction, response: credentialJSON(credential) })
+      if (decision.status === 'failed') showStatus('Approval recorded. The change could not be verified.', 'error')
+      else showStatus('Approved and done. Refreshing…', 'success')
       window.setTimeout(() => window.location.reload(), 350)
     } catch (error) {
       showStatus(passkeyError(error), 'error')

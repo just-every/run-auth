@@ -5,6 +5,7 @@ import {syncObligations} from '../obligations/sources.mjs';
 import {random,one,all,json,fail,auditDetail,DAY} from '../core.mjs';
 import {requireKey} from './keys.mjs';
 import {KINDS,UNAVAILABLE,digest} from './kinds.mjs';
+import {orphanedAccounts} from '../provisioning/orphaned-accounts.mjs';
 
 export const PROPOSAL_LIFETIME=DAY;
 const READS_PER_HOUR=600,FILINGS_PER_HOUR=30;
@@ -57,15 +58,22 @@ export async function storeProposal(ctx,key,kindName,target,params,reason,guard=
  if(refusal)fail(refusal,409);
  const id=random().slice(0,22),now=ctx.now(),effect=await kind.effect(ctx,state,params);
  const stored=await ctx.db.prepare(`INSERT INTO auth_agent_proposals(id,key_id,kind,target,params,reason,effect,target_state,state_digest,created_at,expires_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${guard?.clause??'1'}`)
-  .bind(id,key.id,kindName,target,JSON.stringify(params),reason,JSON.stringify(effect),JSON.stringify(state),await digest(state),now,now+PROPOSAL_LIFETIME,...(guard?.args??[])).run();
+  .bind(id,key.id,kindName,target,JSON.stringify(params),reason,JSON.stringify(effect),JSON.stringify(state),await digest(state,kind),now,kind.expiresAt?.(now,state)??now+PROPOSAL_LIFETIME,...(guard?.args??[])).run();
  if(!stored.meta.changes)fail('session_authority_changed',403);
- await auditDetail(ctx,null,'agent_proposal_filed',id,{key:key.label,proposal:kindName.replace(/_/g,' '),target:effect.person?.email??effect.domain,reason});
+ await auditDetail(ctx,null,'agent_proposal_filed',id,{key:key.label,proposal:kindName.replace(/_/g,' '),target:effect.person?.email??effect.domain??effect.orphanedAccount?.email,reason});
  if(['approve_app_link','remove_app_link'].includes(kindName))await syncObligations(ctx);
  return json({...proposalView(ctx,await one(ctx,'SELECT * FROM auth_agent_proposals WHERE id=?',id)),...(kindName==='repair_signin'?{message:'Diagnosis prepared. Review the cited facts and exact diff on Agents before approving.',redirect:'/app/agents?proposal='+id}:{})},201);
 }
 
 export async function preparer(ctx,request) {
- if(request.method==='GET')return json(await inventory(ctx,await requireKey(ctx,request,'read',READS_PER_HOUR)));
+ if(request.method==='GET') {
+  const query=new URL(request.url).searchParams;
+  if(query.get('view')==='orphaned-accounts') {
+   await requireKey(ctx,request,'orphaned-accounts',60);
+   return json(await orphanedAccounts(ctx,query.get('cursor')));
+  }
+  return json(await inventory(ctx,await requireKey(ctx,request,'read',READS_PER_HOUR)));
+ }
  if(request.method==='POST')return file(ctx,request,await requireKey(ctx,request,'file',FILINGS_PER_HOUR));
  fail('method_not_allowed',405);
 }

@@ -141,7 +141,19 @@ export interface AgentKey {
   ended_reason: 'owner_suspended' | 'owner_demoted' | 'owner_changed' | null
 }
 
+export interface OrphanedAccountEvidence {
+  app: string
+  email: string
+  personStatus: string
+  remoteId: string
+  remote: string
+  assigned: boolean
+  verifiedAt: number
+  observedAt: number | null
+}
+
 export interface AgentEffect {
+  orphanedAccount?: OrphanedAccountEvidence | null
   diagnostic?: {probe?:unknown;affectedApps?:Array<{id:string;name:string}>;worker:string;issue:string;diagnosis:{diagnosis:string;explanation:string;nextAction:string;citations:string[]};repair:{field:string;before:unknown;after:unknown}|null;sources:Array<{id:string;kind:string;observedAt:number;facts:unknown}>;verification:string}
 
   person?: { email: string; name?: string | null; role?: string; status?: string | null } | null
@@ -167,7 +179,7 @@ export interface AgentProposal {
   created_at: number
   expires_at: number
   status: 'pending' | 'expired' | 'done' | 'rejected' | 'failed'
-  outcome: { reason?: string; changed?: string[] } | null
+  outcome: { reason?: string; changed?: string[]; verifiedAt?: number } | null
   decided_at: number | null
   decided_by_email: string | null
   key_label: string

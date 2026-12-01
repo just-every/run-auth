@@ -10,6 +10,7 @@ import {followupJourney} from './helpers/followup-journey.mjs';
 import {followupRolesJourney} from './helpers/followup-roles-journey.mjs';
 import {delegatedAssignmentJourney} from './helpers/delegation-journey.mjs';
 import {captureViews} from './helpers/capture-views.mjs';
+import {scimServer} from '../auth/scim-server.mjs';
 
 import {diagnosticJourney} from './helpers/diagnostic-journey.mjs';
 test('sign-in repair journey: owner snapshot consent, cited exact diff, passkey approval, employee callback and uncertainty at 1440 and 390',diagnosticJourney);
@@ -85,12 +86,13 @@ test('agents journey: mint a key, an agent files a suspension, a person approves
  // The agent: inventory, then a suspension for the person who left.
  const agent=(method,data)=>fetch(app.origin+'/api/auth/preparer',{method,headers:{authorization:'Preparer '+key,...(data?{'content-type':'application/json'}:{})},body:data&&JSON.stringify(data)});
  const inventory=await(await agent('GET')).json();assert.equal(inventory.people.find(p=>p.email===LEAVER).state,'active');
+ await reviewOrphanedAccount(t,{app,context,page,key,agent,personId:inventory.people.find(p=>p.email===LEAVER).id});
  const filed=await agent('POST',{kind:'suspend_person',target:LEAVER,reason:'Left Northwind on 10 October'});assert.equal(filed.status,201);
  const {id}=await filed.json();
  assert.equal((await leaver.request.get(app.origin+'/api/auth/me')).status(),200,'filing changes nothing');
 
  // A person reviews the stored and current effect, then approves with a passkey.
- await page.reload();await expect(page.locator(`[data-proposal-row="${id}"] [data-proposal-status=pending]`)).toBeVisible();
+ await page.goto(app.origin+'/app/agents');await expect(page.locator(`[data-proposal-row="${id}"] [data-proposal-status=pending]`)).toBeVisible();
  await shoot('pending');
  await page.locator(`[data-proposal-row="${id}"]`).getByRole('link',{name:/Review/}).click();await expect(page).toHaveURL(`${app.origin}/app/agents?proposal=${id}`);
  await expect(page.getByRole('heading',{name:'When filed'})).toBeVisible();await expect(page.getByRole('heading',{name:'Now'})).toBeVisible();
@@ -106,7 +108,7 @@ test('agents journey: mint a key, an agent files a suspension, a person approves
 
  await page.goto(app.origin+'/app/activity');
  await expect(page.locator('[data-activity-detail]',{hasText:'Directory review agent'}).first()).toBeVisible();
- await expect(page.getByText('Agent Proposal Done')).toBeVisible();
+ await expect(page.getByText('Agent Proposal Done').first()).toBeVisible();
  await expect(page.getByText('Service app Northwind access reconciler · Accountable: owner@example.com').first()).toBeVisible();
  await shoot('activity');
  assert.ok(!(await page.content()).includes(key),'Activity never shows the key');
@@ -115,3 +117,42 @@ test('agents journey: mint a key, an agent files a suspension, a person approves
  await followupRolesJourney({app,browser,owner:context,page,shoot});
  assert.deepEqual(errors,[],'no browser runtime errors');
 });
+
+async function reviewOrphanedAccount(t,{app,context,page,key,agent,personId}) {
+ const scim=await scimServer(t);
+ const post=async(path,data)=>{
+  const response=await context.request.post(app.origin+'/api/auth/'+path,{data,headers:{origin:app.origin}});
+  assert.ok(response.ok(),await response.text());return response.json();
+ };
+ const company=await post('company-apps/create',{name:'Northwind CRM',entityId:'https://crm.example.com',acsUrl:'https://crm.example.com/acs'});
+ await post('provisioning/connect',{appId:company.id,baseUrl:scim.url+'/scim/v2',token:scim.token});
+ const assignment={appId:company.id,principalType:'person',principalId:personId};
+ await post('company-apps/assign',assignment);
+ await expect.poll(()=>[...scim.users.values()].some(u=>u.externalId===personId&&u.active)).toBe(true);
+ scim.fail(1,503,3600);
+ const unassignedAt=scim.log.length;
+ await post('company-apps/unassign',assignment);
+ await expect.poll(()=>scim.log.slice(unassignedAt).some(r=>r.method==='PATCH')).toBe(true);
+ const response=await fetch(app.origin+'/api/auth/preparer?view=orphaned-accounts',{headers:{authorization:'Preparer '+key}});
+ assert.equal(response.status,200);
+ const {orphanedAccounts}=await response.json(),[account]=orphanedAccounts;
+ assert.equal(orphanedAccounts.length,1);assert.equal(account.personId,personId);
+ const filed=await agent('POST',{kind:'deactivate_orphaned_account',target:account.target,reason:'The CRM assignment was removed'});
+ assert.equal(filed.status,201,await filed.clone().text());const {id}=await filed.json();
+ await page.goto(app.origin+'/app/agents?proposal='+id);
+ const original=page.locator('section[aria-labelledby="effect-filed"]');
+ await expect(original).toContainText('Northwind CRM');
+ await expect(original).toContainText(account.remoteId);
+ await expect(original).toContainText('Email verified');
+ await expect(original).toContainText('No direct or group assignment');
+ await expect(original).toContainText('SCIM evidence age');
+ await expect(original).toContainText('Less than a minute ago');
+ await page.setViewportSize({width:390,height:1000});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const approved=page.waitForResponse(r=>r.url().endsWith('/api/auth/agents/approve'));
+ await page.getByRole('button',{name:'Approve with passkey'}).click();
+ assert.equal((await approved).status(),200);
+ await expect(page.locator('[data-proposal-outcome]')).toContainText('SCIM read-back confirmed the account was inactive');
+ assert.equal(scim.users.get(account.remoteId).active,false);
+ await page.setViewportSize({width:1440,height:1000});
+}

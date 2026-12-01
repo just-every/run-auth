@@ -31,7 +31,7 @@ export async function agentsModel(ctx,request) {
  let proposal=null;
  if(p) {
   const kind=KINDS[p.kind],params=JSON.parse(p.params),state=await kind.state(ctx,p.target,params);
-  const unchanged=await digest(state)===p.state_digest;
+  const unchanged=await digest(state,kind)===p.state_digest;
   proposal={...view(ctx,p),fresh:await kind.effect(ctx,state,params),unchanged,changed:unchanged?[]:(kind.changes??changes)(JSON.parse(p.target_state),state)};
  }
  const [apps,people]=await Promise.all([all(ctx,'SELECT id,name,protocol FROM auth_apps WHERE disabled_at IS NULL ORDER BY name'),all(ctx,"SELECT id,email FROM oa_operators WHERE status='active' ORDER BY email")]);

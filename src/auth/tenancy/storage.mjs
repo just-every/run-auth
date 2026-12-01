@@ -103,12 +103,30 @@ async function currentSchema(db, namespace) {
  const tableNames = new Set(results.filter(row => row.type === 'table' && tenantTable(row.name)).map(row => row.name.toLowerCase()));
  const objects = results.filter(row => tableNames.has(row.tbl_name.toLowerCase()) && !rootOnlyTriggers.has(row.name));
  const names = new Map(objects.map(row => [row.name.toLowerCase(), namespace + row.name]));
- const existing = new Set(results.map(row => row.name.toLowerCase()));
+ const existing = new Map(results.map(row => [row.name.toLowerCase(),row]));
  const missing = objects.filter(row => !existing.has((namespace + row.name).toLowerCase()));
- return {objects, names, tableNames, missing};
+ const proposalTable = objects.find(row => row.name === 'auth_agent_proposals');
+ const installedProposals = existing.get(namespace + 'auth_agent_proposals');
+ const upgradeProposals = installedProposals && proposalTable?.sql.includes("'deactivate_orphaned_account'")
+  && !installedProposals.sql.includes("'deactivate_orphaned_account'") ? proposalTable : null;
+ return {objects, names, tableNames, missing, upgradeProposals};
 }
 
 async function createSchema(db, schema) {
+ // An existing employer already has this table with the older kind constraint.
+ // Keep its decisions and recreate the indexes in the same D1 transaction.
+ if (schema.upgradeProposals) {
+  const name = schema.upgradeProposals.name, table = schema.names.get(name), next = table + '_next';
+  const names = new Map(schema.names).set(name, next);
+  const indexes = schema.objects.filter(row => row.type === 'index' && row.tbl_name === name);
+  await db.batch([
+   db.prepare(rewrite(schema.upgradeProposals.sql, names, true)),
+   db.prepare(`INSERT INTO ${quoted(next)} SELECT * FROM ${quoted(table)}`),
+   db.prepare(`DROP TABLE ${quoted(table)}`),
+   db.prepare(`ALTER TABLE ${quoted(next)} RENAME TO ${quoted(table)}`),
+   ...indexes.map(row => db.prepare(rewrite(row.sql, schema.names, true))),
+  ]);
+ }
  const queries = schema.missing.map(row => db.prepare(rewrite(row.sql, schema.names, true)));
  // D1 batches are transactional. Chunks leave the registry pending throughout
  // provisioning, so a partially created organization cannot be opened.

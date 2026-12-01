@@ -6,7 +6,7 @@
 // claim runs the effect, so a double click or a second approver changes nothing.
 import {generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {random,hash,unb64,binding,bindingName,cookie,challenge,consumeChallenge,one,all,run,json,fail,auditDetail} from '../core.mjs';
-import {requireAuthority} from '../local-email.mjs';
+import {authority,requireAuthority} from '../local-email.mjs';
 import {sendInvitation} from '../admin.mjs';
 import {administrator} from './keys.mjs';
 import {KINDS,digest,changes} from './kinds.mjs';
@@ -16,7 +16,7 @@ const pending=async(ctx,id)=>{
  if(p.status!=='pending')fail('proposal_decided',409);
  return p;
 };
-const targetName=p=>{const effect=JSON.parse(p.effect);return effect.person?.email??effect.domain??p.target;};
+const targetName=p=>{const effect=JSON.parse(p.effect);return effect.person?.email??effect.domain??effect.orphanedAccount?.email??p.target;};
 
 // Close a pending proposal without running it and say why, in the proposal and in Activity.
 async function close(ctx,s,guard,p,status,outcome) {
@@ -47,17 +47,20 @@ async function passkeyProof(ctx,request,s,data) {
 }
 
 export async function approve(ctx,request,data) {
- const {s,guard}=await administrator(ctx,request),proof=await passkeyProof(ctx,request,s,data);
+ const admin=await administrator(ctx,request),{s}=admin,proof=await passkeyProof(ctx,request,s,data);
+ let {guard}=admin;
  const p=await pending(ctx,proof.proposalId),kind=KINDS[p.kind],params=JSON.parse(p.params);
  if(proof.digest!==p.state_digest)fail('approval_session_changed',403);
  if(p.expires_at<=ctx.now()){await close(ctx,s,guard,p,'rejected',{reason:'expired'});fail('proposal_expired',409);}
  // A target that changed since filing closes the proposal as stale and says what changed.
  const stale=async state=>{
-  if(await digest(state)===p.state_digest)return null;
+  if(await digest(state,kind)===p.state_digest)return null;
   const changed=(kind.changes??changes)(JSON.parse(p.target_state),state);
   await close(ctx,s,guard,p,'rejected',{reason:'stale',changed});return json({error:'proposal_stale',changed},409);
  };
- const state=await kind.state(ctx,p.target,params),changed=await stale(state);
+ const state=await kind.state(ctx,p.target,params);
+ if(kind.complete)guard=authority(ctx,s,['owner','admin']);
+ const changed=await stale(state);
  if(changed)return changed;
  const refusal=await kind.check(state,ctx,params);
  if(refusal){await close(ctx,s,guard,p,'failed',{reason:refusal});fail(refusal,409);}
@@ -66,17 +69,22 @@ export async function approve(ctx,request,data) {
  const own=kind.approver?.(state,s.person_id,params);
  if(own){await auditDetail(ctx,s.person_id,'agent_proposal_refused',p.id,{key:p.key_label,proposal:p.kind.replace(/_/g,' '),target:targetName(p),reason:own});fail(own,403);}
 
- const execution=random(),now=ctx.now(),same=kind.same(state,params),requires=kind.requires?.(state)??{sql:'1',args:[]};
+ const same=await kind.same(state,params,ctx),execution=random(),now=ctx.now(),requires=kind.requires?.(state)??{sql:'1',args:[]};
  const claimed={sql:'EXISTS(SELECT 1 FROM auth_agent_proposals WHERE id=? AND execution_id=?)',args:[p.id,execution]};
  const outcome={reason:'approved'},detail={key:p.key_label,proposal:p.kind.replace(/_/g,' '),target:targetName(p),result:'done'};
+ // Reserve the decision once. Its durable result is unverified until the
+ // external read-back succeeds, including if the worker stops in between.
+ const claimStatus=kind.complete?'failed':'done';
+ const claimOutcome=kind.complete?{reason:'scim_deactivation_unverified'}:outcome;
+ const claimEvent=kind.complete?'agent_proposal_approved':'agent_proposal_done';
  let results;
  try {
   results=await ctx.db.batch([
-   ctx.db.prepare(`UPDATE auth_agent_proposals SET status='done',decided_by=?,decided_at=?,outcome=?,execution_id=? WHERE id=? AND status='pending' AND expires_at>? AND state_digest=? AND ${same.sql} AND ${requires.sql} AND ${guard.clause}`)
-    .bind(s.person_id,now,JSON.stringify(outcome),execution,p.id,now,p.state_digest,...same.args,...requires.args,...guard.args),
+   ctx.db.prepare(`UPDATE auth_agent_proposals SET status=?,decided_by=?,decided_at=?,outcome=?,execution_id=? WHERE id=? AND status='pending' AND expires_at>? AND state_digest=? AND ${same.sql} AND ${requires.sql} AND ${guard.clause}`)
+    .bind(claimStatus,s.person_id,now,JSON.stringify(claimOutcome),execution,p.id,now,p.state_digest,...same.args,...requires.args,...guard.args),
    ...kind.run(ctx,state,claimed,params,random(),s.person_id),
-   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'agent_proposal_done',?,? WHERE ${claimed.sql}`).bind(s.person_id,p.id,now,...claimed.args),
-   ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${claimed.sql}`).bind(JSON.stringify(detail),...claimed.args),
+   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,?,?,? WHERE ${claimed.sql}`).bind(s.person_id,claimEvent,p.id,now,...claimed.args),
+   ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${claimed.sql}`).bind(JSON.stringify(kind.complete?{...detail,result:'approved'}:detail),...claimed.args),
   ]);
  } catch(error) {
   // A store rule refused the effect (for example the last owner); nothing ran.
@@ -94,6 +102,13 @@ export async function approve(ctx,request,data) {
   await close(ctx,s,guard,p,'failed',{reason:blocked});fail(blocked,409);
  }
  // Work that reaches outside the database runs once, after the claim committed.
+ if(kind.complete) {
+  const outcome=await kind.complete(ctx,state,same,authority(ctx,s,['owner','admin'])).catch(()=>claimOutcome);
+  const status=outcome.verifiedAt===undefined?'failed':'done';
+  await run(ctx,'UPDATE auth_agent_proposals SET status=?,outcome=? WHERE id=? AND execution_id=?',status,JSON.stringify(outcome),p.id,execution);
+  await auditDetail(ctx,s.person_id,`agent_proposal_${status}`,p.id,{...detail,result:status,...outcome});
+  return json({id:p.id,status,outcome});
+ }
  if(kind.after) {
   try {
    await kind.after(ctx,state,params,s.person_id);

@@ -12,6 +12,7 @@ import {personChanged} from '../provisioning/obligations.mjs';
 import {emit,personSubject} from '../events/store.mjs';
 import {DIAGNOSTIC_KINDS} from './diagnostic-kind.mjs';
 import {APP_KINDS} from './app-kinds.mjs';
+import {ORPHAN_KIND} from './orphan-kind.mjs';
 
 const domainOf=value=>{const domain=String(value||'').trim().toLowerCase();if(!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)||domain.length>253)fail('invalid_domain');return domain;};
 const ADMINISTRATORS="status='active' AND role IN ('owner','admin')";
@@ -97,10 +98,10 @@ export const KINDS={
   effect:(ctx,state)=>domainEffect(ctx,state,null),
   run:(ctx,state,claim)=>[ctx.db.prepare(`DELETE FROM oa_domain_rules WHERE domain=? AND ${claim.sql}`).bind(state.domain,...claim.args)]},
 };
-Object.assign(KINDS,APP_KINDS,DIAGNOSTIC_KINDS);
+Object.assign(KINDS,APP_KINDS,DIAGNOSTIC_KINDS,{deactivate_orphaned_account:ORPHAN_KIND});
 export const UNAVAILABLE={};
 
-export const digest=state=>hash(JSON.stringify(state));
+export const digest=(state,kind)=>hash(JSON.stringify(kind.digestState?kind.digestState(state):state));
 // Plain words for what moved between filing and now.
 export function changes(before,now) {
  if(!now)return ['the person no longer exists'];
