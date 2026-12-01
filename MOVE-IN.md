@@ -25,6 +25,8 @@ Auth reads the user list your provider exports, stages it for your review, and l
 - the provider's id for that person (the "source id")
 - one context label, such as a Google org unit or a department, shown for your review only
 
+The [Okta group and app preview](#okta-group-and-app-preview) also records relationships for planning.
+
 **Nothing else moves.** Not passwords or password hashes, not multi-factor factors or passkeys, not app roles or group permissions, not sessions, devices, or the SAML, OpenID Connect and SCIM apps you connected at the provider (set those up again on Apps, as described in [COMPANY-APPS.md](COMPANY-APPS.md)), and not policy. Every person admitted from a file must open an email link in their own browser before they can sign in, exactly like someone you invite by hand. A matching email address is never treated as proof that the person owns it. Group and department labels never become permissions.
 
 ## Export routes, per provider
@@ -36,10 +38,31 @@ The routes and fields below were read on 11 October 2026 (fields re-checked on 1
 | **Google Workspace** | Admin console, Directory, Users, Download users, as CSV or JSON. A Google Sheets download is read by saving the sheet as CSV. [Google: download a list of users](https://knowledge.workspace.google.com/admin/users/advanced/download-a-list-of-users?hl=en) | CSV: email, first and last name, org unit. JSON: id, primary email, name, suspended or archived, org unit. | The CSV's status column is not documented, so a CSV gives no disabled state and no source id. Use the JSON download if you want suspended people marked. |
 | **Microsoft Entra** | Entra admin center, Users, All users, Download users, CSV. [Microsoft: download a list of users](https://learn.microsoft.com/en-us/entra/identity/users/users-bulk-download) | object id, mail (or user principal name when mail is empty), display name, account enabled, department. | Group membership, licences and app assignments. |
 | **Auth0** | Management API bulk user export job, CSV or JSON (newline-delimited). Include at least `user_id`, `email`, `name` and `blocked`. [Auth0: bulk user exports](https://auth0.com/docs/manage-users/user-migration/bulk-user-exports) | user id, email, name, blocked. | Password hashes (ordinary exports omit them, and Auth uses no passwords anyway), factors, organizations, connections, callbacks. |
-| **Okta** | Save the JSON response of the Users API list (`GET /api/v1/users`). There is no console file export. [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | id, status (suspended and deprovisioned count as disabled), profile email or login, names, department. | Group membership needs separate API calls and is not read. Factors and app assignments. |
+| **Okta** | Save the JSON response of the Users API list (`GET /api/v1/users`), or prepare an [Okta migration bundle](#okta-group-and-app-preview). [Okta: Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/User/) | id, status (suspended and deprovisioned count as disabled), profile email or login, names, department. The bundle adds group and app inventory for review. | Factors, app settings and credentials. Group memberships and app assignments require the bundle. |
 | **JumpCloud** | Admin portal, Identity Management, Users, Export, All Data, as CSV or JSON (`jcuserlist_yyyymmdd`). [JumpCloud: users list](https://jumpcloud.com/support/admin-portal-users-list) | id, username, email, names, state or suspended, department. The export date is taken from the file name. | JumpCloud's page lists no columns; Auth reads JumpCloud's documented API field names. Check your first real file stages correctly. Devices and policies never move. |
 
 The test fixtures that match these formats, and which columns could not be confirmed, are listed in [tests/fixtures/move-in/README.md](tests/fixtures/move-in/README.md).
+
+## Okta group and app preview
+
+Use authorized exports from one Okta tenant. Follow the pagination links and assemble the JSON lists into a single version 1 bundle. Include at least one user and all six arrays. Use an empty array for any group or app section where the source has no records.
+
+| Bundle field | Okta API response |
+|---|---|
+| `users` | Users from `GET /api/v1/users` |
+| `groups` | Groups from `GET /api/v1/groups` |
+| `apps` | Applications from `GET /api/v1/apps` |
+| `groupMembers` | For each group, wrap `GET /api/v1/groups/{groupId}/users` as `{"groupId":"…","users":[…]}` |
+| `appUsers` | For each app, wrap `GET /api/v1/apps/{appId}/users` as `{"appId":"…","users":[…]}`. Keep the app user's `id` and `scope`. |
+| `appGroups` | For each app, wrap `GET /api/v1/apps/{appId}/groups` as `{"appId":"…","groups":[…]}` |
+
+Set `"format": "okta-migration"` and `"version": 1` at the top level. A small synthetic file shows the shape and example findings. [Example bundle](tests/fixtures/move-in/okta-migration.json) · [Okta Groups API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/Group/) · [Okta Applications API](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/Application/) · [Okta application users](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/ApplicationUsers/) · [Okta application groups](https://developer.okta.com/docs/api/openapi/okta-management/management/tag/ApplicationGroups/)
+
+On **People → Move people in**, confirm your email and stage the bundle. The review lists every supplied membership and assignment, even when its user, group or app ID is absent from the inventory. References use case-sensitive Okta IDs within this batch. Duplicate IDs and assignments, existing-person collisions and disabled users are flagged. Group-derived app user records remain visible with a prompt to review the group assignment.
+
+Use the inventory to plan manual group setup and work with app owners on SAML and OIDC configuration or alternatives for unsupported app modes. The preview stores the source IDs and display metadata needed for review. Staging leaves all current membership, app and grant records as they were. The preview is excluded from installation exports.
+
+Each file is limited to 1 MB, up to 2,000 people, 2,000 groups and apps combined, and 2,000 assignment records. If you split a bundle, include the referenced users, groups and apps in each part.
 
 ## The order that keeps you safe
 

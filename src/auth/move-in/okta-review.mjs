@@ -42,7 +42,7 @@ export function oktaReview(snapshot,rows) {
    const reasons=[...from.reasons,...to.reasons];
    if(occurrences.get(JSON.stringify([record.id,page.id]))>1)reasons.push('duplicate_assignment');
    if(kind==='app_user'&&record.scope!=='USER')reasons.push(record.scope==='GROUP'?'inherited_assignment':'unknown_assignment_scope');
-   assignments.push({kind,from,to,scope:record.scope??null,reasons});
+   assignments.push({kind,from,to,scope:record.scope||null,reasons});
   }
  }
  add(snapshot.groupMembers,'group_member',users,'user',groupIndex,'group');
