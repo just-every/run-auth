@@ -3,12 +3,96 @@ import assert from 'node:assert/strict';
 import {ownerInstall,passkeyPerson,post} from './agents-helpers.mjs';
 import {emailSession} from './runtime.mjs';
 import {register} from './webauthn.mjs';
+import {scimServer} from './scim-server.mjs';
 
 const read=async(r,path,cookie)=>{const response=await r.call(path,{cookie});assert.equal(response.status,200,await response.clone().text());return response.json();};
 async function plan(r,cookie,data) {
  const response=await r.call('/api/auth/roles/preview',post(data,cookie));assert.equal(response.status,200,await response.clone().text());
  const preview=await response.json(),applied=await r.call('/api/auth/roles/apply',post({previewId:preview.previewId},cookie));assert.equal(applied.status,200,await applied.clone().text());return preview.plan;
 }
+
+test('a scoped Activity investigation correlates a denied OIDC sign-in with assignment changes and the latest real SCIM outcome',async t=>{
+ const {r,owner}=await ownerInstall(t),scim=await scimServer(t);
+ r.scimServer=scim.url;
+ const auditor=await passkeyPerson(r,'auditor','audit-investigator@example.com','member');
+ await r.person('worker','investigated-worker@example.com');await r.person('other','other-worker@example.com');
+ const worker=await emailSession(r,'investigated-worker@example.com'),other=await emailSession(r,'other-worker@example.com');
+ const command=async(client,cookie,path,data,status=200)=>{
+  const response=await client.call('/api/auth/'+path,post(data,cookie));assert.equal(response.status,status,await response.clone().text());return response.json();
+ };
+ const redirect='https://expenses.example.com/callback';
+ const create=(client,cookie)=>command(client,cookie,'oidc-apps/create',{name:'Expense reporting',authMethod:'client_secret_basic',redirectUris:redirect},201);
+ const app=await create(r,owner.cookie),otherApp=await create(r,owner.cookie);
+ const resources={view:{people:['worker'],apps:[app.id]},edit:{}};
+ await plan(r,owner.cookie,{kind:'grant',personId:'auditor',roleId:'auditor',resources});
+
+ await command(r,owner.cookie,'provisioning/connect',{appId:app.id,baseUrl:'https://scim.example.com/scim/v2',token:scim.token},201);
+ const target={appId:app.id,principalType:'person',principalId:'worker'};
+ await command(r,owner.cookie,'company-apps/assign',{...target,role:'submitter'});
+ const remote=[...scim.users.values()].find(user=>user.externalId==='worker');assert.ok(remote?.active);
+ const base='/api/auth/audit',pair='?'+new URLSearchParams({person:'worker',app:app.id});
+ const assigned=await read(r,base+pair,auditor.cookie);
+ assert.deepEqual(assigned.investigation.assignment,{source:'direct',role:'submitter'});
+ assert.equal(assigned.investigation.scim.operation,'create');
+ r.now+=1000;scim.fail(1,503);
+ await command(r,owner.cookie,'company-apps/unassign',target);
+ const pending=await read(r,base+pair,auditor.cookie);
+ assert.equal(pending.investigation.scim.state,'pending');assert.equal(pending.investigation.scim.httpStatus,503);
+ assert.equal(pending.investigation.scim.verifiedAt,null);assert.equal(remote.active,true);
+ r.now+=31000;await r.call('/',{action:'maintain'});assert.equal(remote.active,false);
+ assert.ok(scim.log.some(entry=>entry.method==='GET'&&entry.path.endsWith('/Users/'+remote.id)));
+
+ const deny=async(client,app,cookie)=>{
+  const query=new URLSearchParams({client_id:app.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',state:'private-rp-state',nonce:'private-rp-nonce'});
+  const response=await client.call('/oidc/authorize?'+query,{cookie});assert.equal(response.status,302,await response.clone().text());
+  const result=new URL(response.headers.get('location'));
+  assert.equal(result.searchParams.get('error'),'access_denied');assert.equal(result.searchParams.has('code'),false);
+ };
+ await deny(r,app,worker);await deny(r,app,other);await deny(r,otherApp,worker);
+ const first=await read(r,base+pair+'&limit=1',auditor.cookie);
+ assert.equal(first.total,3);assert.ok(first.nextCursor);
+ assert.equal(first.events[0].denialReason,'no_effective_assignment');
+ assert.equal(first.events[0].detail,undefined);
+ assert.deepEqual(first.investigation,{assignment:null,scim:{state:'verified',operation:'deactivate',eventAt:pending.investigation.scim.eventAt,dispatchedAt:pending.investigation.scim.dispatchedAt,verifiedAt:r.now,httpStatus:null}});
+ let page=first;
+ for(const event of ['app_unassigned','app_assigned']) {
+  page=await read(r,base+pair+'&limit=1&cursor='+encodeURIComponent(page.nextCursor),auditor.cookie);
+  assert.equal(page.total,3);assert.equal(page.events[0].event,event);
+ }
+ assert.equal(page.nextCursor,null);
+ const scoped=await read(r,base+'?event=oidc_refused_unassigned',auditor.cookie);
+ assert.deepEqual(scoped.events.map(event=>event.eventId),[first.events[0].eventId]);
+ for(const value of [scim.token,remote.id,'private-rp-state','private-rp-nonce'])assert.ok(!JSON.stringify(first).includes(value));
+ for(const query of ['?person=other&app='+app.id,'?person=worker&app='+otherApp.id])assert.equal((await r.call(base+query,{cookie:auditor.cookie})).status,403);
+ assert.equal((await r.call(base+pair+'&app='+app.id,{cookie:auditor.cookie})).status,400);
+ const ownerPage=await read(r,base+pair+'&limit=1',owner.cookie);
+ assert.equal((await r.call(base+pair.replace(app.id,otherApp.id)+'&limit=1&cursor='+encodeURIComponent(ownerPage.nextCursor),{cookie:owner.cookie})).status,409);
+
+ const org=await command(r,owner.cookie,'organizations/create',{name:'Separate employer'},201);
+ const isolated={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+org.id+path,options)};
+ const orgOwner=await register(isolated,await emailSession(isolated,'owner@example.com'));
+ const orgApp=await create(isolated,orgOwner.cookie);
+ await deny(isolated,orgApp,orgOwner.cookie);
+ const orgDenials=await read(isolated,base+'?event=oidc_refused_unassigned',orgOwner.cookie);
+ assert.equal(orgDenials.total,1);assert.equal(orgDenials.events[0].subject_id,orgApp.id);
+ const rootDenials=await read(r,base+'?event=oidc_refused_unassigned',owner.cookie);
+ assert.equal(rootDenials.total,3);assert.ok(rootDenials.events.every(event=>event.eventId.startsWith('root:')&&event.subject_id!==orgApp.id));
+ const foreign=await read(isolated,base+pair,orgOwner.cookie);
+ assert.equal(foreign.total,0);assert.equal(foreign.investigation,undefined);
+ assert.equal((await isolated.call(base+pair,{cookie:auditor.cookie})).status,401);
+ // Separately scoped grants must never combine into authority for a pair.
+ await plan(r,owner.cookie,{kind:'grant',personId:'auditor',roleId:'auditor',resources:{view:{people:['other']},edit:{}}});
+ await plan(r,owner.cookie,{kind:'grant',personId:'auditor',roleId:'auditor',resources:{view:{apps:[otherApp.id]},edit:{}}});
+ assert.equal((await read(r,base+'?event=oidc_refused_unassigned',auditor.cookie)).total,1);
+ assert.equal((await r.call(base+'?person=worker&app='+otherApp.id,{cookie:auditor.cookie})).status,403);
+ await command(r,owner.cookie,'directory/edit',{personId:'worker',email:'renamed-worker@example.com'});
+ assert.equal((await read(r,base+pair,auditor.cookie)).total,3,'stable assignment history still belongs to the same person after an email change');
+ const silent=new URLSearchParams({client_id:app.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',prompt:'none',max_age:'1'});
+ const freshWorker=await emailSession(r,'renamed-worker@example.com');r.now+=3000;
+ const expired=await r.call('/oidc/authorize?'+silent,{cookie:freshWorker});
+ assert.equal(new URL(expired.headers.get('location')).searchParams.get('error'),'login_required');
+ assert.equal((await read(r,base+pair+'&event=oidc_sign_in_denied',auditor.cookie)).events[0].denialReason,'fresh_sign_in_required');
+});
 
 test('interactive audit finds twelve-month sign-ins and reconciles a frozen authorized set beyond the old cap across restart and concurrent appends',async t=>{
  const {r,owner}=await ownerInstall(t),now=r.now;

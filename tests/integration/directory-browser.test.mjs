@@ -8,8 +8,75 @@ import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
 import {captureViews} from './helpers/capture-views.mjs';
+import {scimServer} from '../auth/scim-server.mjs';
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
+
+test('a scoped auditor opens a denied OIDC sign-in in Activity and reads the verified SCIM outcome',{timeout:90000},async t=>{
+ const scim=await scimServer(t),scimOrigin='https://scim.example.com';
+ const app=await openApp({outboundService:request=>{
+  const url=new URL(request.url);
+  return url.origin===scimOrigin?fetch(new Request(scim.url+url.pathname+url.search,request)):new Response(null,{status:404});
+ }});
+ t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const owner=await browser.newContext(),employee=await browser.newContext(),auditor=await browser.newContext();
+ const ownerPage=await owner.newPage(),activity=await auditor.newPage();
+ const post=async(client,path,data,status=200)=>{
+  const response=await client.request.post(app.origin+path,{data,headers:{origin:app.origin}});
+  assert.equal(response.status(),status,await response.text());return response.json();
+ };
+ const email=async(client,address)=>{
+  await post(client,'/auth/identity/email/request',{email:address},202);
+  const {searchParams}=await app.link();
+  await post(client,'/auth/identity/email/confirm',{token:searchParams.get('token')});
+ };
+ const enroll=async(client,page)=>{
+  const cdp=await client.newCDPSession(page);await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  await page.goto(app.origin+'/app/methods');
+  const response=page.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify')),loaded=page.waitForEvent('load');
+  await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await response).status(),200);await loaded;
+ };
+ await email(owner,app.vars.OWNER_EMAIL);
+ await ownerPage.goto(app.origin+'/setup');await ownerPage.getByRole('checkbox').check();
+ await ownerPage.getByRole('button',{name:'Finish setup'}).click();await expect(ownerPage).toHaveURL(app.origin+'/app');
+ await enroll(owner,ownerPage);
+ const command=(path,data,status)=>post(owner,'/api/auth/'+path,data,status);
+ const workerEmail='investigated-worker@example.com',auditorEmail='scoped-auditor@example.com';
+ const worker=await command('directory/onboard',{name:'Investigated worker',email:workerEmail,kind:'employee'},201);
+ const reader=await command('directory/onboard',{name:'Scoped auditor',email:auditorEmail,kind:'employee'},201);
+ await email(employee,workerEmail);await email(auditor,auditorEmail);await enroll(auditor,activity);
+ const callback='https://expenses.example.com/callback';
+ const oidcApp=await command('oidc-apps/create',{name:'Expenses',authMethod:'client_secret_basic',redirectUris:callback},201);
+ const scope=await command('roles/preview',{kind:'grant',personId:reader.id,roleId:'auditor',resources:{view:{people:[worker.id],apps:[oidcApp.id]},edit:{}}});
+ await command('roles/apply',{previewId:scope.previewId});
+ await command('provisioning/connect',{appId:oidcApp.id,baseUrl:scimOrigin+'/scim/v2',token:scim.token},201);
+ const pair=new URLSearchParams({person:worker.id,app:oidcApp.id});
+ const latestScim=async()=>((await (await auditor.request.get(app.origin+'/api/auth/audit?'+pair)).json()).investigation?.scim);
+ const assignment={appId:oidcApp.id,principalType:'person',principalId:worker.id};
+ await command('company-apps/assign',{...assignment,role:'submitter'});
+ await expect.poll(async()=>(await latestScim())?.operation).toBe('create');
+ await command('company-apps/unassign',assignment);
+ await expect.poll(async()=>(await latestScim())?.operation).toBe('deactivate');
+ const authorize=new URLSearchParams({client_id:oidcApp.clientId,redirect_uri:callback,response_type:'code',scope:'openid'});
+ const refusal=await employee.request.get(app.origin+'/oidc/authorize?'+authorize,{maxRedirects:0});
+ assert.equal(refusal.status(),302);assert.equal(new URL(refusal.headers().location).searchParams.get('error'),'access_denied');
+ await activity.goto(app.origin+'/app/activity?event=oidc_refused_unassigned');
+ await activity.getByRole('link',{name:'Investigate sign-in',exact:true}).click();
+ await expect(activity.getByLabel('Person reference',{exact:true})).toHaveValue(worker.id);
+ await expect(activity.getByLabel('App reference',{exact:true})).toHaveValue(oidcApp.id);
+ const investigation=activity.getByRole('region',{name:'Sign-in investigation'});
+ for(const width of [1440,390]) {
+  await activity.setViewportSize({width,height:1000});
+  await expect(investigation).toContainText('No effective assignment');
+  await expect(investigation).toContainText('Verified · Deactivate');
+  await expect(activity.locator('.activity-row')).toHaveCount(3);
+  await expect(activity.locator('.activity-row').first()).toContainText('The person had no effective assignment to this app.');
+  assert.ok(await activity.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'investigation fits the viewport');
+ }
+});
 
 test('directory journey: an administrator onboards a worker, edits and bulk-moves people with a preview, sets a group rule, terminates and rehires, at desktop/mobile in both themes',{timeout:180000},async t=>{
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();

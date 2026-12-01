@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "24ca5fd136c281703e972c484e0aac46d2d0b018e7994f8efc461f0551df5ea3",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "63d63431a5f858602dd36a00db6ecf4199828df8784aaa94d8a0c516a7550723",
       "executable": false
     },
     "deploy-demo.json": {
@@ -212,7 +212,7 @@
       "executable": false
     },
     "docs/activity.md": {
-      "sha256": "58d77d80c2d6ccd9f4eff1a2c0aaed9db036b1e959b634d24a4676dbad872a1f",
+      "sha256": "01c0ad585b897a21dbd1d5720f18e5f9c5f35be063f6e71c50fcabfa27cd7d5e",
       "executable": false
     },
     "docs/admin-api.md": {
@@ -1276,7 +1276,7 @@
       "executable": false
     },
     "src/auth/admin.mjs": {
-      "sha256": "bab7c6275663592597001220536ba4f597d415b9dd1bbf720b2383fbb8789d13",
+      "sha256": "4411c48ef74ec6ff79d1d0edfde2eb38402ecdbdcab57c67d4b9c94ae2f4f812",
       "executable": false
     },
     "src/auth/agents/app-kinds.mjs": {
@@ -1412,7 +1412,7 @@
       "executable": false
     },
     "src/auth/audit/query.mjs": {
-      "sha256": "bfee5b3b04cc63e897f912ccb5486eb6b4c1a5d08fe59c827b258fe229b084aa",
+      "sha256": "6ab63e49c8fd5cec57658d1e3dce003ccb05df7be254802d61b25d7690ff44eb",
       "executable": false
     },
     "src/auth/authorization-login.mjs": {
@@ -2020,7 +2020,7 @@
       "executable": false
     },
     "src/auth/oidc-apps/flow.mjs": {
-      "sha256": "1a9e5da7f4dfbbe46abaa552425cf1d089ce66c275cc4656415df2467e0b10ac",
+      "sha256": "9b4512878a4e76596827c5ad9d5bab494f0f6076d6afd5a426a96f6958b00930",
       "executable": false
     },
     "src/auth/oidc-apps/session.mjs": {
@@ -2396,7 +2396,7 @@
       "executable": false
     },
     "src/auth/workforce/routes.mjs": {
-      "sha256": "173df29e2c448af80394d47cc6c9057c007136c11998db67656faf0ce0c6f108",
+      "sha256": "940f955a910e0d2171d74b7c5bb42d78d63b467e191cc097b98e1d717b7202c9",
       "executable": false
     },
     "src/base/contract-filter.ts": {
@@ -3648,7 +3648,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "6e634f2a29a4618452b4ec9b1bf9c3e8d181dec1d17bafa1caf22e9439e1ae71",
+      "sha256": "b7bdbc1213cef821795ba30db63a2bc64bcc38cc8875950837d55df2038bf567",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3668,7 +3668,7 @@
       "executable": false
     },
     "src/ui/pages/activity.ts": {
-      "sha256": "72616dce14425a1aa187a5ab1c9e4ae4415c906756ffda7eca7ac75f804a906e",
+      "sha256": "4158de4bdf22d13d174617766299f831632078677d93a5b18582975471991909",
       "executable": false
     },
     "src/ui/pages/admin-services.ts": {
@@ -3852,7 +3852,7 @@
       "executable": false
     },
     "tests/auth/audit.test.mjs": {
-      "sha256": "3a0235918061b16e10ade43d703c1c76d7b56a96d670da9caf02a0fa821d1d19",
+      "sha256": "7cebb4b5ea87dc2286e8c4b88e1b06d81a8a2ed6748f51892518da4b9cecac0c",
       "executable": false
     },
     "tests/auth/authorization-policy.test.mjs": {
@@ -4028,7 +4028,7 @@
       "executable": false
     },
     "tests/auth/oidc-apps.test.mjs": {
-      "sha256": "e97774c5cf245414eed9f9bb4e5066a5d6f2623c011c8687d261791d99994826",
+      "sha256": "4548025d9558960e5b95673248822b93774a0b572019fc725500085574bb3e0f",
       "executable": false
     },
     "tests/auth/onboarding.test.mjs": {
@@ -4304,7 +4304,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "060b00741b207cf83ded436fefbf0e8c0bbf34537391f8f782499a522887b67d",
+      "sha256": "f0eff6ed29f619864d6afc6efe7672fef8a4d27d44b823dd0246455c002b5f4c",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {

@@ -79,7 +79,7 @@ export async function model(ctx,request,page='account') {
    if(['invalid_audit_filter','invalid_audit_cursor','audit_cursor_expired','audit_cursor_authority_changed'].includes(error.message)) {
     const params=new URL(request.url).searchParams;
     result.canReadAudit=true;result.activity=[];
-    result.activityError={status:error.status,message:error.message,filters:Object.fromEntries(['from','to','person','event','limit'].map(key=>[key,params.get(key)??'']))};
+    result.activityError={status:error.status,message:error.message,filters:Object.fromEntries(['from','to','person','app','event','limit'].map(key=>[key,params.get(key)??'']))};
    } else if(error.status===403){result.activity=[];result.auditError=error.message;}
    else throw error;
   }

@@ -80,6 +80,12 @@ export interface AuthActivity {
   created_at?: number | string | null
   createdAt?: number | string | null
   detail?: string | null
+  denialReason?: string
+}
+
+export interface AuthSignInInvestigation {
+  assignment: {source: 'direct' | 'group'; role: string | null} | null
+  scim: {state: 'pending' | 'verified' | 'failed' | 'blocked'; operation: string | null; eventAt: number; dispatchedAt: number | null; verifiedAt: number | null; httpStatus: number | null} | null
 }
 
 export interface MoveInBatch {
@@ -310,7 +316,7 @@ export interface AuthPageModel {
   passkeys?: AuthPasskey[]
   canReadAudit?: boolean
   activityError?: {status: number;message: string;filters: Record<string,string>}
-  activityPage?: {events: AuthActivity[];total: number;asOf: number;limit: number;nextCursor: string | null;filters: {from: number;to: number;person: string;event: string}}
+  activityPage?: {events: AuthActivity[];total: number;asOf: number;limit: number;nextCursor: string | null;filters: {from: number;to: number;person: string;event: string;app?: string};investigation?: AuthSignInInvestigation}
   activity?: AuthActivity[]
   notices?: AuthNotice[]
   recoveries?: AuthRecovery[]

@@ -176,7 +176,7 @@ export async function workforceCommand(ctx,actor,path,data) {
    ?await run(ctx,`INSERT INTO auth_app_assignments(app_id,principal_type,principal_id,role,created_by,created_at) SELECT ?,?,?,?,?,? WHERE ${g} ON CONFLICT(app_id,principal_type,principal_id) DO UPDATE SET role=excluded.role,created_by=excluded.created_by,created_at=excluded.created_at`,current.id,type,principal,role,actor.actorId,ctx.now(),...ga)
    :await run(ctx,`DELETE FROM auth_app_assignments WHERE app_id=? AND principal_type=? AND principal_id=? AND ${g}`,current.id,type,principal,...ga);
   if(!await held(changed))return json({ok:true,changed:false});
-  await log(path==='/company-apps/assign'?'app_assigned':'app_unassigned',current.id,{[type]:target.name,role});
+  await log(path==='/company-apps/assign'?'app_assigned':'app_unassigned',current.id,{[type]:target.name,...(type==='person'?{personId:principal}:{}),role});
   await emit(ctx,path==='/company-apps/assign'?'app.assigned':'app.unassigned',{type,id:principal,...(type==='person'?{email:target.name}:{})},{app:current.id,role});
   const people=type==='person'?[principal]:(await all(ctx,'SELECT person_id FROM auth_group_members WHERE group_id=?',principal)).map(m=>m.person_id);
   const connector=await connectorOf(ctx,current.id);
