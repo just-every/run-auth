@@ -1,6 +1,7 @@
 import {inlineHooksPanel} from './inline-hooks.js'
 import {mappingPanel} from './mapping.js'
 import type { AuthPageModel, CompanyApp, WorkforceModel } from '../model.js'
+import type { CatalogRecipe } from '../../auth/catalog/recipes.mjs'
 import { asArray, csrfField, emptyState, escape, timeElement } from '../helpers.js'
 
 const post = (action: string, fields: Record<string, string>, label: string, csrf?: string, options: { confirm?: string; danger?: boolean; reload?: boolean } = {}): string =>
@@ -45,10 +46,24 @@ const recipeInputs = (workforce: WorkforceModel): string => {
   return [...inputs].map(([name, input]) => field(`catalog-${name}`, `${escape(input.label)} (if the app asks)`, input.kind === 'textarea' ? `<textarea id="catalog-${name}" name="${name}" rows="3"></textarea>` : `<input id="catalog-${name}" name="${name}"${input.example ? ` placeholder="${escape(input.example)}"` : ''}>`)).join('')
 }
 
+const verificationExpiry = (recipe: CatalogRecipe): string => recipe.verificationStatus === 'Verified'
+  ? ` data-verification-expires-at="${recipe.verificationExpiresAt}"`
+  : ''
+
 const catalogPanel = (workforce: WorkforceModel, model: AuthPageModel): string => {
   const recipes = asArray(workforce.catalog)
-  const list = recipes.map(r => `<div class="data-row"><div><strong>${escape(r.name)}</strong><p>${escape(r.protocols.join(' and '))}${r.provisioning.kind === 'scim' ? ' provisioning' : `; provisioning ${escape(r.provisioning.status ?? r.provisioning.api)}`}. ${escape(r.verification)}</p><details><summary>What it needs</summary><p>${escape(r.edition)}</p><p>${escape(r.permissions)}</p><p>${escape(r.attributes)}</p><p>Test: ${escape(r.testUser)}</p><p>Certificates: ${escape(r.rotation)}</p><p>Limits: ${escape(r.limits)}</p>${r.provisioning.credential ? `<p>Provisioning credential: ${escape(r.provisioning.credential)}</p>` : ''}</details></div></div>`).join('')
-  return `<section class="panel row-panel" aria-labelledby="catalog-heading"><div class="panel-header"><div><h2 id="catalog-heading">Add from the catalog</h2><p>A recipe fills the app's SAML settings and, where the app offers SCIM, its provisioning connector. Configure the app's side as its recipe says.</p></div></div><div class="data-list">${list}</div><form class="inline-form" method="post" action="/api/auth/catalog/add" data-auth-action data-reload="true">${csrfField(model.csrf)}${field('catalog-recipe', 'App', select('catalog-recipe', 'recipe', recipes.map(r => [r.id, r.name])))}${recipeInputs(workforce)}${field('catalog-token', 'SCIM bearer token (optional)', '<input id="catalog-token" name="token" type="password" autocomplete="off">')}<button type="submit">Add app</button></form></section>`
+  const list = recipes.map(r => {
+    const date = r.verifiedAt === null ? null : new Date(r.verifiedAt).toISOString().slice(0, 10)
+    return `<div class="data-row" data-catalog-recipe="${escape(r.id)}"><div><strong>${escape(r.name)}</strong><p>${escape(r.protocols.join(' and '))}${r.provisioning.kind === 'scim' ? ' provisioning' : `; provisioning ${escape(r.provisioning.status ?? r.provisioning.api)}`}.</p><p><span class="status-pill"${verificationExpiry(r)}>${escape(r.verificationStatus)}</span>${date === null ? '' : ` · Last verified <time datetime="${date}">${date}</time>`}</p><details><summary>What it needs</summary><p>${escape(r.edition)}</p><p>${escape(r.permissions)}</p><p>${escape(r.attributes)}</p><p>Test: ${escape(r.testUser)}</p><p>Certificates: ${escape(r.rotation)}</p><p>Limits: ${escape(r.limits)}</p>${r.provisioning.credential ? `<p>Provisioning credential: ${escape(r.provisioning.credential)}</p>` : ''}</details></div></div>`
+  }).join('')
+  const options = recipes.map(r => {
+    const name = escape(r.name)
+    const expiry = verificationExpiry(r)
+    return `<option value="${escape(r.id)}"${expiry}${expiry ? ` data-verification-name="${name}"` : ''}>${name} · ${escape(r.verificationStatus)}</option>`
+  }).join('')
+  const picker = `<select id="catalog-recipe" name="recipe">${options}</select>`
+  const script = recipes.some(r => r.verificationStatus === 'Verified') ? '<script src="/auth-assets/catalog-status.js" defer></script>' : ''
+  return `<section class="panel row-panel" aria-labelledby="catalog-heading"><div class="panel-header"><div><h2 id="catalog-heading">Add from the catalog</h2><p>A recipe fills the app's SAML settings and, where the app offers SCIM, its provisioning connector. Configure the app's side as its recipe says.</p></div></div><div class="data-list">${list}</div><form class="inline-form" method="post" action="/api/auth/catalog/add" data-auth-action data-reload="true">${csrfField(model.csrf)}${field('catalog-recipe', 'App', picker)}${recipeInputs(workforce)}${field('catalog-token', 'SCIM bearer token (optional)', '<input id="catalog-token" name="token" type="password" autocomplete="off">')}<button type="submit">Add app</button></form>${script}</section>`
 }
 
 const addPanel = (workforce: WorkforceModel, model: AuthPageModel): string =>

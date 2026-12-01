@@ -1,8 +1,8 @@
 // The SaaS catalog: the seven deep-journey apps (AUTH-CATALOG-001). A recipe
 // fills a SAML app and, where the vendor offers SCIM, a provisioning connector;
-// it states the edition, permissions and limits. None is marked verified until
-// a run against an authorized test tenant records a date.
-import {fail} from '../core.mjs';
+// it states the edition, permissions and limits. Record verifiedAt as Unix
+// milliseconds only after a run against an authorized test tenant.
+import {DAY,fail} from '../core.mjs';
 
 const slug=(value,label)=>{const v=String(value||'').trim().toLowerCase();if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(v))fail(`invalid_${label}`);return v;};
 const domain=value=>{const v=String(value||'').trim().toLowerCase();if(!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(v))fail('invalid_domain');return v;};
@@ -83,4 +83,13 @@ function scimEndpoint(value) {const v=String(value||'').trim();if(!/^https:\/\/s
 
 export const recipe=id=>RECIPES.find(r=>r.id===id)??fail('unknown_recipe',404);
 // What a person reads in the catalog: everything but the builder functions.
-export const catalog=()=>RECIPES.map(({saml,provisioning,...r})=>({...r,provisioning:{kind:provisioning.kind,api:provisioning.api??'SCIM 2.0',credential:provisioning.credential??null,groups:provisioning.groups??false,status:provisioning.status??null},verifiedAt:null,verification:'Not yet verified against a live tenant.'}));
+export const catalog=(now=Date.now())=>RECIPES.map(({saml,provisioning,verifiedAt:recordedAt,...r})=>{
+ const verifiedAt=Number.isSafeInteger(recordedAt)&&recordedAt>=0&&recordedAt<=now?recordedAt:null;
+ const verificationExpiresAt=verifiedAt===null?null:verifiedAt+90*DAY;
+ const verificationStatus=verificationExpiresAt===null?'Unverified':now>verificationExpiresAt?'Stale':'Verified';
+ return {...r,
+  provisioning:{kind:provisioning.kind,api:provisioning.api??'SCIM 2.0',credential:provisioning.credential??null,groups:provisioning.groups??false,status:provisioning.status??null},
+  verifiedAt,verificationExpiresAt,verificationStatus,
+  verification:verificationStatus==='Unverified'?'Not yet verified against a live tenant.':verificationStatus==='Stale'?'Last verified more than 90 days ago.':'Verified against a live tenant.',
+ };
+});

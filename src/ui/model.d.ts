@@ -340,18 +340,13 @@ export interface CompanyApp {
   provisioning: { baseUrl: string; deprovision: string; groups: boolean; lastSuccessAt?: number | null; lastError?: string | null; lastReconciledAt?: number | null } | null
   obligations: CompanyAppObligation[]
 }
-export interface CatalogRecipe {
-  id: string; name: string; protocols: string[]; inputs: Array<{ name: string; label: string; example?: string; kind?: string }>
-  provisioning: { kind: string; api: string; credential?: string | null; groups: boolean; status?: string | null }
-  edition: string; permissions: string; roles: string; attributes: string; testUser: string; rotation: string; limits: string; verifiedAt: number | null; verification: string
-}
 export interface WorkforceModel {
   bookmarks?: Array<{id:string;name:string;url:string;icon:string;group_name:string}>
   idp: { entityId: string; metadataUrl: string; ssoUrl: string; sloUrl: string }
   samlKeys: Array<{ kid: string; state: string; createdAt: number; activatedAt?: number | null }>
   companyApps: CompanyApp[]
   groups: Array<{ id: string; name: string; members: Array<{ id: string; email: string }> }>
-  catalog: CatalogRecipe[]
+  catalog: import('../auth/catalog/recipes.mjs').CatalogRecipe[]
   nameIdFormats: string[]
   oidcMethods: string[]
 }

@@ -106,6 +106,13 @@ test('company apps journey: the owner adds a SAML app from its metadata, an Open
  // The app's own metadata, pasted on the Apps page.
  const sp=await serviceProvider(t,app.origin);
  await page.goto(app.origin+'/app/apps');
+ const catalogResponse=await context.request.get(app.origin+'/api/auth/company-apps');assert.equal(catalogResponse.status(),200);
+ const {catalog}=await catalogResponse.json(),slack=catalog.find(recipe=>recipe.id==='slack'),slackRecipe=page.locator('[data-catalog-recipe="slack"]');
+ await expect(slackRecipe.getByText(slack.verificationStatus,{exact:true})).toBeVisible();
+ await expect(slackRecipe.locator('time')).toHaveCount(slack.verifiedAt===null?0:1);
+ const catalogForm=page.locator('form[action="/api/auth/catalog/add"]');
+ await catalogForm.getByLabel('App',{exact:true}).selectOption('slack');
+ await expect(catalogForm.locator('option:checked')).toHaveText(`Slack · ${slack.verificationStatus}`);
  const create=page.locator('form[action="/api/auth/company-apps/create"]');
  await create.getByLabel('Name',{exact:true}).fill('Expenses');await create.getByLabel('Service provider metadata').fill(sp.metadata);await create.getByLabel('Sign',{exact:true}).selectOption('both');await create.getByLabel(/^Attributes/).fill('email=email\nrole=role');
  await create.getByLabel('Let people open it from Auth').check();
