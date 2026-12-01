@@ -18,7 +18,7 @@ Set the following in the connector's private process environment before starting
 
 | Variable | Value |
 | --- | --- |
-| `AUTH_DESKTOP_ISSUER` | The exact Auth issuer, including `/org/<id>` for an isolated employer |
+| `AUTH_DESKTOP_ISSUER` | The exact Auth issuer for the installation employer |
 | `AUTH_DESKTOP_CONNECTOR_ORIGIN` | The connector's HTTPS origin |
 | `AUTH_DESKTOP_REALM` | The Kerberos realm as returned in tickets |
 | `AUTH_DESKTOP_KEY` | A dedicated, random 32-byte key encoded as unpadded base64url, shared only with this Auth issuer |
@@ -28,11 +28,11 @@ Set the following in the connector's private process environment before starting
 
 ## Enable it in Auth
 
-Set the private Worker binding `AUTH_DESKTOP_SSO` to a JSON object with these fields. For local Auth use the private `.dev.vars` file.
+Set the optional Worker secret `AUTH_DESKTOP_SSO` to a JSON object with these fields. For local Auth use the private `.dev.vars` file. This installation-owned binding serves the installation employer. Each isolated employer would need its own connector configuration and credentials. Keep the configuration with your private backups. Auth archives exclude it.
 
 | Field | Value |
 | --- | --- |
-| `organizationId` | `root` for the installation employer, or the isolated employer's `/org/<id>` ID |
+| `organizationId` | `root` |
 | `connectorOrigin` | The connector's exact origin |
 | `realm` | The connector's exact realm |
 | `key` | The same base64url key as `AUTH_DESKTOP_KEY` |
@@ -40,7 +40,7 @@ Set the private Worker binding `AUTH_DESKTOP_SSO` to a JSON object with these fi
 
 Use the realm's case-sensitive, single-component user principals. Use the person ID from the employer's People inventory, and remove a mapping before reusing its Kerberos principal for a different person. Members first claim their Auth account and confirm their email using the ordinary email-link flow. Desktop sign-in uses that existing email proof, which expires after 30 days. A managed user can choose **Continue with company desktop sign-in** from `/signin`, including after an assigned app redirects them there. Apps requiring a passkey also need the user to have enrolled one.
 
-The connector sends a short-lived encrypted result to the browser for the configured issuer. Auth redeems it once against a binding in the initiating browser. Auth records `kerberos` as a sign-in method and still requires its normal passkey and fresh email confirmation for administrative writes.
+The connector sends a short-lived encrypted result to the browser for the configured issuer. Auth redeems it once against a binding in the initiating browser. If the browser cannot negotiate, use the connector's return link to choose another sign-in method and continue to the same app. Auth records `kerberos` as a sign-in method. Apps that request fresh authentication use Auth's interactive sign-in. Administrative writes require a passkey session and fresh email confirmation.
 
 ## Test with a local realm
 

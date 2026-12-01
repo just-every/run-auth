@@ -1,11 +1,12 @@
 (async () => {
-  const proof = location.hash.slice(1)
+  const fragment = location.hash.slice(1)
   history.replaceState(null, '', location.pathname)
-  if (!/^[A-Za-z0-9_.-]{1,2048}$/.test(proof)) return
+  const cancel = /^unavailable=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1]
+  if (!cancel && !/^[A-Za-z0-9_.-]{1,2048}$/.test(fragment)) return
   const endpoint = document.getElementById('desktop-sso').action
   try {
     const response = await fetch(endpoint, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ proof }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cancel ? { cancel } : { proof: fragment }),
     })
     if (!response.ok) return
     const { returnTo } = await response.json()

@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {createServer} from 'node:http';
+import {createServer,request} from 'node:http';
 import {createHash,randomBytes} from 'node:crypto';
+import {deflateRawSync} from 'node:zlib';
 import {createLocalJWKSet,jwtVerify} from 'jose';
 import {kerberosHandler} from '../../connectors/kerberos/server.mjs';
 import {DESKTOP_PATH} from '../../src/auth/federation/desktop-protocol.mjs';
@@ -27,7 +28,16 @@ test('the private connector trades real SPNEGO for one browser-bound Auth sign-i
  server.on('request',kerberosHandler({...desktopSso,issuer:runtime.origin,helper:kdc.helper,local:true}));
  const start=(returnTo='/app',extra={})=>call(`${DESKTOP_PATH}/start`,{method:'POST',form:{returnTo},...extra});
  assert.equal((await start('/app',{headers:{origin:'https://other.example.com'}})).status,403);
- assert.equal((await start('/app',{desktopSso:{...desktopSso,organizationId:'0'.repeat(32)}})).status,404);
+ const employer=await post('/api/auth/organizations/create',{name:'Isolated employer'},owner.cookie);
+ assert.equal(employer.status,201);
+ const {id:organizationId}=await employer.json();
+ const isolated=`/org/${organizationId}${DESKTOP_PATH}`;
+ for(const configuration of [desktopSso,{...desktopSso,organizationId}]) {
+  assert.equal((await call(isolated+'/start',{method:'POST',form:{returnTo:'/app'},desktopSso:configuration})).status,404);
+  assert.equal((await call(isolated+'/return',{desktopSso:configuration})).status,404);
+  assert.equal((await call(isolated+'/complete',{method:'POST',data:{},desktopSso:configuration})).status,404);
+ }
+ assert.equal((await start('/app',{desktopSso:{...desktopSso,organizationId}})).status,404);
  const negotiate=async(user,returnTo)=>{
   const started=await start(returnTo);assert.equal(started.status,303);
   const callback=await kdc.negotiate(new URL(started.headers.get('location')),user);
@@ -36,6 +46,20 @@ test('the private connector trades real SPNEGO for one browser-bound Auth sign-i
  };
  const complete=(proof,cookie)=>post(`${DESKTOP_PATH}/complete`,{proof},cookie);
  const destination=async response=>(await response.json()).returnTo;
+ const fallback=await start('/app/apps');
+ const connectorUrl=new URL(fallback.headers.get('location'));
+ const challenge=await new Promise((resolve,reject)=>{
+  request({hostname:'127.0.0.1',port:connectorUrl.port,path:connectorUrl.pathname+connectorUrl.search,headers:{host:connectorUrl.host}},resolve).on('error',reject).end();
+ });
+ assert.equal(challenge.statusCode,401);
+ assert.equal(challenge.headers['www-authenticate'],'Negotiate');
+ let refusedPage='';
+ for await(const chunk of challenge)refusedPage+=chunk;
+ const cancelLink=new URL(refusedPage.match(/href="([^"]+)"/)[1]);
+ assert.equal(cancelLink.origin,runtime.origin);
+ const cancel=new URLSearchParams(cancelLink.hash.slice(1)).get('unavailable');
+ assert.ok(cancel);
+ assert.equal(await destination(await post(`${DESKTOP_PATH}/complete`,{cancel},cookieOf(fallback))),'/signin?desktop=unavailable&returnTo=%2Fapp%2Fapps');
  const accepted=async()=>{
   const {proof,cookie}=await negotiate('ada');
   assert.equal(await destination(await complete(proof,cookieOf(await start()))),'/signin?desktop=unavailable');
@@ -85,6 +109,13 @@ test('the private connector trades real SPNEGO for one browser-bound Auth sign-i
  assert.equal(created.status,201);
  const saml=await created.json();
  assert.equal((await post('/api/auth/company-apps/assign',{appId:saml.id,principalType:'person',principalId:'ada'},owner.cookie)).status,200);
+ const xml=`<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_force" Version="2.0" IssueInstant="${new Date().toISOString()}" ForceAuthn="true"><saml:Issuer>https://saml.example.test</saml:Issuer></samlp:AuthnRequest>`;
+ const forced=await call('/saml/sso?'+new URLSearchParams({SAMLRequest:deflateRawSync(xml).toString('base64')}));
+ const forcedSignIn=new URL(forced.headers.get('location'),runtime.origin);
+ assert.equal(forcedSignIn.searchParams.get('reauth'),'1');
+ const continued=await call(forcedSignIn.searchParams.get('returnTo'),{cookie:`${await accepted()}; ${cookieOf(forced)}`});
+ assert.equal(continued.status,303);
+ assert.equal(new URL(continued.headers.get('location'),runtime.origin).searchParams.get('reauth'),'1');
  assert.equal((await post('/api/auth/factors/policy',{appId:saml.id,method:'passkey',maxAgeSeconds:300},owner.cookie)).status,200);
  const launch=()=>call(`/saml/launch/${saml.id}`,{cookie:session});
  const stepup=await launch(),location=new URL(stepup.headers.get('location'),runtime.origin),resume=location.searchParams.get('returnTo');

@@ -1,7 +1,6 @@
 import {compactDecrypt} from 'jose';
 import {AuthError,audit,challenge,consumeChallenge,cookie,cookies,createSession,fail,hash,json,one,random,returnPath,scopedCookieName} from '../core.mjs';
-import {pendingAuthorizationLogin} from '../authorization-login.mjs';
-import {publicPath} from '../tenancy/context.mjs';
+import {authorizationSignIn,pendingAuthorizationLogin} from '../authorization-login.mjs';
 import {notificationApp} from '../notifications/index.mjs';
 import {FRAME_SOURCES,framedPage} from '../page-frame.mjs';
 import {DESKTOP_ALGORITHMS,DESKTOP_NEGOTIATE,DESKTOP_PATH,DESKTOP_PROOF_AGE,DESKTOP_TYPE,desktopKey,desktopNonce,desktopPrincipal,desktopRealm,desktopUrl} from './desktop-protocol.mjs';
@@ -13,6 +12,9 @@ const bindingCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_desktop':'__Host-a
 const redirect=(location,headers={})=>new Response(null,{status:303,headers:{...noStore,location,...headers}});
 
 export function desktopConfiguration(ctx) {
+ // The Worker binding is installation-owned. An isolated employer must own
+ // its own connector credentials and principal mappings.
+ if(ctx.organizationId!=='root')return null;
  let config=ctx.desktopSso;
  if(typeof config==='string')try{config=JSON.parse(config);}catch{return null;}
  if(!config||config.organizationId!==ctx.organizationId)return null;
@@ -27,7 +29,8 @@ export async function desktopStart(ctx,request,data) {
  if(!config)fail('not_found',404);
  const path=returnPath(typeof data?.returnTo==='string'&&data.returnTo.length<=4096?data.returnTo:undefined);
  const returnTo=path.startsWith('//')||path.startsWith('/org/')?'/app':path;
- if((await pendingAuthorizationLogin(ctx,request,returnTo))?.reauthenticate)return redirect(fallbackPath(returnTo));
+ const login=await pendingAuthorizationLogin(ctx,request,returnTo);
+ if(login?.reauthenticate)return redirect(authorizationSignIn(returnTo,login));
  const browser=random(),state=await challenge(ctx,purpose,null,await hash(browser),{returnTo},lifetime);
  const target=new URL(DESKTOP_NEGOTIATE,config.connectorOrigin);
  target.searchParams.set('state',state);
@@ -69,10 +72,12 @@ export async function desktopComplete(ctx,request,data) {
  const browser=cookies(request)[bindingCookie(ctx)],headers={};
  try {
   if(!desktopNonce(browser))fail('desktop_proof_invalid',403);
-  const claims=await connectorProof(ctx,config,data?.proof);
-  const proof=await consumeChallenge(ctx,claims.state,purpose,await hash(browser));
+  const cancelled=desktopNonce(data?.cancel);
+  const claims=cancelled?null:await connectorProof(ctx,config,data?.proof);
+  const proof=await consumeChallenge(ctx,claims?.state??data.cancel,purpose,await hash(browser));
   headers['set-cookie']=cookie(ctx,bindingCookie(ctx),'',0);
   returnTo=proof.payload.returnTo;
+  if(cancelled)return json({returnTo:fallbackPath(returnTo)},200,headers);
   const id=Object.hasOwn(config.principals,claims.principal)?config.principals[claims.principal]:null;
   const person=typeof id==='string'&&id?await one(ctx,"SELECT id,version FROM oa_operators WHERE id=? AND status='active'",id):null;
   if(!person)fail('account_unavailable',403);
@@ -81,12 +86,12 @@ export async function desktopComplete(ctx,request,data) {
   // proof, and applies the employer's required-provider policy.
   const session=await createSession(ctx,person.id,['kerberos'],null,{personVersion:person.version,request,app:await notificationApp(ctx,returnTo,request)});
   await audit(ctx,person.id,'kerberos_authenticated');
-  const response=json({returnTo:publicPath(ctx,returnTo)},200,headers);
+  const response=json({returnTo},200,headers);
   response.headers.append('set-cookie',session.header);
   if(session.deviceHeader)response.headers.append('set-cookie',session.deviceHeader);
   return response;
  } catch(error) {
   if(!(error instanceof AuthError))throw error;
-  return json({returnTo:publicPath(ctx,fallbackPath(returnTo))},200,headers);
+  return json({returnTo:fallbackPath(returnTo)},200,headers);
  }
 }

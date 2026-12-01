@@ -1,9 +1,9 @@
-import {desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
+import {activeSignIn,authorizationSignIn,desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
 import {factorAssurance,requireFactorAssurance} from '../factors/policy.mjs';
 import {requireAppAccess} from '../onboarding/gate.mjs';
 // SAML single sign-on: SP-initiated requests over HTTP-Redirect and HTTP-POST,
 // and IdP-initiated launches an app explicitly permits.
-import {one,run,hash,random,session,cookie,cookies,challenge,consumeChallenge,audit,fail} from '../core.mjs';
+import {one,run,hash,random,session,cookie,cookies,scopedCookieName,challenge,consumeChallenge,audit,fail} from '../core.mjs';
 import {parseXml,child,children,attr,textOf,NS} from './xml.mjs';
 import {verifyBytes,verifyEnveloped} from './signing.mjs';
 import {readMessage,sendMessage,samlPage,BINDINGS} from './bindings.mjs';
@@ -13,7 +13,7 @@ import {assignment} from '../workforce/directory.mjs';
 
 export const SSO_PATH='/saml/sso',RESUME_PATH='/saml/resume';
 const SKEW=300000,REQUEST_LIFETIME=900000;
-const loginCookie=ctx=>ctx.local?'auth_saml_login':'__Host-auth_saml_login';
+const loginCookie=ctx=>scopedCookieName(ctx,ctx.local?'auth_saml_login':'__Host-auth_saml_login');
 const ID=/^[A-Za-z_][\w.-]{0,255}$/;
 
 export const activeApp=async(ctx,where,value)=>appOf(await one(ctx,`SELECT * FROM auth_apps WHERE ${where}=? AND disabled_at IS NULL AND protocol='saml'`,value));
@@ -67,8 +67,8 @@ export async function sso(ctx,request) {
 async function park(ctx,pending,login) {
  const browser=random(),transaction=await challenge(ctx,'saml-sso',null,await hash(browser),pending,REQUEST_LIFETIME);
  const resume=`${RESUME_PATH}?transaction=${encodeURIComponent(transaction)}`;
- const stepup=pending.passkeyPersonId?'stepup=passkey&':'';
- return new Response(null,{status:303,headers:{location:login?`/signin?${stepup}returnTo=${encodeURIComponent(resume)}`:resume,'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),'cache-control':'no-store','referrer-policy':'no-referrer'}});
+ const location=login?authorizationSignIn(resume,{passkeyPersonId:pending.passkeyPersonId,reauthenticate:pending.forceAuthn}):resume;
+ return new Response(null,{status:303,headers:{location,'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),'cache-control':'no-store','referrer-policy':'no-referrer'}});
 }
 export async function resume(ctx,request) {
  const browser=cookies(request)[loginCookie(ctx)];
@@ -83,7 +83,7 @@ async function answer(ctx,request,pending,knownSession,knownApp) {
  if(pending.formatRefused)return reply(statusResponse(ctx,{acs:pending.acs,inResponseTo:pending.request,code:'Requester',detail:'InvalidNameIDPolicy'}));
  const s=knownSession??await session(ctx,request);
  if(pending.passkeyPersonId&&!matchesPasskeyStepUp(s,pending.passkeyPersonId))return samlPage('Passkey required','Open the app again and use the passkey for your signed-in account.',403);
- if(!s||(pending.forceAuthn&&s.created_at<pending.startedAt)) {
+ if(!s||(pending.forceAuthn&&(s.created_at<pending.startedAt||desktopSession(s)&&!activeSignIn(s)))) {
   if(pending.isPassive)return reply(statusResponse(ctx,{acs:pending.acs,inResponseTo:pending.request,code:'Responder',detail:'NoPassive'}));
   return park(ctx,pending,true);
  }

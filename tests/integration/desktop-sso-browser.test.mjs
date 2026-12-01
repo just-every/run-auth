@@ -29,9 +29,9 @@ async function browserPage(t,kdc,user) {
   args:['--no-sandbox',`--auth-server-allowlist=${connectorHost}`,`--host-resolver-rules=MAP ${connectorHost} 127.0.0.1`]});
  const page=context.pages()[0]??await context.newPage(),cdp=await context.newCDPSession(page);
  await cdp.send('WebAuthn.enable');
- await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,
+ const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,
   hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
- return {context,page};
+ return {context,page,cdp,authenticatorId};
 }
 
 test('a domain session opens an assigned app in Chromium and Payroll asks for the employee passkey', {timeout:90000},async t=>{
@@ -44,7 +44,7 @@ test('a domain session opens an assigned app in Chromium and Payroll asks for th
  });
  const redirectUri=`http://127.0.0.1:${callback.address().port}/callback`;
  const app=await openApp();t.after(()=>app.close());await app.claim();
- const {page,context}=await browserPage(t,kdc,'ada');
+ const {page,context,cdp,authenticatorId}=await browserPage(t,kdc,'ada');
  const post=async(path,data,status=200)=>{
   const response=await context.request.post(app.origin+path,{headers:{origin:app.origin},data});
   assert.equal(response.status(),status,path);
@@ -69,6 +69,7 @@ test('a domain session opens an assigned app in Chromium and Payroll asks for th
  await email(app.vars.OWNER_EMAIL);
  await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();
  await enroll();
+ const {credentials:[ownerCredential]}=await cdp.send('WebAuthn.getCredentials',{authenticatorId});
  for(const user of ['ada','suspended'])await post('/api/auth/people/invite',{email:`${user}@example.com`,name:user},201);
  const people=await (await context.request.get(app.origin+'/api/auth/people')).json();
  const ada=people.find(person=>person.email==='ada@example.com').id;
@@ -104,13 +105,28 @@ test('a domain session opens an assigned app in Chromium and Payroll asks for th
  await expect(page.getByText('Assigned app opened')).toBeVisible().catch(error=>{console.error(JSON.stringify(trace));throw error;});
  assert.deepEqual((await identity(context)).amr,['dev','kerberos']);
  await page.goto(authorize(other));await expect(page.getByText('App sign-in refused')).toBeVisible();
+ await context.clearCookies();
  await page.goto(authorize(payroll));
+ await desktopButton(page).click();
  await expect(page.getByRole('heading',{name:'Use your passkey'})).toBeVisible();
  await expect(desktopButton(page)).toHaveCount(0);
  assert.deepEqual((await identity(context)).amr,['dev','kerberos']);
  await clickPasskey('Continue with a passkey','authenticate');
  await expect(page.getByText('Assigned app opened')).toBeVisible();
  assert.deepEqual((await identity(context)).amr,['dev','kerberos','hwk']);
+ // Simulate Ada selecting her own passkey at the ordinary account chooser.
+ await cdp.send('WebAuthn.removeCredential',{authenticatorId,credentialId:ownerCredential.credentialId});
+ for(const signedIn of [true,false]) {
+  if(!signedIn)await context.clearCookies();
+  await page.goto(authorize(intranet)+'&prompt=login');
+  await expect(page.getByRole('heading',{name:'Sign in to Auth'})).toBeVisible();
+  await expect(desktopButton(page)).toHaveCount(0);
+  await clickPasskey('Continue with a passkey','authenticate');
+  await expect(page.getByText('Assigned app opened')).toBeVisible();
+  const signed=await identity(context);
+  assert.equal(signed.id,ada);
+  assert.deepEqual(signed.amr,['dev','hwk']);
+ }
  // Only proof from an admitted, unsuspended person's realm principal can sign in.
  await context.clearCookies();await context.addCookies(ownerCookies);
  await post('/api/auth/people/suspend',{id:suspended});

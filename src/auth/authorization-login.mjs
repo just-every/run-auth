@@ -11,7 +11,7 @@ export async function beginAuthorizationLogin(ctx,request,previousSession,reauth
  },900000);
  const returnTo=`/oidc/authorize/resume?transaction=${encodeURIComponent(transaction)}`;
  return new Response(null,{status:303,headers:{
-  location:`/signin?${passkeyPersonId?'stepup=passkey&':''}returnTo=${encodeURIComponent(returnTo)}`,
+  location:authorizationSignIn(returnTo,{passkeyPersonId,reauthenticate}),
   'set-cookie':cookie(ctx,loginCookie(ctx),browser,900),
   'cache-control':'no-store','referrer-policy':'no-referrer',
  }});
@@ -37,5 +37,11 @@ export async function authorizationLogin(ctx,request) {
 
 export const completedAuthorizationLogin=ctx=>cookie(ctx,loginCookie(ctx),'',0);
 
+export function authorizationSignIn(returnTo,{passkeyPersonId,reauthenticate}) {
+ const mode=passkeyPersonId?'stepup=passkey&':reauthenticate?'reauth=1&':'';
+ return `/signin?${mode}returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 export const desktopSession=s=>Boolean(s&&JSON.parse(s.amr).includes('kerberos'));
+export const activeSignIn=s=>JSON.parse(s.amr).some(method=>method==='email'||method==='hwk');
 export const matchesPasskeyStepUp=(s,personId)=>s?.person_id===personId&&JSON.parse(s.amr).includes('hwk');

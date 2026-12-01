@@ -124,12 +124,13 @@ export async function authResponse(request: Request, original: Bindings, executi
  if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method)
  if (path === '/signin') {
   // Confirming an email or stepping up to a passkey are the reasons to meet the form while signed in.
-  if (!url.searchParams.has('reproof') && !url.searchParams.has('stepup') && (await auth.model(request, 'account')).user) {
+  const showSignIn = url.searchParams.has('reproof') || url.searchParams.has('stepup') || url.searchParams.get('reauth') === '1'
+  if (!showSignIn && (await auth.model(request, 'account')).user) {
    const returnTo = url.searchParams.get('returnTo')
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  const desktopOrigin = !url.searchParams.has('reproof') && !url.searchParams.has('stepup') && url.searchParams.get('desktop') !== 'unavailable' ? auth.desktopConnectorOrigin() : null
+  const desktopOrigin = !showSignIn && url.searchParams.get('desktop') !== 'unavailable' ? auth.desktopConnectorOrigin() : null
   const passkeyStepUp = url.searchParams.get('stepup') === 'passkey'
   const notice = url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.'
    : url.searchParams.get('desktop') === 'unavailable' ? 'Company desktop sign-in could not be completed. Try another sign-in method.' : undefined

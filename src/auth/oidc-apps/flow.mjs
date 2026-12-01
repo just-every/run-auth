@@ -10,7 +10,7 @@ import {recheckIssuance} from '../hooks/fences.mjs';
 // and the implicit and hybrid flows only for an app that opted in.
 import {random,hash,one,run,session,json,fail,audit,auditDetail,b64,utf8,EMAIL_MAX_AGE,AuthError} from '../core.mjs';
 import {signToken,TOKEN_SECONDS} from '../keys.mjs';
-import {beginAuthorizationLogin,desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
+import {activeSignIn,beginAuthorizationLogin,desktopSession,matchesPasskeyStepUp} from '../authorization-login.mjs';
 import {assignment} from '../workforce/directory.mjs';
 import {SCOPES,LEGACY_TYPES,authenticate,subjectFor,claimsFor,namedClient} from './clients.mjs';
 
@@ -73,11 +73,13 @@ export async function genericAuthorize(ctx,request,login,client) {
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
  if(login?.passkeyPersonId&&!matchesPasskeyStepUp(s,login.passkeyPersonId))return error('access_denied');
- const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
  const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
- if(!s||(!fresh&&(prompts.includes('login')||maxAge===0))||tooOld) {
+ const reauthenticate=Boolean(login?.reauthenticate)||prompts.includes('login')||maxAge===0||Boolean(tooOld);
+ const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt&&
+  (!reauthenticate||activeSignIn(s));
+ if(!s||(!fresh&&reauthenticate)||tooOld) {
   if(prompts.includes('none'))return error('login_required');
-  return beginAuthorizationLogin(ctx,request,s,Boolean(s));
+  return beginAuthorizationLogin(ctx,request,s,reauthenticate);
  }
  if(!await appAccess(ctx,s))return error('access_denied');
  if(!await factorAssurance(ctx,s,client.app_id)) {
