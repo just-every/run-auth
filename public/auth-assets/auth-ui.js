@@ -6,9 +6,10 @@
     return organizationPrefix + url.pathname + url.search + url.hash
   }
   const root = document.documentElement
-  const statuses = () => Array.from(document.querySelectorAll('[data-auth-status]'))
-  const showStatus = (message, kind = 'info') => {
-    for (const status of statuses()) {
+  const signInCopy = JSON.parse(document.querySelector('[data-signin-copy]')?.dataset.signinCopy || 'null')
+  const showStatus = (message, kind = 'info', scope) => {
+    const statuses = scope ? scope.querySelectorAll('[data-localized-status]') : document.querySelectorAll('[data-auth-status]')
+    for (const status of statuses) {
       status.textContent = message
       status.dataset.kind = kind
       status.hidden = false
@@ -97,6 +98,12 @@
     invalid_admin_service_expiry: 'Choose an expiry in the future, within 365 days.',
     admin_service_conflict: 'This service app or your authority changed. Refresh the page before trying again.',
     admin_service_not_found: 'This service app is no longer available. Refresh the page.',
+  }
+  const localizedError = (copy, error) => {
+    if (!copy) return error instanceof Error ? error.message : 'Auth could not complete that request.'
+    if (Object.hasOwn(copy, error?.code)) return copy[error.code]
+    if (['temporary_pass_unavailable', 'temporary_pass_target_refused', 'temporary_pass_target_changed', 'temporary_pass_authority_changed'].includes(error?.code)) return copy.temporaryPassRefused ?? copy.requestFailed
+    return copy.requestFailed
   }
   const requestJSON = async (path, payload, accept) => {
     const response = await fetch(organizationPath(path), {
@@ -214,11 +221,11 @@
   }
   const authenticatePasskey = async button => {
     if (!navigator.credentials?.get || !window.PublicKeyCredential) {
-      showStatus('This browser does not support passkey sign-in.', 'error')
+      showStatus(signInCopy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.', 'error')
       return
     }
     button.disabled = true
-    showStatus('Waiting for your passkey…')
+    showStatus(signInCopy?.waiting ?? 'Waiting for your passkey…')
     try {
       const returnTo = localPath(button.dataset.returnTo)
       const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo })
@@ -229,13 +236,17 @@
         transaction: started.transaction,
       })
       if (result.reproof) {
-        showStatus('A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
+        showStatus(signInCopy?.reproof ?? 'A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
         button.disabled = false
         return
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.' : passkeyError(error), 'error')
+      const message = signInCopy
+        ? error?.name === 'NotAllowedError' ? signInCopy.passkeyCanceled
+          : error?.name === 'NotSupportedError' ? signInCopy.passkeyUnsupported : localizedError(signInCopy, error)
+        : error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.' : passkeyError(error)
+      showStatus(message, 'error')
       button.disabled = false
     }
   }
@@ -506,6 +517,9 @@
     if (!form) return
     event.preventDefault()
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return
+    const scope = form.closest('[data-action-copy]')
+    const copy = scope ? JSON.parse(scope.dataset.actionCopy) : signInCopy
+    const status = (message, kind) => showStatus(message, kind, scope)
     const submitter = event.submitter
     if (submitter) submitter.disabled = true
     // A repeated field, such as the selected move-in rows, is sent as a list.
@@ -542,7 +556,7 @@
       payload.timeoutMs = Number(payload.timeoutMs)
       payload.failClosed = payload.failClosed !== 'false'
     }
-    showStatus('Sending request…')
+    status(copy?.sending ?? 'Sending request…')
     try {
       if (form.hasAttribute('data-admin-service-create')) {
         payload.scopes = new FormData(form).getAll('scopes')
@@ -602,7 +616,7 @@
       }
       const isEmailRequest = form.hasAttribute('data-email-request')
       if (isEmailRequest) {
-        showStatus(result.message || 'If this address can sign in, a link has been sent.', 'success')
+        status(copy?.emailSent ?? (result.message || 'If this address can sign in, a link has been sent.'), 'success')
         form.reset()
         if (submitter) submitter.disabled = false
         return
@@ -612,14 +626,14 @@
         return
       }
       if (form.dataset.reload === 'true') {
-        showStatus('Request completed. Refreshing current data…', 'success')
+        status(copy?.refreshing ?? 'Request completed. Refreshing current data…', 'success')
         window.setTimeout(() => window.location.reload(), 350)
         return
       }
       showStatus(typeof result.message === 'string' ? result.message : 'Request completed.', 'success')
     } catch (error) {
       if (['local_email_step_up_required', 'person_already_exists'].includes(error?.code)) form.closest('dialog')?.close()
-      showStatus(error instanceof Error ? error.message : 'Auth could not complete that request.', 'error')
+      status(localizedError(copy, error), 'error')
       if (submitter) submitter.disabled = false
     }
   })

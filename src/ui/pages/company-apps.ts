@@ -1,6 +1,7 @@
 import {inlineHooksPanel} from './inline-hooks.js'
 import {mappingPanel} from './mapping.js'
 import type { AuthPageModel, CompanyApp, WorkforceModel } from '../model.js'
+import { actionCopy, clientCopy, displayCopy, languageAttributes } from '../display-language.js'
 import { asArray, csrfField, emptyState, escape, timeElement } from '../helpers.js'
 
 const post = (action: string, fields: Record<string, string>, label: string, csrf?: string, options: { confirm?: string; danger?: boolean; reload?: boolean } = {}): string =>
@@ -91,6 +92,30 @@ export function renderCompanyApps(model: AuthPageModel): string {
 // Employees keep their own preferences; every open rechecks current access.
 export function renderLauncher(model: AuthPageModel): string {
   const apps = asArray(model.launcher)
-  const explanations: Record<string,string> = {'before-start':'Available from your authorized start time',ready:'Access ready',unassigned:'Not assigned. Request access below.',denied:'Access denied. Ask your administrator or request a review.',expired:'Temporary access expired. Request access again.',unprovisioned:'Your app account is not provisioned yet.', 'connector-blocked':'The provisioning connector needs administrator attention.'}
-  return `<section class="panel row-panel" aria-labelledby="launcher-heading" data-launcher><div class="panel-header"><div><h2 id="launcher-heading">Your apps</h2><p>Company apps and group bookmarks.</p></div></div><div class="field-grid">${field('launcher-search','Search your apps','<input id="launcher-search" type="search" data-launcher-search>')}${field('launcher-filter','Show apps','<select id="launcher-filter" data-launcher-filter><option value="all">All apps</option><option value="favorites">Favorites</option><option value="recent">Recently used</option></select>')}</div><div class="data-list">${apps.map(a => `<div class="data-row" data-launcher-tile data-name="${escape(a.name.toLowerCase())}" data-favorite="${a.favorite}" data-recent="${a.lastUsedAt??0}"><div><strong>${a.icon?`${escape(a.icon)} `:''}${escape(a.name)}</strong><p>${a.kind==='bookmark'?'Group bookmark · No credentials':`${escape(explanations[a.state]??a.state)}${a.role?` · Role: ${escape(a.role)}`:''}`}${a.availableFrom?` · Available from ${escape(new Date(a.availableFrom).toISOString())}`:''}${a.lastUsedAt?' · Recently opened':''}</p></div><div class="button-row">${a.state==='ready'||a.favorite?post('/api/auth/launcher/favorite',{id:a.id,favorite:String(!a.favorite)},a.favorite?'Remove favorite':'Add favorite',model.csrf):''}${a.launch?`<a class="secondary-button" href="/api/auth/launcher/open?id=${escape(a.id)}">Open</a>`:a.state==='ready'?'<span class="muted">Sign in from the app</span>':''}${a.requestable&&a.state!=='ready'?`<a href="#request-app-access" data-launcher-request="${escape(a.id)}">Request access</a>`:''}</div></div>`).join('')}</div><p data-launcher-empty${apps.length?' hidden':''}>No matching apps.</p>${model.requests?.policies.length ? '<a href="#request-app-access">Request another app</a>' : ''}</section>`
+  const language = model.displayLanguage ?? 'en'
+  const copy = displayCopy(language)
+  const states: Record<string, string> = {
+    'before-start': copy['before-start'], ready: copy.ready, unassigned: copy.unassigned,
+    denied: copy.denied, expired: copy.expired, unprovisioned: copy.unprovisioned,
+    'connector-blocked': copy['connector-blocked'],
+  }
+  const formatDate = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' })
+  const tiles = apps.map(app => {
+    const role = app.role ? copy.appRole.replace('{role}', () => `<bdi>${escape(app.role)}</bdi>`) : ''
+    const date = app.availableFrom ? new Date(app.availableFrom) : null
+    const availability = date ? copy.availableFrom.replace('{date}', () =>
+      `<time datetime="${date.toISOString()}"><bdi>${escape(formatDate.format(date))}</bdi></time>`) : ''
+    const details = app.kind === 'bookmark' ? copy.bookmark : [escape(states[app.state] ?? app.state), role].filter(Boolean).join(' · ')
+    const description = [details, availability, app.lastUsedAt ? copy.recentlyOpened : ''].filter(Boolean).join(' · ')
+    const favorite = app.state === 'ready' || app.favorite
+      ? post('/api/auth/launcher/favorite', { id: app.id, favorite: String(!app.favorite) }, app.favorite ? copy.favoriteRemove : copy.favoriteAdd, model.csrf) : ''
+    const open = app.launch ? `<a class="secondary-button" href="/api/auth/launcher/open?id=${escape(app.id)}">${copy.open}</a>`
+      : app.state === 'ready' ? `<span class="muted">${copy.signInFromApp}</span>` : ''
+    const request = app.requestable && app.state !== 'ready'
+      ? `<a href="#request-app-access" data-launcher-request="${escape(app.id)}">${copy.requestAccess}</a>` : ''
+    return `<div class="data-row" data-launcher-tile data-name="${escape(app.name.toLowerCase())}" data-favorite="${app.favorite}" data-recent="${app.lastUsedAt ?? 0}"><div><strong><bdi>${app.icon ? `${escape(app.icon)} ` : ''}${escape(app.name)}</bdi></strong><p>${description}</p></div><div class="button-row">${favorite}${open}${request}</div></div>`
+  }).join('')
+  const filters = [['all', copy.allApps], ['favorites', copy.favorites], ['recent', copy.recent]]
+    .map(([value, label]) => `<option value="${value}">${label}</option>`).join('')
+  return `<section class="panel row-panel" ${languageAttributes(language)} aria-labelledby="launcher-heading" data-launcher data-action-copy="${clientCopy(language, [...actionCopy, 'launcher_access_unavailable'])}"><div class="panel-header"><div><h2 id="launcher-heading">${copy.launcherTitle}</h2><p>${copy.launcherDescription}</p></div></div><div class="field-grid">${field('launcher-search', copy.searchApps, '<input id="launcher-search" type="search" dir="auto" data-launcher-search>')}${field('launcher-filter', copy.showApps, `<select id="launcher-filter" data-launcher-filter>${filters}</select>`)}</div><div class="notice-panel" data-localized-status role="status" aria-live="polite"></div><div class="data-list">${tiles}</div><p data-launcher-empty${apps.length ? ' hidden' : ''}>${copy.noApps}</p>${model.requests?.policies.length ? `<a href="#request-app-access">${copy.requestAnother}</a>` : ''}</section>`
 }

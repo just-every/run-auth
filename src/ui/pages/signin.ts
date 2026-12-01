@@ -1,6 +1,12 @@
 import type { AuthProvider, SignInPageModel } from '../model.js'
 import { csrfField, escape, hostLabel, localReturnTo, noticeBox } from '../helpers.js'
 import { brandLockup, documentHead } from '../shell.js'
+import { actionCopy, clientCopy, displayCopy, languageAttributes, languageSelect } from '../display-language.js'
+
+const signInClientCopy = [...actionCopy, 'emailSent', 'waiting', 'passkeyUnsupported', 'passkeyCanceled',
+  'reproof', 'invalid_passkey', 'account_unavailable', 'required_provider', 'upstream_proof_expired',
+  'temporaryPassRefused', 'temporary_pass_person_mismatch', 'temporary_pass_rate_limited',
+  'email_rate_limited', 'email_delivery_failed', 'mail_off'] as const
 
 const providerAction = (provider: AuthProvider): string | null => {
   if (!['google', 'microsoft', 'okta', 'oidc', 'saml'].includes(provider.preset)) return null
@@ -10,14 +16,20 @@ const providerAction = (provider: AuthProvider): string | null => {
 }
 
 export function renderSignInPage(model: SignInPageModel): string {
-  const returnTo = localReturnTo(model.returnTo)
-  const notice = model.notice ? noticeBox(model.notice) : ''
+  const returnTo = localReturnTo(model.returnTo ?? '/setup')
+  const language = model.language ?? 'en'
+  const copy = displayCopy(language)
+  const notice = model.notice || model.reproof === '1' ? noticeBox(model.notice || copy.reproof) : ''
+  const preserved = Object.entries({ returnTo: model.returnTo === undefined ? undefined : returnTo, reproof: model.reproof, stepup: model.stepup })
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([key, value]) => `<input type="hidden" name="${key}" value="${escape(value)}">`).join('')
+  const selector = `<form class="signin-language" method="get" action="/signin">${preserved}<label for="signin-language">${copy.language}</label><div class="language-controls">${languageSelect('signin-language', language)}<button class="secondary-button" type="submit">${copy.applyLanguage}</button></div></form>`
   const providers = (model.providers ?? []).flatMap(provider => {
     if (provider.visible !== true) return []
     const action = providerAction(provider)
     return action ? [{ provider, action }] : []
   })
-  const providerForms = providers.map(({ provider, action }) => `<form class="provider-form" method="post" action="${escape(action)}"><input type="hidden" name="returnTo" value="${escape(returnTo)}">${csrfField(model.csrf)}<button class="secondary-button" type="submit">Continue with ${escape(provider.label)}</button></form>`).join('')
-  const providerContent = providerForms ? `<div class="provider-list" role="group" aria-label="Configured sign-in providers">${providerForms}</div><div class="signin-divider"><span>or</span></div>` : ''
-  return `<!doctype html><html lang="en"><head>${documentHead('Sign in — Auth')}</head><body><main class="app-signin"><img class="signin-door" src="/brand/door.webp" alt="" width="620" height="910"><section class="signin-card" aria-labelledby="signin-title">${brandLockup()}<h1 id="signin-title">Sign in to Auth</h1><p>Use your email address or a passkey for ${escape(hostLabel(model.issuer))}.</p>${notice}<div class="notice-list"><div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${providerContent}<form method="post" action="/auth/identity/email/request" data-auth-action data-email-request><input type="hidden" name="returnTo" value="${escape(returnTo)}">${csrfField(model.csrf)}<label for="signin-email">Email address</label><input id="signin-email" type="email" name="email" autocomplete="email" maxlength="254" required><button class="primary-button" type="submit">Email me a sign-in link</button></form><details><summary>Use a temporary access pass</summary><form method="post" action="/auth/identity/temporary-pass" data-auth-action data-redirect="/app/methods"><label for="temporary-pass">Temporary access pass</label><input id="temporary-pass" name="pass" type="password" autocomplete="off" required><button class="secondary-button">Continue to enrollment</button></form></details><div class="signin-divider"><span>or</span></div><button class="secondary-button" type="button" data-passkey-authenticate data-return-to="${escape(returnTo)}">Continue with a passkey</button><p class="signin-host"><a href="/privacy">Privacy</a></p></section></main></body></html>`
+  const providerForms = providers.map(({ provider, action }) => `<form class="provider-form" method="post" action="${escape(action)}"><input type="hidden" name="returnTo" value="${escape(returnTo)}">${csrfField(model.csrf)}<button class="secondary-button" type="submit">${escape(copy.provider.replace('{provider}', () => provider.label))}</button></form>`).join('')
+  const providerContent = providerForms ? `<div class="provider-list" role="group" aria-label="${copy.providers}">${providerForms}</div><div class="signin-divider"><span>${copy.or}</span></div>` : ''
+  return `<!doctype html><html ${languageAttributes(language)}><head>${documentHead(copy.signIn)}</head><body><main class="app-signin"><img class="signin-door" src="/brand/door.webp" alt="" width="620" height="910"><section class="signin-card" aria-labelledby="signin-title" data-signin-copy="${clientCopy(language, signInClientCopy)}">${brandLockup('div', copy.brand)}${selector}<h1 id="signin-title">${copy.signInHeading}</h1><p>${copy.signInIntro.replace('{host}', () => `<bdi>${escape(hostLabel(model.issuer))}</bdi>`)}</p>${notice}<div class="notice-list"><div class="notice-panel" data-auth-status data-kind="info" role="status" aria-live="polite"></div></div>${providerContent}<form method="post" action="/auth/identity/email/request" data-auth-action data-email-request><input type="hidden" name="returnTo" value="${escape(returnTo)}">${csrfField(model.csrf)}<label for="signin-email">${copy.email}</label><input dir="ltr" id="signin-email" type="email" name="email" autocomplete="email" maxlength="254" required><button class="primary-button" type="submit">${copy.sendLink}</button></form><details><summary>${copy.useTemporaryPass}</summary><form method="post" action="/auth/identity/temporary-pass" data-auth-action data-redirect="/app/methods"><label for="temporary-pass">${copy.temporaryPass}</label><input dir="ltr" id="temporary-pass" name="pass" type="password" autocomplete="off" required><button class="secondary-button">${copy.continueEnrollment}</button></form></details><div class="signin-divider"><span>${copy.or}</span></div><button class="secondary-button" type="button" data-passkey-authenticate data-return-to="${escape(returnTo)}">${copy.passkey}</button><p class="signin-host"><a href="/privacy">${copy.privacy}</a></p></section></main></body></html>`
 }

@@ -4,6 +4,8 @@ import {invitationAdmitted} from './tenancy/routes.mjs';
 import {invokeHooks} from './hooks/index.mjs';
 import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
+import {signInLanguage} from './display-language.mjs';
+import displayCopy from '../ui/display-copy.json' with {type:'json'};
 import {emit} from './events/store.mjs';
 import {evaluatePerson} from './workforce/people/evaluate.mjs';
 import {email,hash,random,binding,bindingName,cookie,challenge,consumeChallenge,one,run,limitState,json,createSession,audit,fail,AuthError,returnPath,session,sessionById} from './core.mjs';
@@ -99,12 +101,12 @@ async function continuingClient(ctx,token) {
 }
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));
- return new Response(framedPage('Confirm your Auth email','<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to Auth</button></form>'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
+ const {language}=await signInLanguage(ctx,request),copy=displayCopy[language];
+ return new Response(framedPage(copy.emailConfirmTitle,`<h1>${copy.emailConfirmHeading}</h1><form method="post"><button class="primary-button">${copy.continueAuth}</button></form>`,language),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
-export function confirmationError(ctx,error) {
- const message=error.message==='invalid_challenge'
-  ? 'This link has expired, was already used, or belongs to another browser. Open the latest link in the browser that requested it, or request a fresh link here.'
-  : 'This email link can no longer confirm your sign-in. Request a fresh link and try again. If you still cannot sign in, contact your administrator.';
- return new Response(framedPage('Email link could not continue',`<h1>Email link could not continue</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">Request a fresh link</a>`),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
+export async function confirmationError(ctx,request,error) {
+ const {language}=await signInLanguage(ctx,request),copy=displayCopy[language];
+ const message=error.message==='invalid_challenge'?copy.invalidEmailLink:copy.emailError;
+ return new Response(framedPage(copy.emailErrorTitle,`<h1>${copy.emailErrorTitle}</h1><p role="alert">${message}</p><a class="primary-button" href="${ctx.basePath??''}/signin">${copy.newEmailLink}</a>`,language),{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`}});
 }

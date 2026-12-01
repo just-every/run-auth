@@ -9,6 +9,8 @@ import { createAuthRuntime, type AuthRuntimeOptions } from './auth/index.mjs'
 import { renderAuthPage, renderNotFoundPage, renderSignInPage, type AuthPage } from './ui/index'
 import { pageAvailable } from './ui/shell'
 import { localReturnTo } from './ui/helpers'
+import { isDisplayLanguage, previewLanguageCookie, type DisplayLanguage } from './auth/display-language.mjs'
+import { displayCopy } from './ui/display-language'
 import { session } from './auth/core.mjs'
 import { FRAME_SOURCES, framedPage } from './auth/page-frame.mjs'
 import { mailOffOwnerSignIn, OWNER_SIGNIN_PATH } from './owner-signin.server'
@@ -77,8 +79,8 @@ export async function openSessionResponse(request: Request, original: Bindings, 
  return redirect('/app')
 }
 // Auth's card for a short document (a missing address, the privacy note): a title, one line and the way back.
-const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string) =>
- new Response(method === 'HEAD' ? null : framedPage(`${title} — Auth`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${action.label}</a>`), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
+const cardDocument = (title: string, line: string, action: { href: string; label: string }, status: number, method: string, language?: DisplayLanguage) =>
+ new Response(method === 'HEAD' ? null : framedPage(`${title} — Auth`, `<h1>${title}</h1><p>${line}</p><a class="primary-button signin-action" href="${action.href}">${action.label}</a>`, language), { status, headers: { ...privateHeaders, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `default-src 'none'; ${FRAME_SOURCES}; form-action 'none'; frame-ancestors 'none'; base-uri 'none'` } })
 // An address outside the app that nothing answers.
 export const notFoundDocument = (request: Request, response: Response): Response =>
  response.status === 404 && ['GET', 'HEAD'].includes(request.method) && response.headers.get('content-type')?.includes('text/html')
@@ -120,15 +122,26 @@ export async function authResponse(request: Request, original: Bindings, executi
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))
  if (ownsIdentity) return await auth.fetch(request) ?? devNotFound()
  if (!['GET', 'HEAD'].includes(request.method) && path !== '/setup') return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
- if (path === '/privacy') return cardDocument('Privacy', 'To ask for erasure of an employer membership, contact that employer’s Auth owner. Each employer holds its memberships separately.', { href: '/signin', label: 'Back to sign in' }, 200, request.method)
- if (path === '/signin') {
-  // Confirming an email or stepping up to a passkey are the reasons to meet the form while signed in.
-  if (!url.searchParams.has('reproof') && !url.searchParams.has('stepup') && (await auth.model(request, 'account')).user) {
-   const returnTo = url.searchParams.get('returnTo')
+ if (path === '/privacy' || path === '/signin') {
+  const { signedIn, language } = await auth.signInLanguage(request)
+  if (path === '/privacy') {
+   const copy = displayCopy(language)
+   return cardDocument(copy.privacy, copy.privacyNote, { href: '/signin', label: copy.backToSignIn }, 200, request.method, language)
+  }
+  const { searchParams } = url
+  const returnTo = searchParams.get('returnTo') ?? undefined
+  const reproof = searchParams.get('reproof') ?? undefined
+  const stepup = searchParams.get('stepup') ?? undefined
+  // An existing session only sees the sign-in form for renewed proof or a passkey step-up.
+  if (signedIn && reproof === undefined && stepup === undefined) {
    return redirect(returnTo && returnTo !== '/setup' ? localReturnTo(returnTo) : '/app')
   }
+  const requested = searchParams.get('lang')
+  const selected = isDisplayLanguage(requested) ? requested : language
   const providers = (await auth.upstreamProviders()).filter(provider => provider.visible)
-  return html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo: url.searchParams.get('returnTo') ?? '/setup', providers, notice: url.searchParams.get('reproof') === '1' ? 'A recent email confirmation is required. Check your email and open its link in this browser.' : undefined }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, returnTo, reproof, stepup, providers, language: selected }), request.method, providers.flatMap(provider => provider.authorizationOrigins))
+  if (isDisplayLanguage(requested) && request.method === 'GET') response.headers.append('set-cookie', previewLanguageCookie(auth.context, requested))
+  return response
  }
  // My account has one address.
  if (path === '/app/account' || path === '/app/') return redirect('/app' + url.search)

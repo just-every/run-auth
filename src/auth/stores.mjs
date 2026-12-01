@@ -4,7 +4,7 @@
 const groups = {
  portable: [
   'auth_onboarding',
-  'auth_launcher_bookmarks', 'auth_launcher_preferences',
+  'auth_launcher_bookmarks', 'auth_launcher_preferences', 'auth_display_languages',
   'auth_import_history',
   'auth_app_role_order', 'auth_app_reductions', 'auth_app_denials', 'auth_privileged_resources', 'auth_privileged_app_roles', 'auth_decision_operations',
   'auth_reviews', 'auth_review_items', 'auth_review_events', 'auth_review_schedules',

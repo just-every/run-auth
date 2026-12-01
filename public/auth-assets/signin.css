@@ -6,7 +6,7 @@
   display: grid; place-items: center; min-height: 100vh; padding: 64px 20px;
 }
 .signin-door {
-  position: absolute; z-index: -1; left: calc(50% + 150px); top: 50%;
+  position: absolute; z-index: -1; inset-inline-start: calc(50% + 150px); top: 50%;
   width: auto; height: 560px; transform: translateY(-42%); pointer-events: none;
 }
 .signin-card {
@@ -36,9 +36,14 @@
 
 @media (max-width: 700px) {
   .app-signin { place-items: start center; padding: 196px 16px 32px; }
-  .signin-door { left: 20px; top: 20px; height: 160px; transform: none; }
+  .signin-door { inset-inline-start: 20px; top: 20px; height: 160px; transform: none; }
   .signin-card { padding: 32px 22px 28px; }
   .signin-card > .brand { margin-bottom: 24px; }
   .signin-card h1 { font-size: 34px; }
   .signin-card > p { font-size: 16px; }
 }
+
+.signin-card form.signin-language { margin: 0 0 24px; }
+.language-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.language-controls select { flex: 1 1 8rem; }
+.signin-card .signin-language button { width: auto; min-height: 44px; margin: 0; padding-inline: 16px; font-size: 14px; }
