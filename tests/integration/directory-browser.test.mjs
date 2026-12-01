@@ -12,6 +12,13 @@ import {requestRefreshSignIn} from './helpers/refresh-signin.mjs';
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 
+async function registerFirstPasskey(page) {
+ const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
+ await page.getByRole('button',{name:'Register a passkey',exact:true}).click();
+ assert.equal((await registered).status(),200);
+ await expect(page.getByText('Passkey 1',{exact:true})).toBeVisible();
+}
+
 test('help desk uses People to end sessions inside its employer scope',{timeout:90000},async t=>{
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
@@ -25,11 +32,11 @@ test('help desk uses People to end sessions inside its employer scope',{timeout:
   await page.getByRole('button',{name:'Continue to Auth'}).click();
   if(setup) {
    await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();
+   await expect(page).toHaveURL(app.origin+'/app');
    await page.goto(app.origin+'/app/methods');
   }
-  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
-  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Register a passkey',exact:true}).click()]);
-  assert.equal((await registered).status(),200);
+  await expect(page).toHaveURL(app.origin+'/app/methods');
+  await registerFirstPasskey(page);
   return {context,page};
  }
  const owner=await enroll(app.vars.OWNER_EMAIL,true);
@@ -105,8 +112,7 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/setup');
  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
  await page.goto(app.origin+'/app/methods');
- const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+ await registerFirstPasskey(page);
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
@@ -192,9 +198,9 @@ test('organization and authority journey: switch employers, delegate a scoped re
   await target.goto(app.origin+prefix+'/signin?returnTo='+encodeURIComponent(setup?'/setup':'/app/methods'));
   await target.getByLabel('Email address',{exact:true}).fill(email);await target.getByRole('button',{name:'Email me a sign-in link'}).click();
   await target.goto((await app.link(prefix)).href);await target.getByRole('button',{name:'Continue to Auth'}).click();
-  if(setup){await target.getByRole('checkbox').check();await target.getByRole('button',{name:'Finish setup'}).click();await target.goto(app.origin+'/app/methods');}
+  if(setup){await target.getByRole('checkbox').check();await target.getByRole('button',{name:'Finish setup'}).click();await expect(target).toHaveURL(app.origin+'/app');await target.goto(app.origin+'/app/methods');}
   await target.waitForURL(app.origin+prefix+'/app/methods');await target.waitForLoadState('load');
-  const response=target.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify')),reloaded=target.waitForEvent('load');await target.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await response).status(),200);await reloaded;
+  await registerFirstPasskey(target);
  };
  const shoot=async(name,target=page)=>{
   for(const width of [1440,390]){await target.setViewportSize({width,height:1000});await target.emulateMedia({colorScheme:'light'});
@@ -315,7 +321,61 @@ test('organization and authority journey: switch employers, delegate a scoped re
  const helpdeskGrant=await post('/api/auth/roles/preview',{kind:'grant',personId:helper.id,roleId:'help-desk',resources:scope});await post('/api/auth/roles/apply',{previewId:helpdeskGrant.previewId});
  await page.goto(app.origin+'/app/account');
  await saved(()=>page.getByRole('button',{name:'Attest employee identity',exact:true}).click());
- const proof=async(name,target)=>{await target.setViewportSize({width:1440,height:1000});await expect(target.locator('h1')).toBeVisible();assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits desktop');for(const control of await target.locator('[data-tooltip]:visible').all()){await control.scrollIntoViewIfNeeded();await target.mouse.move(0,0);await control.blur();await target.keyboard.press('Escape');await expect(target.getByRole('tooltip')).toBeHidden();await control.evaluate(el=>{const tip=document.querySelector('[role=tooltip]');el.addEventListener('mouseenter',()=>{el.dataset.hoverStarted=String(performance.now());},{once:true});const observer=new MutationObserver(()=>{if(!tip.hidden){el.dataset.hoverDelay=String(performance.now()-Number(el.dataset.hoverStarted));observer.disconnect();}});observer.observe(tip,{attributes:true,attributeFilter:['hidden']});});await control.hover();await expect(target.getByRole('tooltip')).toBeVisible();assert.ok(Number(await control.getAttribute('data-hover-delay'))>=250,'tooltip waits about 300 ms after pointer entry');await target.mouse.move(0,0);await control.focus();assert.equal(await target.getByRole('tooltip').isVisible(),true);await target.keyboard.press('Escape');await control.blur();}for(const theme of ['light','dark']){await target.emulateMedia({colorScheme:theme});for(const width of [1440,390]){await target.setViewportSize({width,height:1000});await target.screenshot({path:join(directory,`recovery-${name}-${width}-${theme}.png`),fullPage:true});}}await target.setViewportSize({width:1440,height:1000});await target.emulateMedia({colorScheme:'light'});};
+ async function checkTooltips(target) {
+  // These journeys drive several tabs and resize between checks. Measure
+  // pointer entry on the active page after fonts and layout have settled.
+  await target.bringToFront();
+  await target.evaluate(async()=>{
+   await document.fonts.ready;
+   document.body.getBoundingClientRect();
+   await Promise.all(document.getAnimations().filter(animation=>animation.effect?.getTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));
+  });
+  const tip=target.locator('#auth-tooltip');
+  await tip.waitFor({state:'attached'});
+  for(const control of await target.locator('[data-tooltip]:visible').all()) {
+   await control.scrollIntoViewIfNeeded();
+   await target.mouse.move(0,0);
+   await control.blur();
+   await target.keyboard.press('Escape');
+   await expect(tip).toBeHidden();
+   await control.evaluate(el=>{
+    const tooltip=document.getElementById('auth-tooltip');
+    delete el.dataset.hoverDelay;
+    let enteredAt;
+    el.addEventListener('mouseenter',()=>{enteredAt=performance.now();},{once:true});
+    const observer=new MutationObserver(()=>{
+     if(tooltip.hidden)return;
+     el.dataset.hoverDelay=String(performance.now()-enteredAt);
+     observer.disconnect();
+    });
+    observer.observe(tooltip,{attributes:true,attributeFilter:['hidden']});
+   });
+   await control.hover();
+   await expect(target.getByRole('tooltip')).toHaveText(await control.getAttribute('data-tooltip'));
+   assert.ok(Number(await control.getAttribute('data-hover-delay'))>=250,'tooltip waits about 300 ms after pointer entry');
+   await target.mouse.move(0,0);
+   await control.focus();
+   await expect(target.getByRole('tooltip')).toBeVisible();
+   await target.keyboard.press('Escape');
+   await expect(tip).toBeHidden();
+   await control.blur();
+  }
+ }
+ const proof=async(name,target)=>{
+  await target.setViewportSize({width:1440,height:1000});
+  await expect(target.locator('h1')).toBeVisible();
+  assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits desktop');
+  await checkTooltips(target);
+  for(const theme of ['light','dark']) {
+   await target.emulateMedia({colorScheme:theme});
+   for(const width of [1440,390]) {
+    await target.setViewportSize({width,height:1000});
+    await target.screenshot({path:join(directory,`recovery-${name}-${width}-${theme}.png`),fullPage:true});
+   }
+  }
+  await target.setViewportSize({width:1440,height:1000});
+  await target.emulateMedia({colorScheme:'light'});
+ };
  await proof('manager-attested',page);
  await helperPage.reload();await helperPage.getByLabel('Reset reason',{exact:true}).fill('Current manager attested employee identity');
  await saved(()=>helperPage.getByRole('button',{name:'Reset verified factors',exact:true}).click(),helperPage);
@@ -332,7 +392,7 @@ test('organization and authority journey: switch employers, delegate a scoped re
  await workerPage.goto(href);await expect(workerPage.getByLabel('Recovery case',{exact:true})).toHaveValue(recovery.caseId);
  await proof('employee-link',workerPage);
  await workerPage.getByRole('button',{name:'Use enrollment link',exact:true}).click();await expect(workerPage).toHaveURL(app.origin+'/app/methods');
- const enrolled=workerPage.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));await saved(()=>workerPage.getByRole('button',{name:'Register a passkey',exact:true}).click(),workerPage);assert.equal((await enrolled).status(),200);
+ await registerFirstPasskey(workerPage);
  assert.ok(Date.now()-openedAt<3600000,'opening through new passkey finishes within one hour');
  await proof('passkey-enrolled',workerPage);
  // Audit history uses the delegated scope and loses authority between pages.
@@ -343,17 +403,7 @@ test('organization and authority journey: switch employers, delegate a scoped re
    if(width===1440) {
     assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' fits');
     const axe=await new AxeBuilder({page:target}).analyze();assert.deepEqual(axe.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})),[]);
-    for(const control of await target.locator('[data-tooltip]:visible').all()) {
-     await target.mouse.move(0,0);await target.keyboard.press('Escape');await control.blur();await expect(target.getByRole('tooltip')).toBeHidden();
-     await control.evaluate(el=>{
-      const tip=document.querySelector('[role=tooltip]');delete el.dataset.auditHoverDelay;
-      el.addEventListener('mouseenter',()=>{el.dataset.auditHoverStarted=String(performance.now());},{once:true});
-      const observer=new MutationObserver(()=>{if(!tip.hidden){el.dataset.auditHoverDelay=String(performance.now()-Number(el.dataset.auditHoverStarted));observer.disconnect();}});
-      observer.observe(tip,{attributes:true,attributeFilter:['hidden']});
-     });
-     await control.hover();await expect(target.getByRole('tooltip')).toBeVisible();assert.ok(Number(await control.getAttribute('data-audit-hover-delay'))>=250,'tooltip waits about 300 ms after actual pointer entry');
-     await target.mouse.move(0,0);await control.focus();assert.equal(await target.getByRole('tooltip').isVisible(),true);await target.keyboard.press('Escape');await control.blur();
-    }
+    await checkTooltips(target);
    }
    await target.screenshot({path:join(directory,`audit-${name}-${width}-${theme}.png`),fullPage:true});
   }
