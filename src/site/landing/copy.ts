@@ -20,7 +20,7 @@ export const features: Feature[] = [
   { id: 'passkeys', eyebrow: 'Passkeys', title: 'Passkeys for everyone.', body: 'Each person confirms their email once, then registers a passkey. Administrators always sign in with one.', side: 'left' },
   { id: 'apps', eyebrow: 'Your apps', title: 'One sign-in for your apps.', body: 'Approve an app and your team signs in to it with Auth. Sign out everywhere reaches every app you linked.', side: 'right' },
   { id: 'people', eyebrow: 'People', title: 'Everyone in one place.', body: "Invite people, allow your company's domain and suspend access from one list.", side: 'left' },
-  { id: 'move-in', eyebrow: 'Move in', title: 'Bring your team across.', body: 'Stage a user export from Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud, review it, then admit people as invitations.', side: 'right' },
+  { id: 'move-in', eyebrow: 'Move in', title: 'Bring your team across.', body: 'Stage a user export from Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud, review it, then admit people as invitations. For Okta, preview group memberships and app assignments too.', side: 'right' },
   { id: 'open-source', eyebrow: 'Open source', title: 'Open source.', body: 'MIT licensed. Read, change and run every line of the source.', side: 'left' },
   { id: 'ownership', eyebrow: 'Ownership', title: 'Yours, start to finish.', body: 'Run Auth on your own computer. Your people, passkeys and apps stay in your installation, and export with you.', side: 'right' },
 ]

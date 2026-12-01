@@ -498,6 +498,12 @@
       "name": "0083_auth_request_manager_approvals.sql",
       "sha256": "e602f65e0bf612568c5b02827a05228f6dec051cb2244bd2aaf2994fb55c0f3a",
       "sql": "-- Separate tables let existing employer namespaces acquire the feature on open.\nCREATE TABLE auth_request_manager_policies (\n app_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_request_policies(app_id) ON DELETE CASCADE\n);\nCREATE TABLE auth_request_manager_steps (\n request_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_access_requests(id) ON DELETE CASCADE,\n manager_id TEXT NOT NULL,\n manager_source TEXT NOT NULL,\n manager_set_at INTEGER NOT NULL,\n approval_id TEXT REFERENCES auth_decision_operations(id),\n approved_version INTEGER\n);\nCREATE TRIGGER auth_request_manager_step_update AFTER UPDATE ON auth_request_manager_steps\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0084_auth_move_in_okta.sql",
+      "sha256": "8566f1e534e2cd11eb9a0c209dc0e338ec52b5472d69bb8fcb3a48543113668d",
+      "sql": "-- Preview data shares the lifetime of its staging batch and carries no live access.\nCREATE TABLE auth_import_okta (\n batch_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_import_batches(id) ON DELETE CASCADE,\n snapshot TEXT NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

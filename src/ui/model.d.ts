@@ -111,6 +111,27 @@ export interface MoveInRow {
   selected: boolean
 }
 
+export interface OktaPreviewReference {
+  id: string
+  label?: string | null
+  rowIndex?: number
+  reasons: string[]
+}
+
+export interface OktaMoveInPreview {
+  groups: Array<OktaPreviewReference & { type: string }>
+  apps: Array<OktaPreviewReference & { mode: string }>
+  omittedFields: Partial<Record<'bundle' | 'users' | 'groups' | 'apps' | 'groupMembers' | 'appUsers' | 'appGroups', number>> | null
+  assignments: Array<{
+    kind: 'group_member' | 'app_user' | 'app_group'
+    from: OktaPreviewReference
+    to: OktaPreviewReference
+    scope: string | null
+    priority?: number
+    reasons: string[]
+  }>
+}
+
 export interface EnrollmentCampaign {
  id: string; name: string; provider_id: string; current: boolean; cancelled_at: number | null
  starts_at: number; deadline_at: number; cutover_at: number; secondsToCutover: number; remaining: number
@@ -324,7 +345,7 @@ export interface AuthPageModel {
   csrf?: string
   unavailableActions?: string[]
   providers?: AuthProvider[]
-  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
+  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; oktaPreview?: OktaMoveInPreview | null; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
   agents?: { apps?:Array<{id:string;name:string;protocol:string}>;people?:Array<{id:string;email:string}>;now?: number; keys: AgentKey[]; proposals: AgentProposal[]; proposal: AgentProposal | null }
   inlineHooks?: { points: string[]; hooks: { id: string; point: string; url: string; appId: string | null; clientId: string | null; allowedFields: string[]; timeoutMs: number; failClosed: boolean; status: string }[] }
   workforce?: WorkforceModel

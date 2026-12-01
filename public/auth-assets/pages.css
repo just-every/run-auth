@@ -28,8 +28,12 @@
 .move-in-connection form, .move-in-connection input { min-width: 0; }
 .move-in-connection button { max-width: 100%; white-space: normal; }
 .move-in-connection .heading-tools { flex-wrap: wrap; }
+.okta-preview th[scope=row] { white-space: normal; vertical-align: middle; }
+.okta-preview a { color: var(--petrol); text-underline-offset: 3px; }
+.okta-preview .kept-list { margin-top: 0; }
 .move-in-review .notice-panel { font-size: 14px; }
 .move-in-summary { margin-top: 16px; }
+.move-in-summary .pill { white-space: normal; }
 .move-in-check { width: 64px; }
 .move-in-name { width: 26%; }
 .move-in-email { width: 26%; }

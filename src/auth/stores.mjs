@@ -79,7 +79,7 @@ const groups = {
   'auth_delegation_resource_assertions', 'auth_delegation_assertions',
   'auth_delegation_dpop_nonces', 'auth_delegation_dpop_proofs',
   'auth_assertions', 'auth_challenges', 'auth_codes', 'auth_erasure_commits',
-  'auth_erasure_previews', 'auth_erasure_reset_consents', 'auth_event_deliveries', 'auth_import_rows', 'auth_limits',
+  'auth_erasure_previews', 'auth_erasure_reset_consents', 'auth_event_deliveries', 'auth_import_okta', 'auth_import_rows', 'auth_limits',
   'auth_link_codes', 'auth_link_intents', 'auth_link_requests', 'auth_link_tokens',
   'auth_logout_deliveries', 'auth_notices', 'auth_oidc_codes', 'auth_oidc_logouts',
   'auth_oidc_sessions', 'auth_provisioning', 'auth_recoveries', 'auth_rer_approvals',

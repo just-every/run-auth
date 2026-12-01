@@ -13,7 +13,10 @@ import {openApp} from './runtime.mjs';
 
 const exportFile=fileURLToPath(new URL('../fixtures/move-in/google-30.json',import.meta.url));
 const oktaExport=fileURLToPath(new URL('../fixtures/move-in/okta-user-accounts.csv',import.meta.url));
+const oktaBundle=fileURLToPath(new URL('../fixtures/move-in/okta-migration.json',import.meta.url));
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
+
+const assertAccessible=async(page,label)=>{const results=await new AxeBuilder({page}).analyze();assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],label);};
 
 async function ownerBrowser(t) {
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
@@ -163,4 +166,49 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  const measured={owner_actions:actions,owner_action_count:actions.length,screens:[...screens],people_admitted:22,invitations_sent:22};
  await writeFile(join(directory,'move-in-measurement.json'),JSON.stringify(measured,null,1)+'\n');
  console.log('Move-in journey:',JSON.stringify(measured));
+});
+
+test('Okta migration bundle previews group and app mappings at desktop and mobile',async t=>{
+ const app=await openApp();t.after(()=>app.close());
+ await app.claim();
+ const {context,page}=await ownerBrowser(t);
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await enrollOwner(app,page);
+ assert.equal((await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:'existing@northwind.example.com',name:'Esme Existing'},headers:{origin:app.origin}})).status(),201);
+ const mailBefore=await outbox(app);
+ await page.goto(app.origin+'/app/people');
+ await page.getByRole('link',{name:'Move people in'}).click();
+ await page.getByLabel('Export file').setInputFiles(oktaBundle);
+ const oktaStage=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ assert.equal((await oktaStage).status(),201,'Okta bundle upload succeeds');
+ await expect(page.getByRole('link',{name:'Review Okta assignments'})).toHaveAttribute('href','#okta-preview-heading');
+ const preview=page.getByRole('region',{name:'Okta group and app preview'});
+ await expect(preview.getByText('4 groups, 4 apps and 15 assignment records. 12 assignment records need review.')).toBeVisible();
+ const assignments=preview.getByRole('region',{name:'Okta assignment mappings'});
+ await expect(assignments.locator('tbody tr')).toHaveCount(15);
+ await expect(assignments.getByRole('row').filter({hasText:/00uada/})).toContainText('User ID is missing from the export');
+ await expect(assignments.getByText('App ID is missing from the export')).toBeVisible();
+ await expect(assignments.getByText('Group ID appears more than once')).toBeVisible();
+ await expect(assignments.getByText('Already a person: nothing changes')).toBeVisible();
+ await expect(assignments.getByRole('link',{name:'Ada Lovelace'}).first()).toHaveAttribute('href','#move-in-person-0');
+ await expect(assignments.getByText('Scope GROUP',{exact:true})).toBeVisible();
+ await expect(assignments.getByText('Priority 0',{exact:true})).toBeVisible();
+ await expect(preview.getByText('Apps omitted 1 field.')).toBeVisible();
+ await expect(preview.getByText('App user assignments omitted 2 fields.')).toBeVisible();
+ await expect(preview.getByText('App group assignments omitted 1 field.')).toBeVisible();
+ const inventory=preview.getByRole('region',{name:'Okta groups and apps'});
+ await expect(inventory.getByText('Unsupported app mode.',{exact:false})).toHaveCount(2);
+ await expect(inventory.getByRole('row').filter({hasText:'00gEngineering'})).toContainText('Engineering <review>');
+ const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
+ for(const [width,theme] of views) {
+  await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:theme});await page.reload();
+  await expect(assignments.locator('tbody tr')).toHaveCount(15);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Okta review fits ${width}px`);
+  assert.ok(await assignments.evaluate(element=>element.scrollWidth<=element.clientWidth),`Assignment findings fit ${width}px`);
+  await assertAccessible(page,`Okta review at ${width}px in ${theme}`);
+  await page.screenshot({path:join(directory,`move-in-okta-preview-${width}-${theme}.png`),fullPage:true});
+ }
+ assert.equal(await outbox(app),mailBefore,'Okta staging sends no mail');
+ assert.deepEqual(errors,[],'no browser runtime errors');
 });
