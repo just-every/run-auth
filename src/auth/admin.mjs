@@ -40,6 +40,7 @@ import {workforceModel} from './workforce/routes.mjs';
 import {directoryModel} from './workforce/people/model.mjs';
 import {profileModel} from './profiles/routes.mjs';
 import {launcher} from './workforce/directory.mjs';
+import {browserLanguage,savedDisplayLanguage} from './display-language.mjs';
 import {emit,personSubject} from './events/store.mjs';
 import {eventsModel} from './events/routes.mjs';
 import {rerTrustModel} from './links/rer-trust.mjs';
@@ -125,7 +126,10 @@ export async function model(ctx,request,page='account') {
  if(page==='erasure'&&s.role==='owner'&&isAdmin)result.erasure=await erasureModel(ctx,request);
  result.organizations=await tenancyModel(ctx,request,s);
  result.launcher=await launcher(ctx,s.person_id);
- if(page==='account'){result.profile=await profileModel(ctx,s);result.refresh=await refreshInventory(ctx,request,s);}
+ if(page==='account'){
+  result.displayLanguage=await savedDisplayLanguage(ctx,s.person_id)??browserLanguage(ctx,request);
+  result.profile=await profileModel(ctx,s);result.refresh=await refreshInventory(ctx,request,s);
+ }
  if(page==='account'||page==='agents') {
   result.delegations=await (await delegationInventory(ctx,request)).json();
   const selected=new URL(request.url).searchParams.get('delegation');

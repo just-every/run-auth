@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 56; missing: 12; total: 105.
+Done: 37; partial: 57; missing: 11; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Done: 37; partial: 56; missing: 12; total: 105.
 | AUTH-ONBOARD-001 | New-hire activation before the start date | partial |
 | AUTH-TAP-001 | Temporary access pass | partial |
 | AUTH-EXPERIENCE-001 | Hosted and embedded identity journeys | partial |
-| AUTH-LOCALE-001 | End-user display languages | missing |
+| AUTH-LOCALE-001 | End-user display languages | partial |
 | AUTH-LAUNCHER-001 | Employee app launcher | partial |
 | AUTH-SWA-001 | Password-based app sign-in | partial |
 | AUTH-MFA-001 | Passkey-first multifactor policy | partial |

@@ -218,3 +218,144 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
 });
 
 test('docs pages support keyboard code scrolling and remain readable at desktop and mobile',docsJourney);
+
+test('web display language: Arabic passkey sign-in at 390 and Spanish preference across sessions', {timeout:90000}, async t=>{
+ const app=await openApp();let browser;
+ t.after(async()=>{await browser?.close();await app.close();});
+ await app.claim();
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ const context=await browser.newContext({locale:'en-US',viewport:{width:390,height:844}}),page=await context.newPage();
+ const cdp=await context.newCDPSession(page);
+ await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ const headers={origin:app.origin},post=(path,data)=>context.request.post(app.origin+path,{data,headers});
+ const savePath='/api/auth/profile/display-language';
+ const signIn=async name=>{
+  const verified=page.waitForResponse(response=>response.url().endsWith('/passkeys/authenticate/verify'));
+  await page.getByRole('button',{name}).click();
+  assert.equal((await verified).status(),200);
+  await expect(page).toHaveURL(app.origin+'/app');
+ };
+ const finishEmail=async(prefix='',button='Continue to Auth')=>{
+  await page.goto((await app.link(prefix)).href);
+  await page.getByRole('button',{name:button}).click();
+ };
+
+ // Unsupported browser languages fall through to the best supported range.
+ const negotiated=await app.get('/signin?lang=unsupported',{'accept-language':'fr-CA, ar;q=0.3, en;q=invalid, es-MX;q=0.8'});
+ assert.match(await negotiated.text(),/<html lang="es" dir="ltr">/);
+ assert.equal(negotiated.headers.has('set-cookie'),false);
+ assert.equal((await post(savePath,{language:'es'})).status(),401);
+
+ // Enroll through the real hosted email flow and the native browser authenticator.
+ await page.goto(app.origin+'/signin');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);
+ const requested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+ await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ assert.equal((await requested).status(),202);
+ await finishEmail();
+ await expect(page).toHaveURL(app.origin+'/setup');
+ await page.getByRole('checkbox').check();
+ await page.getByRole('button',{name:'Finish setup'}).click();
+ await expect(page).toHaveURL(app.origin+'/app');
+ await page.goto(app.origin+'/app/methods');
+ const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
+ await page.getByRole('button',{name:'Register a passkey'}).click();
+ assert.equal((await registered).status(),200);
+ await expect(page.getByText('1 registered',{exact:true})).toBeVisible();
+
+ const employer=await post('/api/auth/organizations/create',{name:'Second employer'});
+ assert.equal(employer.status(),201);
+ const prefix='/org/'+(await employer.json()).id;
+ const group=await post('/api/auth/groups/create',{name:'Handbook readers'});
+ assert.equal(group.status(),201);
+ const groupId=(await group.json()).id;
+ assert.equal((await post('/api/auth/groups/add',{groupId,email:app.vars.OWNER_EMAIL})).status(),200);
+ assert.equal((await post('/api/auth/bookmarks/create',{groupId,name:'Team handbook',url:'https://handbook.example.com/'})).status(),201);
+ await page.goto(app.origin+'/app');
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(page).toHaveURL(app.origin+'/signin');
+
+ // Switch before signing in, keeping the pending local destination intact.
+ await page.goto(app.origin+'/signin?returnTo=%2Fapp');
+ await page.getByRole('combobox',{name:'Display language'}).selectOption('ar');
+ await page.getByRole('button',{name:'Change language'}).click();
+ await expect(page.getByRole('heading',{name:'سجّل الدخول إلى Auth'})).toBeVisible();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await expect(page.locator('html')).toHaveCSS('direction','rtl');
+ assert.equal(new URL(page.url()).searchParams.get('returnTo'),'/app');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.ok((await page.locator('.signin-door').boundingBox()).x>195,'the door moves to the right edge');
+ await page.getByRole('link',{name:'الخصوصية'}).click();
+ await expect(page.getByRole('heading',{name:'الخصوصية'})).toBeVisible();
+ await page.getByRole('link',{name:'العودة إلى تسجيل الدخول'}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await page.goto(app.origin+'/signin?returnTo=%2Fapp');
+ await signIn('المتابعة باستخدام مفتاح مرور');
+
+ const arabicLauncher=page.getByRole('region',{name:'تطبيقاتك'});
+ await expect(arabicLauncher).toHaveCSS('direction','rtl');
+ await expect(arabicLauncher.getByText('Team handbook')).toBeVisible();
+ await expect(arabicLauncher.getByRole('link',{name:'فتح',exact:true})).toBeVisible();
+ assert.equal((await post(savePath,{language:'unsupported'})).status(),400);
+ assert.equal((await context.request.post(app.origin+savePath,{data:{language:'es'},headers:{origin:'https://other.example'}})).status(),403);
+ assert.equal((await post(prefix+savePath,{language:'ar'})).status(),401);
+
+ await page.getByRole('combobox',{name:'لغة العرض'}).selectOption('es');
+ await page.getByRole('button',{name:'حفظ اللغة'}).click();
+ await expect(page.getByRole('combobox',{name:'Idioma de la interfaz'})).toHaveValue('es');
+ const spanishLauncher=page.getByRole('region',{name:'Tus aplicaciones'});
+ await expect(spanishLauncher.getByRole('link',{name:'Abrir',exact:true})).toBeVisible();
+ await spanishLauncher.getByRole('button',{name:'Añadir a favoritas'}).click();
+ await expect(spanishLauncher.getByRole('button',{name:'Quitar de favoritas'})).toBeVisible();
+ await spanishLauncher.getByLabel('Buscar en tus aplicaciones').fill('no match');
+ await expect(spanishLauncher.getByText('No se encontraron aplicaciones.')).toBeVisible();
+
+ // A new passkey session restores Spanish with all prior cookies removed.
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ // The signed-out browser returns to its own preview.
+ await expect(page.getByRole('heading',{name:'سجّل الدخول إلى Auth'})).toBeVisible();
+ await context.clearCookies();
+ await page.goto(app.origin+'/signin');
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await signIn('Continue with a passkey');
+ await expect(page.getByRole('combobox',{name:'Idioma de la interfaz'})).toHaveValue('es');
+ await expect(spanishLauncher.getByRole('button',{name:'Quitar de favoritas'})).toBeVisible();
+ await page.goto(app.origin+'/signin?stepup=1');
+ await expect(page.locator('html')).toHaveAttribute('lang','es');
+
+ // The same email address has an independent membership at the second issuer.
+ await page.goto(app.origin+prefix+'/signin?returnTo=%2Fapp');
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await page.getByRole('combobox',{name:'Display language'}).selectOption('ar');
+ await page.getByRole('button',{name:'Change language'}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await page.getByLabel('البريد الإلكتروني').fill(app.vars.OWNER_EMAIL);
+ const secondRequest=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+ await page.getByRole('button',{name:'أرسل لي رابط تسجيل الدخول'}).click();
+ assert.equal((await secondRequest).status(),202);
+ await finishEmail(prefix,'المتابعة إلى Auth');
+ await expect(page).toHaveURL(app.origin+prefix+'/app');
+ await expect(page.getByRole('region',{name:'تطبيقاتك'})).toBeVisible();
+ await expect(page.getByText('Team handbook')).toHaveCount(0);
+ await page.getByRole('combobox',{name:'لغة العرض'}).selectOption('en');
+ await page.getByRole('button',{name:'حفظ اللغة'}).click();
+ await expect(page.getByRole('combobox',{name:'Display language'})).toHaveValue('en');
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await page.goto(app.origin+'/app');
+ await expect(page.getByRole('combobox',{name:'Idioma de la interfaz'})).toHaveValue('es');
+
+ // The authenticated email cooldown keeps its retry time in Spanish.
+ const emailPath='/auth/identity/email/request';
+ for(let i=0;i<4;i++)assert.equal((await post(emailPath,{email:app.vars.OWNER_EMAIL})).status(),202);
+ await page.goto(app.origin+'/signin?reproof=1');
+ await page.getByLabel('Correo electrónico',{exact:true}).fill(app.vars.OWNER_EMAIL);
+ const throttled=page.waitForResponse(response=>response.url().endsWith(emailPath));
+ await page.getByRole('button',{name:'Enviarme un enlace de inicio de sesión'}).click();
+ const limit=await throttled;
+ assert.equal(limit.status(),429);
+ const {retryAfter}=await limit.json();
+ const wait=new Intl.NumberFormat('es',{style:'unit',unit:'second',unitDisplay:'long'}).format(retryAfter);
+ await expect(page.getByRole('alert')).toContainText('Inténtalo de nuevo en '+wait);
+});

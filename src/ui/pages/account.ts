@@ -7,6 +7,7 @@ import { decisionsPanel } from './access-decisions.js'
 import { reviewsPanel } from './access-reviews.js'
 import type { AuthPageModel, AuthRecovery, AuthUser } from '../model.js'
 import { renderLauncher } from './company-apps.js'
+import { actionCopy, clientCopy, displayCopy, languageAttributes, languageSelect } from '../display-language.js'
 import { followupPanel } from './followup.js'
 import { profilePanels } from './profile.js'
 import { delegatedTasksPanel } from './delegation.js'
@@ -38,6 +39,12 @@ const recoveryCard = (recovery: AuthRecovery, currentUser: AuthUser, isAdmin: bo
   return `<div class="data-row"><div><strong>${escape(heading)}</strong><p>Requested ${escape(dateText(recovery.created_at ?? recovery.createdAt))}; available ${escape(dateText(recovery.ready_at ?? recovery.readyAt))}.</p>${approval}</div>${recoveryActions(recovery, currentUser, isAdmin, csrf)}</div>`
 }
 
+const languagePanel = (model: AuthPageModel): string => {
+  const language = model.displayLanguage ?? 'en'
+  const copy = displayCopy(language)
+  return `<section class="panel" ${languageAttributes(language)} aria-labelledby="account-language-label" data-action-copy="${clientCopy(language, [...actionCopy, 'invalid_display_language'])}"><form method="post" action="/api/auth/profile/display-language" data-auth-action data-reload="true">${csrfField(model.csrf)}<div class="field"><label id="account-language-label" for="account-language">${copy.language}</label><div class="language-controls">${languageSelect('account-language', language, 'language')}<button class="secondary-button" type="submit">${copy.saveLanguage}</button></div></div></form><div class="notice-panel" data-localized-status role="status" aria-live="polite"></div></section>`
+}
+
 export function renderAccountPage(model: AuthPageModel): string {
   const user = model.user ?? model.me ?? null
   if (!user) return '<section class="availability">Sign in to manage your account.</section>'
@@ -54,5 +61,5 @@ export function renderAccountPage(model: AuthPageModel): string {
   const adminStep = hasAdminRole(user) && !model.isAdmin
     ? '<div class="availability"><strong>Administrator access is paused.</strong><p>Sign in with a passkey to use administrator pages.</p></div>'
     : ''
-  return `${temporaryPassesPanel(model)}${recoveryCasesPanel(model)}${adminStep}${renderLauncher(model)}<section class="panel profile-panel"><div class="person-heading"><span class="initials">${escape(initials(user.name) || '•')}</span><div><h2 data-person-name>${escape(fullName(user))}</h2><p>${escape(user.email)}</p></div></div><div class="field-grid"><div class="field"><span class="form-label">Role</span><span class="field-value">${escape(safeRole(user.role))}</span></div><div class="field"><span class="form-label">This session used</span><span class="field-value">${methods.length ? escape(methods.join(', ')) : 'Not recorded'}</span></div></div></section>${notificationsPanel(model.notifications)}${profilePanels(model)}${refreshPanel(model)}${decisionsPanel(model)}${requestsPanel(model)}${reviewsPanel(model)}${followupPanel(model)}${delegatedTasksPanel(model)}<section class="panel row-panel"><div class="panel-header"><div><h2>Passkey recovery</h2><p>A recovery waits 72 hours unless another administrator approves it. Every active session is notified.</p></div>${recoveryControl}</div>${recoveriesContent}</section>`
+  return `${temporaryPassesPanel(model)}${recoveryCasesPanel(model)}${adminStep}${languagePanel(model)}${renderLauncher(model)}<section class="panel profile-panel"><div class="person-heading"><span class="initials">${escape(initials(user.name) || '•')}</span><div><h2 data-person-name>${escape(fullName(user))}</h2><p>${escape(user.email)}</p></div></div><div class="field-grid"><div class="field"><span class="form-label">Role</span><span class="field-value">${escape(safeRole(user.role))}</span></div><div class="field"><span class="form-label">This session used</span><span class="field-value">${methods.length ? escape(methods.join(', ')) : 'Not recorded'}</span></div></div></section>${notificationsPanel(model.notifications)}${profilePanels(model)}${refreshPanel(model)}${decisionsPanel(model)}${requestsPanel(model)}${reviewsPanel(model)}${followupPanel(model)}${delegatedTasksPanel(model)}<section class="panel row-panel"><div class="panel-header"><div><h2>Passkey recovery</h2><p>A recovery waits 72 hours unless another administrator approves it. Every active session is notified.</p></div>${recoveryControl}</div>${recoveriesContent}</section>`
 }

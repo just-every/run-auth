@@ -534,6 +534,12 @@
       "name": "0089_auth_signin_branding.sql",
       "sha256": "842d79b04fd8c3441a68eca7aa708e0dffba8113391d079c616e4cdd606ab734",
       "sql": "CREATE TABLE auth_signin_branding (\n singleton INTEGER PRIMARY KEY CHECK (singleton=1),\n revision TEXT NOT NULL,\n draft TEXT,\n published TEXT,\n -- SQL NULL means no rollback. The JSON null value represents stock Auth copy.\n previous TEXT\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0090_auth_display_language.sql",
+      "sha256": "aad5aa841898185454c6784c646b9ea4b890a3ac0f87e46642cd09f732bdf34f",
+      "sql": "CREATE TABLE auth_display_languages (\n person_id TEXT PRIMARY KEY NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n language TEXT NOT NULL CHECK (language IN ('en','es','ar'))\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

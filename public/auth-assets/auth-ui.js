@@ -6,9 +6,10 @@
     return organizationPrefix + url.pathname + url.search + url.hash
   }
   const root = document.documentElement
-  const statuses = () => Array.from(document.querySelectorAll('[data-auth-status]'))
-  const showStatus = (message, kind = 'info') => {
-    for (const status of statuses()) {
+  const signInCopy = JSON.parse(document.querySelector('[data-signin-copy]')?.dataset.signinCopy || 'null')
+  const showStatus = (message, kind = 'info', scope) => {
+    const statuses = scope ? scope.querySelectorAll('[data-localized-status]') : document.querySelectorAll('[data-auth-status]')
+    for (const status of statuses) {
       status.textContent = message
       status.dataset.kind = kind
       status.hidden = false
@@ -119,6 +120,18 @@
     admin_service_conflict: 'This service app or your authority changed. Refresh the page before trying again.',
     admin_service_not_found: 'This service app is no longer available. Refresh the page.',
   }
+  const localizedError = (copy, error) => {
+    if (!copy) return error instanceof Error ? error.message : 'Auth could not complete that request.'
+    if (Object.hasOwn(copy, error?.code)) {
+      const message = copy[error.code]
+      if (!message.includes('{wait}')) return message
+      if (!Number.isSafeInteger(error.retryAfter) || error.retryAfter <= 0) return copy.requestFailed
+      const wait = new Intl.NumberFormat(root.lang, { style: 'unit', unit: 'second', unitDisplay: 'long' }).format(error.retryAfter)
+      return message.replace('{wait}', wait)
+    }
+    if (['temporary_pass_unavailable', 'temporary_pass_target_refused', 'temporary_pass_target_changed', 'temporary_pass_authority_changed'].includes(error?.code)) return copy.temporaryPassRefused ?? copy.requestFailed
+    return copy.requestFailed
+  }
   const requestJSON = async (path, payload, accept) => {
     const response = await fetch(organizationPath(path), {
       method: 'POST',
@@ -131,7 +144,7 @@
     try { body = await response.json() } catch {}
     if (!response.ok) {
       const code = typeof body?.error === 'string' ? body.error : ''
-      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code })
+      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code, retryAfter: body?.retryAfter })
     }
     return body || {}
   }
@@ -206,9 +219,10 @@
     challenge: decodeBase64Url(options.challenge),
     allowCredentials: (options.allowCredentials || []).map(item => ({ ...item, id: decodeBase64Url(item.id) })),
   })
-  const passkeyError = error => {
-    if (error?.name === 'NotAllowedError') return 'The passkey request was canceled or no credential was selected.'
-    if (error?.name === 'NotSupportedError') return 'This browser does not support passkey sign-in.'
+  const passkeyError = (error, copy) => {
+    if (error?.name === 'NotAllowedError') return copy?.passkeyCanceled ?? 'The passkey request was canceled or no credential was selected.'
+    if (error?.name === 'NotSupportedError') return copy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.'
+    if (copy) return localizedError(copy, error)
     return error instanceof Error ? error.message : 'Auth could not complete the passkey request.'
   }
   const enrollPasskey = async button => {
@@ -235,11 +249,11 @@
   }
   const authenticatePasskey = async button => {
     if (!navigator.credentials?.get || !window.PublicKeyCredential) {
-      showStatus('This browser does not support passkey sign-in.', 'error')
+      showStatus(signInCopy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.', 'error')
       return
     }
     button.disabled = true
-    showStatus('Waiting for your passkey…')
+    showStatus(signInCopy?.waiting ?? 'Waiting for your passkey…')
     try {
       const returnTo = localPath(button.dataset.returnTo)
       const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo })
@@ -250,13 +264,18 @@
         transaction: started.transaction,
       })
       if (result.reproof) {
-        showStatus('A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
+        showStatus(signInCopy?.reproof ?? 'A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
         button.disabled = false
         return
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey.' + (button.hasAttribute('data-country-passkey') ? '' : ' You can also request an email link.') : passkeyError(error), 'error')
+      const message = button.hasAttribute('data-country-passkey') && error?.code === 'invalid_passkey'
+        ? signInCopy?.invalidCountryPasskey ?? 'That passkey cannot sign in. Try another registered passkey.'
+        : !signInCopy && error?.code === 'invalid_passkey'
+          ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.'
+          : passkeyError(error, signInCopy)
+      showStatus(message, 'error')
       button.disabled = false
     }
   }
@@ -558,6 +577,9 @@
     if (!form) return
     event.preventDefault()
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return
+    const scope = form.closest('[data-action-copy]')
+    const copy = scope ? JSON.parse(scope.dataset.actionCopy) : signInCopy
+    const status = (message, kind) => showStatus(message, kind, scope)
     const submitter = event.submitter
     if (submitter) submitter.disabled = true
     if (form.hasAttribute('data-ssh-options')) {
@@ -603,7 +625,7 @@
       payload.timeoutMs = Number(payload.timeoutMs)
       payload.failClosed = payload.failClosed !== 'false'
     }
-    showStatus('Sending request…')
+    status(copy?.sending ?? 'Sending request…')
     try {
       if (form.hasAttribute('data-admin-service-create')) {
         payload.scopes = new FormData(form).getAll('scopes')
@@ -693,7 +715,7 @@
       }
       const isEmailRequest = form.hasAttribute('data-email-request')
       if (isEmailRequest) {
-        showStatus(result.message || 'If this address can sign in, a link has been sent.', 'success')
+        status(copy?.emailSent ?? (result.message || 'If this address can sign in, a link has been sent.'), 'success')
         form.reset()
         if (submitter) submitter.disabled = false
         return
@@ -703,7 +725,7 @@
         return
       }
       if (form.dataset.reload === 'true') {
-        showStatus('Request completed. Refreshing current data…', 'success')
+        status(copy?.refreshing ?? 'Request completed. Refreshing current data…', 'success')
         window.setTimeout(() => window.location.reload(), 350)
         return
       }
@@ -715,7 +737,7 @@
         document.querySelector('[data-ssh-options] button').focus()
       }
       if (['local_email_step_up_required', 'person_already_exists'].includes(error?.code)) form.closest('dialog')?.close()
-      showStatus(form.hasAttribute('data-ssh-issue') && error?.code === 'invalid_challenge' ? 'The verification command expired or was already used. Prepare a new command.' : error instanceof Error ? error.message : 'Auth could not complete that request.', 'error')
+      status(form.hasAttribute('data-ssh-issue') && error?.code === 'invalid_challenge' ? 'The verification command expired or was already used. Prepare a new command.' : localizedError(copy, error), 'error')
       if (submitter) submitter.disabled = false
     }
   })
@@ -746,6 +768,11 @@
 
   const launcher = document.querySelector('[data-launcher]')
   if (launcher) {
+    const dates = launcher.querySelectorAll('time[datetime] > bdi')
+    if (dates.length) {
+      const format = new Intl.DateTimeFormat(launcher.lang, { dateStyle: 'medium', timeStyle: 'long' })
+      for (const date of dates) date.textContent = format.format(new Date(date.parentElement.dateTime))
+    }
     const search = launcher.querySelector('[data-launcher-search]'), filter = launcher.querySelector('[data-launcher-filter]')
     const update = () => {
       const tiles = [...launcher.querySelectorAll('[data-launcher-tile]')]

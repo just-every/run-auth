@@ -62,6 +62,7 @@ import {rememberIssuer} from './links/grant-map.mjs';
 import {isTrustAction,trustAction} from './links/rer-trust.mjs';
 import {samlRoute,isSamlPath} from './saml/routes.mjs';
 import {isWorkforceAction,workforceAction,workforceRead,WORKFORCE_READS} from './workforce/routes.mjs';
+import {saveDisplayLanguage,signInLanguage} from './display-language.mjs';
 import {isProfileAction,profileAction,profileRead,PROFILE_READS} from './profiles/routes.mjs';
 import {isDirectoryAction,directoryAction,directoryRead,DIRECTORY_READS} from './workforce/people/routes.mjs';
 import {isEventsAction,eventsAction,eventsRead,EVENTS_READ} from './events/routes.mjs';
@@ -213,6 +214,7 @@ function scopedRuntime(options) {
      if(action==='/signout-everywhere')return await signOutEverywhere(ctx,request);
      if(isAppAction(action))return await appAction(ctx,request,action,data);
      if(isTrustAction(action))return await trustAction(ctx,request,action,data);
+     if(action==='/profile/display-language')return await saveDisplayLanguage(ctx,request,data);
      if(isProfileAction(action))return await profileAction(ctx,request,action,data,{upstreams});
      if(isHrFeedAction(action))return await hrFeedAction(ctx,request,action,data);
      if(isDirectoryAction(action))return await directoryAction(ctx,request,action,data,{notify:sendInvitation});
@@ -228,7 +230,7 @@ function scopedRuntime(options) {
   } catch(error) {
    if(!(error instanceof AuthError))throw error;
    if(path==='/auth/identity/onboarding'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return activationError(error);
-   if(path==='/auth/identity/email/confirm'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return confirmationError(ctx,error);
+   if(path==='/auth/identity/email/confirm'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return await confirmationError(ctx,request,error);
    if(error.message==='email_rate_limited')return json({error:error.message,retryAfter:error.retryAfter,message:`Too many email confirmation requests. Try again in ${Math.ceil(error.retryAfter/60)} minute${error.retryAfter<=60?'':'s'}. Your current email confirmation is not extended.`},429,{'retry-after':String(error.retryAfter)});
    if(error.message==='email_delivery_failed')return json({error:error.message,message:'Auth could not send your confirmation email. Try again later or contact your administrator. Your current email confirmation is not extended.'},503);
    if(path==='/oidc/authorize'||path==='/oidc/authorize/resume'||path===END_SESSION)return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Auth request could not continue</title><h1>Auth request could not continue</h1><p>${error.message==='hook_timeout'?'An inline sign-in hook timed out. Try signing in again.':error.message==='hook_refused'?'Your employer’s inline hook refused sign-in.':'Check the app and its sign-in address.'}</p></html>`,{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
@@ -251,6 +253,7 @@ export function createAuthRuntime(options) {
  return {context:root,
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
   async signInBranding(request){return publishedSignInBranding((await select(request)).ctx);},
+  async signInLanguage(request){const selected=await select(request);return signInLanguage(await resolveProviders(selected.ctx),selected.request);},
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
  };

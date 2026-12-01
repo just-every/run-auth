@@ -368,6 +368,7 @@ export interface AuthPageModel {
   inlineHooks?: { points: string[]; hooks: { id: string; point: string; url: string; appId: string | null; clientId: string | null; allowedFields: string[]; timeoutMs: number; failClosed: boolean; status: string }[] }
   workforce?: WorkforceModel
   events?: { types: string[]; subscriptions: Array<{ id: string; url: string; types: string[]; createdAt: number; status: string; deliveries: Record<string, number> }> }
+  displayLanguage?: import('../auth/display-language.mjs').DisplayLanguage
   launcher?: LauncherApp[]
 }
 
@@ -401,6 +402,9 @@ type SignInBranding = import('../auth/index.mjs').SignInBranding
 
 export interface SignInPageModel {
   passkeyOnly?: boolean
+  language?: import('../auth/display-language.mjs').DisplayLanguage
+  reproof?: string
+  stepup?: string
   issuer?: string
   returnTo?: string
   notice?: string | null

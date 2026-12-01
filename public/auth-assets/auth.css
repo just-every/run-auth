@@ -82,6 +82,7 @@ select:not([multiple],[size]:not([size="1"])) {
   background-position: right 20px center, right 14px center;
   background-size: 6px 6px;
 }
+:dir(rtl) select:not([multiple],[size]:not([size="1"])) { background-position: left 14px center, left 20px center; }
 select:not([multiple],[size]:not([size="1"])):focus-visible { --rer-select-ink: var(--rer-text); }
 select:not([multiple],[size]:not([size="1"])):disabled { --rer-select-ink: color-mix(in srgb, var(--rer-muted) 55%, transparent); }
 .field { display: grid; gap: 8px; min-width: 0; }
@@ -183,3 +184,6 @@ select:not([multiple],[size]:not([size="1"])):disabled { --rer-select-ink: color
   .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
   .dialog-actions .primary-button { width: 100%; }
 }
+
+.notice-panel[data-localized-status]:not(:empty) { margin-block-start: 12px; }
+.notice-panel[data-localized-status]:empty { display: none; }

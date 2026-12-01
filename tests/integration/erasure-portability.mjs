@@ -58,6 +58,8 @@ export async function erasurePortability(t) {
  const workerEmail='worker@northwind.example.com';
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
  const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));await register(runtime,factor.cookie);
+ await command('profile/display-language',{language:'es'});
+ assert.equal((await app.post('/api/auth/profile/display-language',{language:'ar'},factor.cookie)).status,200);
  const previous={name:'Northwind',welcome:'Welcome to Northwind.'};
  const published={name:'Northwind and Partners',welcome:'Welcome to the Northwind team.'};
  const draft={name:'Private brand preview',welcome:'Welcome to the preview.'};
@@ -104,7 +106,11 @@ export async function erasurePortability(t) {
  await app.pause();await cli(['export','--output','exports/after-erasure.rer']);
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
  let before,after;
- for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer')))if(record.kind==='manifest')before=record;
+ const beforeLanguages=[];
+ for await(const record of fileRecords(join(app.directory,'exports/before-erasure.rer'))) {
+  if(record.kind==='manifest')before=record;
+  if(record.kind==='part')beforeLanguages.push(...record.items.filter(item=>item.kind==='row'&&item.table==='auth_display_languages').map(item=>item.row));
+ }
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
  const archivedBranding=archived.find(item=>item.kind==='row'&&item.table==='auth_signin_branding')?.row;
@@ -121,6 +127,8 @@ export async function erasurePortability(t) {
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
  assert.ok(after.excludedTables.includes('auth_ssh_ca'),'the SSH CA key stays with its installation');
  assert.deepEqual(archived.filter(item=>item.table==='auth_ssh_targets').map(item=>item.row),[{id:sshTarget.id,name:sshName,group_id:sshGroup.id}]);
+ assert.deepEqual(beforeLanguages.sort((a,b)=>a.language.localeCompare(b.language)),[{person_id:worker.id,language:'ar'},{person_id:ownerId,language:'es'}]);
+ assert.deepEqual(archived.filter(item=>item.kind==='row'&&item.table==='auth_display_languages').map(item=>item.row),[{person_id:ownerId,language:'es'}],'the archive retains only the surviving member’s language');
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
