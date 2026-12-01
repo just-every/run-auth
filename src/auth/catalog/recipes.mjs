@@ -83,7 +83,8 @@ function scimEndpoint(value) {const v=String(value||'').trim();if(!/^https:\/\/s
 
 export const recipe=id=>RECIPES.find(r=>r.id===id)??fail('unknown_recipe',404);
 // What a person reads in the catalog: everything but the builder functions.
-export const catalog=(now=Date.now())=>RECIPES.map(({saml,provisioning,verifiedAt=null,...r})=>{
+export const catalog=(now=Date.now())=>RECIPES.map(({saml,provisioning,verifiedAt:recordedAt,...r})=>{
+ const verifiedAt=Number.isSafeInteger(recordedAt)&&recordedAt>=0&&recordedAt<=now?recordedAt:null;
  const verificationExpiresAt=verifiedAt===null?null:verifiedAt+90*DAY;
  const verificationStatus=verificationExpiresAt===null?'Unverified':now>verificationExpiresAt?'Stale':'Verified';
  return {...r,

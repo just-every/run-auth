@@ -24,7 +24,7 @@ export function Catalog() {
                 <div>
                   <dt>Last verified</dt>
                   <dd>
-                    <strong data-verification-expires-at={expiresAt}>{recipe.verificationStatus}</strong>
+                    <strong data-verification-expires-at={expiresAt}>{expiresAt === undefined ? recipe.verificationStatus : 'Verification recorded'}</strong>
                     {date && <> · <time dateTime={date}>{date}</time></>}
                   </dd>
                 </div>
@@ -33,10 +33,7 @@ export function Catalog() {
           )
         })}
       </ul>
-      {hasVerified && <>
-        <noscript><p>Verification statuses reflect the date this catalog was built. A recipe is stale more than 90 days after its last verification.</p></noscript>
-        <script src="/auth-assets/catalog-status.js" defer />
-      </>}
+      {hasVerified && <script src="/auth-assets/catalog-status.js" defer />}
     </SiteFrame>
   )
 }
