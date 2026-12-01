@@ -1,3 +1,4 @@
+import {devicesModel} from './devices/routes.mjs';
 import {factorsModel} from './factors/routes.mjs';
 import {signInBrandingModel} from './signin-branding.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
@@ -89,7 +90,14 @@ export async function model(ctx,request,page='account') {
  }
  if(page==='account'||page==='activity'&&isAdmin){result.decisions=await decisionsModel(ctx,s);result.reviews=await reviewsModel(ctx,s);result.requests={...await (await requestsRead(ctx,request)).json(),canManage:isAdmin,meId:s.person_id,people:isAdmin?result.people:[],adminApps:isAdmin?await all(ctx,'SELECT id,name FROM auth_apps WHERE disabled_at IS NULL'):[]};}
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
- if(page==='methods')result.factors=await factorsModel(ctx,s);
+ if(page==='methods'){
+  result.factors=await factorsModel(ctx,s);
+  result.devices=await devicesModel(ctx,s);
+  const params=new URL(request.url).searchParams;
+  result.deviceTrustRequired=params.get('deviceTrust')==='required';
+  const next=params.get('continueApp');
+  if(result.deviceTrustRequired&&next&&/^\/oidc\/authorize\/resume\?transaction=[A-Za-z0-9_-]+$/.test(next))result.deviceTrustContinue=next;
+ }
  if(page==='ssh')result.ssh=await sshModel(ctx,s);
  if(page==='methods'&&result.isAdmin){
   result.delivery=await deliveryModel(ctx);

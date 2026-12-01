@@ -540,6 +540,12 @@
       "name": "0090_auth_display_language.sql",
       "sha256": "aad5aa841898185454c6784c646b9ea4b890a3ac0f87e46642cd09f732bdf34f",
       "sql": "CREATE TABLE auth_display_languages (\n person_id TEXT PRIMARY KEY NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n language TEXT NOT NULL CHECK (language IN ('en','es','ar'))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0091_auth_device_trust.sql",
+      "sha256": "c4f373d09a53da4d3f0b7f2348189dd6122b07194570a6219577ef145f76ed2a",
+      "sql": "CREATE TABLE auth_linux_devices (\n id TEXT PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n public_key TEXT NOT NULL,\n label TEXT NOT NULL,\n session_id TEXT,\n pairing_id TEXT,\n paired_at INTEGER NOT NULL,\n last_issued_at INTEGER,\n checked_at INTEGER,\n revoked_at INTEGER\n);\nCREATE INDEX auth_linux_devices_person ON auth_linux_devices(person_id, session_id);\n\nCREATE TABLE auth_oidc_device_policies (\n app_id TEXT PRIMARY KEY REFERENCES auth_oidc_clients(app_id) ON DELETE CASCADE,\n max_age_seconds INTEGER NOT NULL CHECK(max_age_seconds BETWEEN 5 AND 900)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

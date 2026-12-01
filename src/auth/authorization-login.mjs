@@ -38,3 +38,18 @@ export async function authorizationLogin(ctx,request) {
 }
 
 export const completedAuthorizationLogin=ctx=>cookie(ctx,loginCookie(ctx),'',0);
+
+// The passkey created a new session. Let that same browser pair its device,
+// then resume the same authorization with the original, still-bound proof.
+export async function continueAfterDevice(ctx,s,login) {
+ const remaining=login.expiresAt-ctx.now();
+ if(remaining<=0)fail('invalid_challenge');
+ const browser=random();
+ const transaction=await challenge(ctx,'authorize-login',s.person_id,await hash(browser),{...login,deviceSessionId:s.id},remaining);
+ const continuation='/oidc/authorize/resume?transaction='+encodeURIComponent(transaction);
+ return new Response(null,{status:303,headers:{
+  location:'/app/methods?deviceTrust=required&continueApp='+encodeURIComponent(continuation),
+  'set-cookie':cookie(ctx,loginCookie(ctx),browser,Math.ceil(remaining/1000)),
+  'cache-control':'no-store','referrer-policy':'no-referrer',
+ }});
+}

@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 57; missing: 11; total: 105.
+Done: 37; partial: 58; missing: 10; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Done: 37; partial: 57; missing: 11; total: 105.
 | AUTH-FEDERATION-001 | Generic upstream federation | partial |
 | AUTH-SOCIAL-001 | Controlled external identity sign-in | partial |
 | AUTH-LEGACY-001 | LDAP, Active Directory and RADIUS access | missing |
-| AUTH-DEVICE-001 | Device identity and trust | missing |
+| AUTH-DEVICE-001 | Device identity and trust | partial |
 | AUTH-DESKTOP-001 | Sign in to the computer with company identity | missing |
 | AUTH-GATEWAY-001 | On-premises web apps through an access gateway | partial |
 | AUTH-PRIVILEGED-001 | Server and SSH access without standing keys | partial |

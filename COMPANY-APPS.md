@@ -44,6 +44,17 @@ Under **Sign-in methods**, an administrator can save a **New-country passkey che
 Auth uses the country Cloudflare attaches to the browser request. For a request with no country, choose **Require a fresh passkey**, **Allow**, or **Deny**. This setting also applies on local installations without country metadata. Find the signal, country, source, and result in **Activity** by filtering for `oidc_country_decision`.
 
 Installation archives carry the Activity records. A restored installation starts with the rule off and an empty country history. Save the rule again to resume checks.
+### Linux device trust
+
+An administrator can open **Linux device trust** on a company OIDC app and select **Required**. The default maximum check-in age is five minutes. Set this for each app that needs the policy. Employees still need an assignment.
+
+1. In the browser you use for company apps, open **Sign-in methods** and confirm your work email and passkey. Download the Linux connector and select **Start Linux enrollment**.
+2. On that Linux device, run the displayed command with Node.js 22 or later. Paste the connector response into Auth, name the device and select **Pair Linux device**.
+3. Run the `watch` command shown under the paired device and keep it running while using protected apps. It checks in every 30 seconds by default. For a shorter app window, add a shorter interval in seconds at the end of the command. Keep the Linux device's clock synchronized.
+
+Pair again after starting a new Auth session, including after sign-out or session expiration. After pairing succeeds, replace the old `watch` command with the new one shown under the device. Employees can remove their own device in **Sign-in methods**. Administrators can revoke devices for lower-ranked accounts there. Activity records pairing, removal, revocation, policy changes and refused launches. A revoked connector key cannot pair again. If a device needs replacing after revocation, contact the administrator before enrolling with a new connector key.
+
+The connector stores a per-issuer software key in a private file under `$XDG_STATE_HOME/run-auth-device` or `~/.local/state/run-auth-device`. It proves possession of that key through signed check-ins. Hardware-backed identity and device posture are outside this policy. Auth blocks new authorization, code redemption and UserInfo when trust is unavailable. Requiring device trust ends the app's offline grants. The relying party controls its own existing sessions. A `rer export` archive keeps the app's policy and check-in window. Device pairings are installation-local and employees pair again after import.
 
 ## SCIM 2.0 provisioning
 

@@ -1,5 +1,6 @@
 import {trustedCountry} from './factors/country.mjs';
 import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factors/network-zones.mjs';
+import {DEVICES,deviceAction,devicesRead} from './devices/routes.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
 import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
@@ -126,6 +127,7 @@ function scopedRuntime(options) {
     if(path===FOLLOWUP_READ)return await followupRead(ctx,request);
     if(ERASURE_READS.includes(path))return await erasureRead(ctx,request,path);
     if(ROLE_READS.includes(path))return await roleRead(ctx,request,path);
+    if(path===DEVICES)return await devicesRead(ctx,request);
     if(path==='/api/auth/factors')return await factorsRead(ctx,request);
     if(path==='/api/auth/refresh')return json(await refreshInventory(ctx,request));
     if(path==='/api/auth/resource-apis')return await grantRead(ctx,request,path);
@@ -160,6 +162,7 @@ function scopedRuntime(options) {
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
     if(path===NETWORK_ZONE_PATH+'/preview'||path===NETWORK_ZONE_PATH+'/publish')return await networkZoneAction(ctx,request,data,path.endsWith('/publish'));
+    if(path.startsWith(DEVICES+'/'))return await deviceAction(ctx,request,path.slice(DEVICES.length),data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);

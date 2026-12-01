@@ -71,6 +71,14 @@ export async function erasurePortability(t) {
  // service is a test edge. Neither the old nor replacement secret is portable.
  const {scimServer}=await import('../auth/scim-server.mjs'),edge=await scimServer(t,'synthetic-auth-20');
  const company=await command('company-apps/create',{name:'Archive credential custody',entityId:'https://archive.example.com',acsUrl:'https://archive.example.com/acs'},201);
+ const oidc=await command('oidc-apps/create',{name:'Portable device policy',authMethod:'none',redirectUris:app.origin+'/callback'},201);
+ await command('devices/policy',{appId:oidc.id,enabled:true,maxAgeSeconds:125});
+ const {issuer,pairing}=await command('devices/pair/start',{});
+ const connector=join(root,'public/auth-assets/linux-device.mjs');
+ const {stdout}=await execute(process.execPath,[connector,'pair',issuer,pairing],{
+  env:{...commandEnv,XDG_STATE_HOME:join(app.directory,'device-state')},
+ });
+ await command('devices/pair/finish',{label:'Local archive test laptop',pairing,response:stdout.trim()},201);
  await command('provisioning/connect',{appId:company.id,baseUrl:edge.url+'/scim/v2',token:'synthetic-auth-20'},201);
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
@@ -129,6 +137,8 @@ export async function erasurePortability(t) {
  assert.deepEqual(archived.filter(item=>item.table==='auth_ssh_targets').map(item=>item.row),[{id:sshTarget.id,name:sshName,group_id:sshGroup.id}]);
  assert.deepEqual(beforeLanguages.sort((a,b)=>a.language.localeCompare(b.language)),[{person_id:worker.id,language:'ar'},{person_id:ownerId,language:'es'}]);
  assert.deepEqual(archived.filter(item=>item.kind==='row'&&item.table==='auth_display_languages').map(item=>item.row),[{person_id:ownerId,language:'es'}],'the archive retains only the surviving member’s language');
+ assert.ok(after.excludedTables.includes('auth_linux_devices'),'the archive reports its local pairing exclusion');
+ assert.deepEqual(archived.filter(item=>item.table==='auth_oidc_device_policies').map(item=>item.row),[{app_id:oidc.id,max_age_seconds:125}]);
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -148,6 +158,10 @@ export async function erasurePortability(t) {
  await command('signin-branding/rollback',{revision:archivedRevision});
  const rolledBack=await (await app.get('/signin')).text();
  assert.ok(rolledBack.includes(previous.name)&&rolledBack.includes(previous.welcome)&&!rolledBack.includes(published.name));
+ const restoredApps=await (await app.get('/api/auth/company-apps',{cookie:cookieOf(confirmed)})).json();
+ assert.equal(restoredApps.companyApps.find(app=>app.id===oidc.id).oidc.deviceMaxAgeSeconds,125);
+ const restoredDevices=await (await app.get('/api/auth/devices',{cookie:cookieOf(confirmed)})).json();
+ assert.deepEqual(restoredDevices.devices,[],'device trust requires re-enrollment after import');
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  const sshRestored=await sshModel();

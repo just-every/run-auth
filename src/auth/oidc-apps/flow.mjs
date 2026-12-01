@@ -1,6 +1,7 @@
 import {countryDecision,countryDecisionAudit,countryHistoryWrite} from '../factors/country.mjs';
 import {checkNetworkZone,networkZoneCurrent,networkZoneGuard,recordZoneIssuance} from '../factors/network-zones.mjs';
 import {endFamily} from '../tokens/lifecycle.mjs';
+import {devicePolicy,deviceTrusted,deviceTrustGuard} from '../devices/trust.mjs';
 import {factorAssurance,factorPolicyGuard,factorMethods} from '../factors/policy.mjs';
 import {appAccess,appAccessGuard} from '../onboarding/gate.mjs';
 import {offlineAuthorization,profileFor} from '../tokens/consent.mjs';
@@ -13,7 +14,7 @@ import {recheckIssuance} from '../hooks/fences.mjs';
 // and the implicit and hybrid flows only for an app that opted in.
 import {random,hash,one,run,session,json,fail,audit,auditDetail,b64,utf8,EMAIL_MAX_AGE,AuthError} from '../core.mjs';
 import {signToken,TOKEN_SECONDS} from '../keys.mjs';
-import {beginAuthorizationLogin} from '../authorization-login.mjs';
+import {beginAuthorizationLogin,continueAfterDevice} from '../authorization-login.mjs';
 import {assignment} from '../workforce/directory.mjs';
 import {SCOPES,LEGACY_TYPES,authenticate,subjectFor,claimsFor,namedClient} from './clients.mjs';
 
@@ -31,7 +32,7 @@ function respond(ctx,uri,mode,params) {
 async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToken,grantSid}) {
  const proof=await one(ctx,'SELECT verified_at FROM auth_emails WHERE person_id=?',s.person_id);
  const assigned=await assignment(ctx,client.app_id,s.person_id);
- if(!await factorAssurance(ctx,s,client.app_id)||!await appAccess(ctx,s)||!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||!assigned)return null;
+ if(!await deviceTrusted(ctx,s,client.app_id)||!await factorAssurance(ctx,s,client.app_id)||!await appAccess(ctx,s)||!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||!assigned)return null;
  const sub=await subjectFor(ctx,client,s.person_id),alg=client.id_token_alg,out={};
  const expiresAt=Math.min(Math.floor(ctx.now()/1000)+TOKEN_SECONDS,Math.floor(s.expires_at/1000),Math.floor((proof.verified_at+EMAIL_MAX_AGE)/1000));
  if(expiresAt<=Math.floor(ctx.now()/1000))return null;
@@ -46,12 +47,15 @@ async function tokens(ctx,client,s,{scopes,nonce,code,withIdToken,withAccessToke
   out.id_token=await signToken(ctx,claims,{alg,expiresAt:Math.floor(ctx.now()/1000)+TOKEN_SECONDS});
  }
  await recheckIssuance(ctx,s,{appId:client.app_id,appVersion:client.app_version,mappingVersion:client.mapping_version,assignmentRole:assigned.role});
+ if(!await deviceTrusted(ctx,s,client.app_id))return null;
  return out;
 }
 
 function recordOidcIssuance(ctx,s,client,event,revision,country) {
- return recordZoneIssuance(ctx,s,client.app_id,event,revision,guard=>ctx.db.prepare(`INSERT OR IGNORE INTO auth_oidc_sessions(session_id,client_id,created_at)
-  SELECT ?,?,? WHERE ${guard.clause}`).bind(s.id,client.client_id,ctx.now(),...guard.args),country?.guard, country&&((guard)=>countryHistoryWrite(ctx,s,country,guard.clause,guard.args)));
+ const device=deviceTrustGuard(ctx,s,client.app_id);
+ const guard=country?{clause:`(${country.guard.clause}) AND (${device.clause})`,args:[...country.guard.args,...device.args]}:device;
+ return recordZoneIssuance(ctx,s,client.app_id,event,revision,commit=>ctx.db.prepare(`INSERT OR IGNORE INTO auth_oidc_sessions(session_id,client_id,created_at)
+  SELECT ?,?,? WHERE ${commit.clause}`).bind(s.id,client.client_id,ctx.now(),...commit.args),guard,country&&(commit=>countryHistoryWrite(ctx,s,country,commit.clause,commit.args)));
 }
 
 export async function genericAuthorize(ctx,request,login,client) {
@@ -79,6 +83,7 @@ export async function genericAuthorize(ctx,request,login,client) {
  const prompts=(q.get('prompt')||'').split(' ').filter(Boolean),age=q.get('max_age');
  if((prompts.includes('none')&&prompts.length!==1)||(age!==null&&!/^\d+$/.test(age)))return error('invalid_request');
  const s=await session(ctx,request),maxAge=age===null?null:Number(age);
+ if(login?.deviceSessionId&&login.deviceSessionId!==s?.id)return error('access_denied');
  if(login?.countryStepUp&&login.countryStepUp.personId!==s?.person_id)return error('access_denied');
  const fresh=s&&login&&s.id!==login.previousSessionId&&s.created_at>=login.startedAt;
  const tooOld=s&&maxAge!==null&&Math.floor(ctx.now()/1000)-Math.floor(s.created_at/1000)>maxAge;
@@ -99,20 +104,27 @@ export async function genericAuthorize(ctx,request,login,client) {
   return beginAuthorizationLogin(ctx,request,s,false,country.stepUp);
  }
  if(!await factorAssurance(ctx,s,client.app_id))return error('interaction_required');
+ if(!await deviceTrusted(ctx,s,client.app_id)) {
+  await audit(ctx,s.person_id,'oidc_device_trust_refused',client.app_id);
+  if(country.result==='passkey_verified')return continueAfterDevice(ctx,s,login);
+  return respond(ctx,uri,mode,{error:'access_denied',error_description:'Open Sign-in methods in Auth and pair or check in your Linux device in this browser.',state});
+ }
  if(scopes.includes('offline_access'))return offlineAuthorization(ctx,request,s,client,login,country,zoneGate);
  let code;
  if(type.includes('code')) {
   code=random();
-  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id);
-  const insert=ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${country.guard.clause} AND ${zoneGate.clause}`).bind(await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...country.guard.args,...zoneGate.args);
+  const gate=appAccessGuard(ctx,s),factorGate=factorPolicyGuard(ctx,s,client.app_id),deviceGate=deviceTrustGuard(ctx,s,client.app_id);
+  const insert=ctx.db.prepare(`INSERT INTO auth_oidc_codes(code_hash,client_id,person_id,session_id,redirect_uri,challenge,nonce,scopes,expires_at) SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate.clause} AND ${factorGate.clause} AND ${country.guard.clause} AND ${zoneGate.clause} AND ${deviceGate.clause}`).bind(await hash(code),client.client_id,s.person_id,s.id,uri,challenge,nonce,JSON.stringify(scopes),ctx.now()+CODE_LIFETIME,...gate.args,...factorGate.args,...country.guard.args,...zoneGate.args,...deviceGate.args);
   const history=front?[]:countryHistoryWrite(ctx,s,country,'changes()=1');
   const inserted=history.length?(await ctx.db.batch([insert,...history]))[0]:await insert.run();
   if(!inserted.meta.changes)return error('access_denied');
  }
  const issued=front?await tokens(ctx,client,s,{scopes,nonce,code,withIdToken:type.includes('id_token'),withAccessToken:type.split(' ').includes('token')}):{};
  if(!issued)return error('access_denied');
+ const deviceGate=deviceTrustGuard(ctx,s,client.app_id);
+ const countryAndDevice={clause:`(${country.guard.clause}) AND (${deviceGate.clause})`,args:[...country.guard.args,...deviceGate.args]};
  const recorded=front?await recordOidcIssuance(ctx,s,client,'oidc_authorized',zone.revision,country)
-  :await recordZoneIssuance(ctx,s,client.app_id,'oidc_authorized',zone.revision,undefined,country.guard);
+  :await recordZoneIssuance(ctx,s,client.app_id,'oidc_authorized',zone.revision,undefined,countryAndDevice);
  if(!recorded)return error('access_denied');
  if(country.detail)await countryDecisionAudit(ctx,s,client.app_id,country);
  return respond(ctx,uri,mode,{code,...issued,state});

@@ -127,6 +127,23 @@ export async function refreshLifecycle(t) {
  r.now+=2500;assert.equal((await rawRefresh(absolute.sdk.getTokens().refresh_token)).status,400,'absolute expiry never slides');assert.equal((await check(absolute.sdk.getTokens().access_token)).status,401);
  r.tick=()=>{r.now=Date.now();};r.tick();await profile();
  const adminEnded=await connect({deviceName:'Administrator inventory'});assert.ok((await inventory(r.owner.cookie,'?refreshAdmin=1')).some(g=>g.id===adminEnded.tokens.grant_id));const emailAt=r.now;r.now+=660000;await command('refresh/revoke',{id:adminEnded.tokens.grant_id},403);r.now=emailAt;assert.equal((await check(adminEnded.tokens.access_token)).status,200);await command('refresh/revoke',{id:adminEnded.tokens.grant_id});assert.equal((await check(adminEnded.tokens.access_token)).status,401);
+ const beforeDevicePolicy=await connect({deviceName:'Existing offline tablet'});
+ assert.equal((await check(beforeDevicePolicy.tokens.access_token)).status,200);
+ const awaitingConsent=new URL((await (await make()).authorization({
+  resource:'https://native.example.com/documents',scopes:['read'],deviceName:'Pending offline tablet',
+ })).url);
+ const devicePending=await r.call(awaitingConsent.pathname+awaitingConsent.search,{cookie:r.ada});
+ const devicePendingId=new URL(devicePending.headers.get('location'),r.origin).searchParams.get('refreshConsent');
+ assert.ok(devicePendingId);
+ await command('devices/policy',{appId:app.id,enabled:true});
+ assert.equal((await check(beforeDevicePolicy.tokens.access_token)).status,401);
+ assert.equal((await rawRefresh(beforeDevicePolicy.tokens.refresh_token)).status,400);
+ const hiddenConsent=await (await r.call('/api/auth/refresh?refreshConsent='+devicePendingId,{cookie:r.ada})).json();
+ assert.equal(hiddenConsent.consent,null);
+ await command('refresh/consent',{id:devicePendingId,decision:'approve'},409,r.ada);
+ await command('devices/policy',{appId:app.id,enabled:false});
+ assert.equal((await rawRefresh(beforeDevicePolicy.tokens.refresh_token)).status,400);
+ await command('refresh/consent',{id:devicePendingId,decision:'approve'},409,r.ada);
  const {passkeyPerson}=await import('./agents-helpers.mjs'),support=await passkeyPerson(r,'field-support','field-support@example.com');
  const plan=async data=>{const preview=await command('roles/preview',data);return (await command('roles/apply',{previewId:preview.previewId})).plan;};
  const supportRole=await plan({kind:'role',role:{name:'Field grant support',rank:50,permissions:['apps.view','apps.edit']}});
