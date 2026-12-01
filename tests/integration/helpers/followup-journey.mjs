@@ -43,15 +43,23 @@ export async function followupJourney({app,browser,owner,page,shoot}) {
  await settings.locator('input[name=recipients]').first().check();
  await settings.locator('input[name=escalationRecipients]').first().check();
  await settings.getByLabel('I authorize this reminder policy and these recipients.',{exact:true}).check();
- const saved=page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/settings'));
- await settings.getByRole('button',{name:'Save follow-up settings'}).click();assert.equal((await saved).status(),200);
+ const [saved]=await Promise.all([
+  page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/settings')),
+  page.waitForEvent('load'),
+  settings.getByRole('button',{name:'Save follow-up settings'}).click(),
+ ]);
+ assert.equal(saved.status(),200);
  await expect(followup).toContainText('Email reminders enabled');
  await record.getByText('Reschedule or assign a follow-up owner',{exact:true}).click();
  const schedule=record.locator('[data-followup-schedule]');
  await schedule.getByLabel('Next due in business days',{exact:true}).fill('2');
  await schedule.getByLabel('Deadline in business days',{exact:true}).fill('5');
- const rescheduled=page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/schedule'));
- await schedule.getByRole('button',{name:'Reschedule follow-up'}).click();assert.equal((await rescheduled).status(),200);
+ const [rescheduled]=await Promise.all([
+  page.waitForResponse(response=>response.url().endsWith('/api/auth/followup/schedule')),
+  page.waitForEvent('load'),
+  schedule.getByRole('button',{name:'Reschedule follow-up'}).click(),
+ ]);
+ assert.equal(rescheduled.status(),200);
  await shoot('followup-scheduled',page);
  const person=await browser.newContext(),mine=await person.newPage();
  try {
