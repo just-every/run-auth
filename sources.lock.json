@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "dc3996814b01be1b69fc721aff0092853ea134c14731e46f86b4ad0c9846d327",
+      "sha256": "56fce8544b72503e535d4dbc4d5a6ff6d01cae3b0197ec98dff1f284a281c075",
       "executable": false
     },
     "agent-surface.json": {
@@ -212,7 +212,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "afeef3fa0c1801ea54ea6ee671bcd9f98612d7f10c45347fd069f87a886cf98d",
+      "sha256": "138846dd7067173b684cbfbb8a1fc5684341ca1531e71b840cd49da5f8fc8220",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3924,7 +3924,7 @@
       "executable": false
     },
     "tests/auth/desktop-sso.test.mjs": {
-      "sha256": "da2cbf83c4dda8d8dd628f94e680913ecb44a8821f79b43daa13efdb49835e48",
+      "sha256": "2e96569d640718a4b21c5bb748f7f098462ef0f5bea80db6423c312bb9492fd5",
       "executable": false
     },
     "tests/auth/diagnostic-edge.mjs": {

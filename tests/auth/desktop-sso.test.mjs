@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
+import {createLocalJWKSet,jwtVerify} from 'jose';
 import {kerberosHandler} from '../../connectors/kerberos/server.mjs';
 import {DESKTOP_PATH} from '../../src/auth/federation/desktop-protocol.mjs';
 import {connectorHost,kerberosRealm,realm} from './kerberos-realm.mjs';
@@ -49,6 +50,26 @@ test('the private connector trades real SPNEGO for one browser-bound Auth sign-i
  const session=await accepted();
  const identity=(await (await call('/api/auth/me',{cookie:session})).json()).user;
  assert.equal(identity.id,'ada');assert.deepEqual(identity.amr,['dev','kerberos']);
+ // A relying party can exchange the Kerberos session's authorization code for a signed identity.
+ const redirectUri='https://intranet.example.com/callback';
+ const registration=await post('/api/auth/oidc-apps/create',{name:'Intranet',authMethod:'none',redirectUris:redirectUri},owner.cookie);
+ assert.equal(registration.status,201);
+ const app=await registration.json();
+ assert.equal((await post('/api/auth/company-apps/assign',{appId:app.id,principalType:'person',principalId:'ada'},owner.cookie)).status,200);
+ const jwks=await (await call('/oidc/jwks')).json();
+ // The fixture pre-ages the public keys instead of waiting out the JWKS cache window.
+ await runtime.db.prepare('UPDATE auth_signing_keys SET use_after=?').bind(runtime.now-1).run();
+ const verifier=randomBytes(32).toString('base64url');
+ const authorization=await call('/oidc/authorize?'+new URLSearchParams({client_id:app.clientId,redirect_uri:redirectUri,response_type:'code',
+  scope:'openid email',code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')}),{cookie:session});
+ assert.equal(authorization.status,302);
+ const code=new URL(authorization.headers.get('location')).searchParams.get('code');
+ assert.ok(code,'the assigned client receives a code');
+ const exchanged=await call('/oidc/token',{method:'POST',form:{client_id:app.clientId,redirect_uri:redirectUri,grant_type:'authorization_code',code,code_verifier:verifier}});
+ assert.equal(exchanged.status,200);
+ const {id_token}=await exchanged.json();
+ const {payload}=await jwtVerify(id_token,createLocalJWKSet(jwks),{issuer:runtime.origin,audience:app.clientId});
+ assert.equal(payload.email,'ada@example.com');assert.deepEqual(payload.amr,['dev','kerberos']);
  for(const user of ['unmapped','suspended']) {
   const attempt=await negotiate(user);
   if(user==='suspended')assert.equal((await post('/api/auth/people/suspend',{id:user},owner.cookie)).status,200);
