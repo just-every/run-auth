@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ownerInstall,stage,staged,review,byEmail,count,table,post} from './move-in-helpers.mjs';
+import {ownerInstall,stage,staged,review,byEmail,admit,count,fixture,table,post} from './move-in-helpers.mjs';
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 // Every source reads into the same staged shape.
@@ -48,6 +48,78 @@ test('Entra, Okta, JumpCloud and Google Workspace exports stage through the same
  ];
  for(const [files,expected] of sources)await expectSource(install,files,expected);
 });
+test('Okta User Accounts CSV maps reviewed rows and repeated imports create one invitation per person',async t=>{
+ const {r,cookie}=await ownerInstall(t);
+ const file='okta-user-accounts.csv',exportDate='2026-11-30';
+ const text='\uFEFF'+(await fixture(file)).replaceAll('\n','\r\n');
+ const first=await stage(r,cookie,file,{exportDate,text});assert.equal(first.status,201,await first.clone().text());
+ const {batchId,source,rows:total}=await first.json();assert.equal(source,'okta');assert.equal(total,15);
+ const rows=await review(r,cookie,batchId);
+ const person=address=>byEmail(rows,address+'@northwind.example.com');
+ const silvia=person('silvia.moreno');
+ assert.deepEqual([silvia.sourceId,silvia.displayName,silvia.disabled,silvia.groups],['00u1nw10000000000002','Silvia "Sil" Moreno, Jr.',false,[]]);
+ assert.equal(person('lin.huang').displayName,'黃琳');
+ assert.equal(person('kai.turner').displayName,'Kai Turner','email-shaped login fills an empty primary email');
+ assert.equal(person('sofia.marquez').displayName,null);
+ for(const address of ['tobias.fischer','noah.wilson']){
+  const row=person(address);assert.deepEqual([row.disabled,row.selected,row.reasons],[null,false,['unconfirmed_source_status']]);
+ }
+ const missing=rows.find(row=>row.displayName==='Missing Email');
+ assert.deepEqual([missing.reasons,missing.admittable],[['invalid_email'],false]);
+ for(const address of ['elodie.dubois','uma.patel','hugo.rossi']) {
+  const row=person(address);assert.deepEqual([row.disabled,row.selected,row.reasons],[true,false,['disabled_at_source']]);
+ }
+ const duplicates=rows.filter(row=>row.email?.startsWith('sam.lee'));
+ assert.equal(duplicates.length,3);
+ for(const row of duplicates)assert.deepEqual([row.selected,row.reasons],[false,['duplicate_in_file']]);
+ const batch=await r.db.prepare('SELECT format,export_date FROM auth_import_batches WHERE id=?').bind(batchId).first();
+ assert.deepEqual(batch,{format:'csv',export_date:exportDate},'Okta status timestamps are not the export date');
+
+ const selected=rows.filter(row=>row.selected).map(row=>row.idx);
+ assert.equal(selected.length,6);
+ const response=await admit(r,cookie,batchId,selected);assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{admitted:6,skipped:[]});
+ const people=await table(r,'oa_operators');
+ assert.deepEqual(people.filter(p=>p.role==='member').map(p=>p.email).sort(),rows.filter(row=>row.selected).map(row=>row.email).sort());
+ assert.ok(people.filter(p=>p.role==='member').every(p=>p.status==='invited'));
+ assert.equal(people.find(p=>p.email===silvia.email).display_name,silvia.displayName);
+
+ const again=await stage(r,cookie,file,{exportDate,text});assert.equal(again.status,200);
+ assert.deepEqual(await again.json(),{batchId,duplicate:true});
+ const repeatedAdmission=await admit(r,cookie,batchId,selected);assert.equal(repeatedAdmission.status,200);
+ assert.deepEqual(await repeatedAdmission.json(),{admitted:0,skipped:[]});
+ assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_rows'),15);
+ assert.deepEqual(await table(r,'oa_operators'),people);
+});
+
+test('Okta source IDs cannot admit different addresses in one file or across refreshed exports',async t=>{
+ const {r,cookie}=await ownerInstall(t);
+ const sourceId='00u1nw10000000000001',file='okta-user-accounts.csv';
+ const header='user.Id,user.email,user.fullName,user.status\n';
+ const csv=(...addresses)=>header+addresses.map(email=>`${sourceId},${email},Amara Okafor,Active\n`).join('');
+ const load=async(...addresses)=>{
+  const response=await stage(r,cookie,file,{text:csv(...addresses)});
+  assert.equal(response.status,201,await response.clone().text());
+  return (await response.json()).batchId;
+ };
+ const original='amara.okafor@northwind.example.com',renamed='amara.renamed@northwind.example.com';
+ const conflict=await load(original,renamed);
+ const rows=await review(r,cookie,conflict);
+ for(const row of rows)assert.deepEqual([row.admittable,row.selected,row.reasons],[false,false,['conflicting_source_id']]);
+ const held=await admit(r,cookie,conflict,[0,1]);assert.equal(held.status,200);
+ assert.equal((await held.json()).admitted,0);
+
+ const first=await load(original),second=await load(renamed);
+ const attempts=await Promise.all([admit(r,cookie,first,[0]),admit(r,cookie,second,[0])]);
+ const outcomes=await Promise.all(attempts.map(response=>{assert.equal(response.status,200);return response.json();}));
+ assert.deepEqual(outcomes.map(outcome=>outcome.admitted).sort(),[0,1]);
+ const rejected=outcomes.findIndex(outcome=>!outcome.admitted);
+ assert.deepEqual(outcomes[rejected].skipped[0].reasons,['existing_source_id']);
+ const [unadmitted]=await review(r,cookie,[first,second][rejected]);
+ assert.deepEqual([unadmitted.admittable,unadmitted.selected,unadmitted.reasons],[false,false,['existing_source_id']]);
+ assert.equal(await count(r,"SELECT count(*) AS n FROM oa_operators WHERE status='invited'"),1);
+});
+
 
 test('hostile files: formula cells, bad addresses, duplicates, lookalike domains, oversize and unknown files',async t=>{
  const {r,cookie}=await ownerInstall(t),rows=await review(r,cookie,await staged(r,cookie,'hostile-entra.csv'));
