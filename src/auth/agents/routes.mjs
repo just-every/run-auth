@@ -6,6 +6,7 @@ import {one,all,fail} from '../core.mjs';
 import {mintKey,revokeKey,renewKey,listKeys,endedReason} from './keys.mjs';
 import {approvalOptions,approve,reject} from './approval.mjs';
 import {KINDS,digest,changes} from './kinds.mjs';
+import {publicPath} from '../tenancy/context.mjs';
 export {preparer} from './preparer.mjs';
 
 async function action(ctx,request,path,data) {
@@ -35,7 +36,7 @@ export async function agentsModel(ctx,request) {
   proposal={...view(ctx,p),fresh:await kind.effect(ctx,state,params),unchanged,changed:unchanged?[]:(kind.changes??changes)(JSON.parse(p.target_state),state)};
  }
  const [apps,people]=await Promise.all([all(ctx,'SELECT id,name,protocol FROM auth_apps WHERE disabled_at IS NULL ORDER BY name'),all(ctx,"SELECT id,email FROM oa_operators WHERE status='active' ORDER BY email")]);
- return {agents:{apps,people,now:ctx.now(),keys,proposals:proposals.map(row=>view(ctx,row)),proposal}};
+ return {agents:{apps,people,preparerPath:publicPath(ctx,'/api/auth/preparer'),now:ctx.now(),keys,proposals:proposals.map(row=>view(ctx,row)),proposal}};
 }
 
 export async function agentsAction(ctx,request,path,data) {const response=await action(ctx,request,path,data);await syncObligations(ctx);return response;}

@@ -15,7 +15,7 @@ export async function diagnoseSignIn(ctx,request,data) {
  if(Object.keys(data).some(k=>!allowed.includes(k)))fail('untrusted_diagnostic_fields');
  if(![true,'on','true'].includes(data.consent))fail('diagnostic_consent_required',403);
  if(!['callback','certificate','mail'].includes(data.issue))fail('invalid_diagnostic_issue');
- const key=await one(ctx,"SELECT k.* FROM auth_agent_keys k JOIN oa_operators p ON p.id=k.owner_id WHERE k.id=? AND k.owner_id=? AND k.owner_version=p.version AND k.revoked_at IS NULL AND k.expires_at>?",String(data.keyId||''),s.person_id,ctx.now())||fail('preparer_key_refused',403);
+ const key=await one(ctx,"SELECT k.* FROM auth_agent_keys k JOIN oa_operators p ON p.id=k.owner_id WHERE k.id=? AND k.owner_id=? AND k.owner_version=p.version AND k.revoked_at IS NULL AND k.expires_at>? AND k.saml_entity_id IS NULL",String(data.keyId||''),s.person_id,ctx.now())||fail('preparer_key_refused',403);
  const params={personId:String(data.personId||''),issue:data.issue,...(data.issue==='callback'?{callback:endpoint(ctx,data.callback,'callback')}:{}),...(data.issue==='certificate'?{kid:String(data.kid||'')}:{}),...(data.issue==='mail'?{recoveryId:String(data.recoveryId||'')}:{} )};
  if(params.callback&&new URL(params.callback).search)fail('callback_query_not_supported');
  const target=String(data.appId||''),state=await diagnosticState(ctx,target,params),sources=diagnosticSources(ctx,state,params);

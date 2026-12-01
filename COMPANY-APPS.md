@@ -18,6 +18,13 @@ Auth checks each request: the issuer is a configured app, the signature (require
 
 Certificates roll over with overlap: **Publish a new certificate** adds it to the metadata without signing; once apps trust it, **Start signing with it**; the previous certificate stays published until **Stop publishing**.
 
+### Agent-assisted SAML setup
+
+1. As the owner, open **Agents → Authorize SAML setup**. Enter the service provider’s entity ID and mint a scoped key. Share the key with the agent through its environment.
+2. Have the agent POST JSON to the preparer endpoint shown on Agents with `Authorization: Preparer <key>`. Send `kind: "create_saml_app"`, the service provider’s XML in `metadata`, a one-line `reason`, and optionally a `name`. The response links to the proposal. GET on the same endpoint shows the key’s own proposals.
+3. Review the consumer URLs, certificates, signing and attribute settings on Agents. Approve with your passkey after confirming your email in the same browser within the last ten minutes. If the entity ID has since been registered, review the existing configuration on Company Apps.
+4. Configure the service provider to trust Auth’s IdP metadata, assign a test employee on Company Apps, and start sign-in from the service provider. Approval creates the app with no assignments.
+
 ## OpenID Connect apps (general profile)
 
 Register an app with its redirect URIs and client authentication: `client_secret_basic`, `client_secret_post`, `private_key_jwt` (its public JWKS) or `none` for a public native or browser app, which must use PKCE (S256); any app can be made to require PKCE. Redirect URIs match exactly; a native app may use a private-use scheme (`com.example.app:/callback`). A client secret has 256 random bits, is shown once and stored only as a digest; **Make a new secret** keeps the previous one working for the overlap you choose (up to seven days).

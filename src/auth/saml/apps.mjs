@@ -43,12 +43,17 @@ export const parseAttributes=value=>{
  return lines.map(({name,source})=>({name,source}));
 };
 
+export function samlEntityId(value) {
+ const id=String(value??'').trim();
+ if(!id||id.length>1024||/\s/.test(id))fail('invalid_entity_id');
+ return id;
+}
+
 // Normalized settings plus notes. `data` comes from the admin form or API; when
 // it carries metadata, fields it does not set come from that document.
 export function appSettings(ctx,data) {
  const meta=data.metadata?readMetadata(String(data.metadata)):null,notes=[...(meta?.notes??[])];
- const entityId=String(data.entityId||meta?.entityId||'').trim();
- if(!entityId||entityId.length>1024||/\s/.test(entityId))fail('invalid_entity_id');
+ const entityId=samlEntityId(data.entityId||meta?.entityId);
  const acs=(data.acsUrl?[{url:data.acsUrl,binding:data.acsBinding==='redirect'?'redirect':'post',index:0,isDefault:true}]:meta?.acs??[]).map(a=>({...a,url:endpoint(ctx,a.url,'acs_url')}));
  if(!acs.length)fail('acs_required');
  if(acs.length>16)fail('invalid_acs_url');

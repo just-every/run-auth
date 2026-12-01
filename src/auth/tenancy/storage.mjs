@@ -105,7 +105,38 @@ async function currentSchema(db, namespace) {
  const names = new Map(objects.map(row => [row.name.toLowerCase(), namespace + row.name]));
  const existing = new Set(results.map(row => row.name.toLowerCase()));
  const missing = objects.filter(row => !existing.has((namespace + row.name).toLowerCase()));
- return {objects, names, tableNames, missing};
+ const tables = new Map(results.filter(row => row.type === 'table').map(row => [row.name.toLowerCase(), row.sql]));
+ return {objects, names, tableNames, missing, tables};
+}
+
+// Migration 0082 updates root's preparer tables. Existing employer tables are
+// already isolated and need the same additive key column and proposal check.
+async function upgradeAgentTables(db, namespace, schema) {
+ const key = schema.names.get('auth_agent_keys'), proposal = schema.names.get('auth_agent_proposals');
+ const needs = (table, marker) => schema.tables.get(table)?.includes(marker)
+  && schema.tables.has(namespace + table) && !schema.tables.get(namespace + table).includes(marker);
+ const addScope = needs('auth_agent_keys', 'saml_entity_id');
+ const addKind = needs('auth_agent_proposals', "'create_saml_app'");
+ if (!addScope && !addKind) return schema;
+ const queries = [];
+ if (addScope) queries.push(db.prepare(`ALTER TABLE ${quoted(key)} ADD COLUMN saml_entity_id TEXT`));
+ if (addKind) {
+  const previous = quoted(proposal + '_legacy'), current = quoted(proposal);
+  const objects = schema.objects.filter(row => row.tbl_name === 'auth_agent_proposals');
+  queries.push(db.prepare(`ALTER TABLE ${current} RENAME TO ${previous}`));
+  queries.push(db.prepare(rewrite(objects.find(row => row.type === 'table').sql, schema.names, true)));
+  queries.push(db.prepare(`INSERT INTO ${current} SELECT * FROM ${previous}`));
+  queries.push(db.prepare(`DROP TABLE ${previous}`));
+  queries.push(...objects.filter(row => row.type !== 'table').map(row => db.prepare(rewrite(row.sql, schema.names, true))));
+ }
+ try { await db.batch(queries); }
+ catch (error) {
+  const latest = await currentSchema(db, namespace);
+  if ((addScope && !latest.tables.get(key)?.includes('saml_entity_id'))
+   || (addKind && !latest.tables.get(proposal)?.includes("'create_saml_app'"))) throw error;
+  return latest; // A concurrent request already upgraded this employer.
+ }
+ return currentSchema(db, namespace);
 }
 
 async function createSchema(db, schema) {
@@ -194,7 +225,7 @@ export async function organizationDatabase(db, id) {
  const organization = await db.prepare("SELECT id,name,namespace,created_by,created_at,status FROM auth_organizations WHERE id=? AND status='active'").bind(id).first();
  if (!organization) return null;
  if (organization.namespace !== namespaceFor(id)) throw new Error('invalid_organization_namespace');
- const schema = await currentSchema(db, organization.namespace);
+ const schema = await upgradeAgentTables(db, organization.namespace, await currentSchema(db, organization.namespace));
  await createSchema(db, schema);
  const seed = singletonSeeds(db, organization, schema);
  if (seed.length) await db.batch(seed);

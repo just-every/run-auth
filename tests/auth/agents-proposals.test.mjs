@@ -9,6 +9,9 @@ import {issueClient} from './policy-helpers.mjs';
 import {ownerInstall,passkeyPerson,mint,preparer,file,approve,approvalProof,reject,post,table,proposal,person,activity,signInAgain} from './agents-helpers.mjs';
 
 import {diagnosticRepairFlow,diagnosticDenialFlow} from './diagnostic-flow.mjs';
+import {scopedSamlSetupFlow,legacyEmployerSamlSetupFlow} from './agent-saml-setup-flow.mjs';
+test('SAML setup requires an entity-scoped owner key and fresh passkey approval; a conflicting app makes the proposal stale',scopedSamlSetupFlow);
+test('an existing employer preserves preparer proposals during upgrade and creates a SAML app only in its own issuer',legacyEmployerSamlSetupFlow);
 test('sign-in diagnosis cites approved facts and exact repairs restore callback, expired certificate and recovery mail journeys through sign-in and logout',diagnosticRepairFlow);
 test('diagnostic consent, denied approval, untrusted instructions, unknown citations, uncertainty and stale targets cannot change configuration or authority',diagnosticDenialFlow);
 

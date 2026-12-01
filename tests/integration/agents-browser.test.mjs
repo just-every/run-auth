@@ -10,12 +10,72 @@ import {followupJourney} from './helpers/followup-journey.mjs';
 import {followupRolesJourney} from './helpers/followup-roles-journey.mjs';
 import {delegatedAssignmentJourney} from './helpers/delegation-journey.mjs';
 import {captureViews} from './helpers/capture-views.mjs';
+import {serviceProvider} from './helpers/saml-service-provider.mjs';
 
 import {diagnosticJourney} from './helpers/diagnostic-journey.mjs';
 test('sign-in repair journey: owner snapshot consent, cited exact diff, passkey approval, employee callback and uncertainty at 1440 and 390',diagnosticJourney);
 
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 const LEAVER='leaver@northwind.example.com';
+
+test('SAML setup journey: an owner mints a scoped key, reviews metadata, approves with a passkey and assigns an employee who signs in at the local SP',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:900}}),page=await context.newPage();
+ const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await page.goto(app.origin+'/signin?returnTo=%2Fsetup');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();
+ await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();
+ await expect(page).toHaveURL(app.origin+'/app');
+ await page.goto(app.origin+'/app/methods');
+ const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify')),loaded=page.waitForEvent('load');
+ await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await loaded;
+
+ const sp=await serviceProvider(t,app.origin,{validateInResponseTo:'always'});
+ const employeeEmail='saml-employee@example.com';
+ assert.equal((await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:employeeEmail,name:'SAML Employee'},headers:{origin:app.origin}})).status(),201);
+ const employee=await browser.newContext(),employeePage=await employee.newPage();
+ assert.equal((await employee.request.post(app.origin+'/auth/identity/email/request',{data:{email:employeeEmail},headers:{origin:app.origin}})).status(),202);
+ const link=await app.link();
+ assert.equal((await employee.request.post(app.origin+'/auth/identity/email/confirm',{data:{token:link.searchParams.get('token')},headers:{origin:app.origin}})).status(),200);
+
+ await page.goto(app.origin+'/app/apps');
+ await page.getByRole('link',{name:'Authorize an agent to prepare this setup'}).click();
+ await page.getByText('Authorize SAML setup',{exact:true}).click();
+ await page.getByLabel('Agent label',{exact:true}).fill('Expenses agent');
+ await page.getByLabel('Service provider entity ID').fill(sp.origin);
+ await page.getByRole('button',{name:'Mint a SAML setup key'}).click();
+ const secret=page.locator('[data-agent-secret-value]');await expect(secret).toBeVisible();
+ const key=await secret.inputValue();
+ const filed=await fetch(app.origin+'/api/auth/preparer',{method:'POST',headers:{authorization:'Preparer '+key,'content-type':'application/json'},body:JSON.stringify({kind:'create_saml_app',name:'Travel & Expenses',metadata:sp.metadata,reason:'Set up employee expenses'})});
+ assert.equal(filed.status,201,await filed.clone().text());
+ const {id}=await filed.json();
+ assert.deepEqual((await (await context.request.get(app.origin+'/api/auth/company-apps')).json()).companyApps,[]);
+
+ await page.reload();
+ await page.locator(`[data-proposal-row="${id}"]`).getByRole('link',{name:/Review/}).click();
+ const review=page.locator('.proposal-review');
+ await expect(review.getByRole('heading',{name:'Set up a SAML app: Travel & Expenses'})).toBeVisible();
+ await expect(review.getByText(sp.origin+'/acs (post)',{exact:true})).toBeVisible();
+ await expect(review.getByText('Create a SAML app with no assignments',{exact:true})).toBeVisible();
+ await expect(review.getByText('Signing certificates (SHA-256, base64url)',{exact:true})).toBeVisible();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'proposal fits mobile');
+ const approved=page.waitForResponse(response=>response.url().endsWith('/api/auth/agents/approve'));
+ await review.getByRole('button',{name:'Approve with passkey'}).click();assert.equal((await approved).status(),200);
+ await expect(review.locator('[data-proposal-outcome]')).toContainText('App created');
+ await review.getByRole('link',{name:'Company Apps'}).click();
+ const companyApp=page.locator('section[aria-labelledby^="company-app-"]',{has:page.getByRole('heading',{name:'Travel & Expenses',exact:true})});
+ await expect(companyApp.getByText('Nobody is assigned yet.')).toBeVisible();
+ await companyApp.getByLabel('Give access to').selectOption({label:employeeEmail});
+ await companyApp.getByRole('button',{name:'Assign'}).click();
+ await expect(companyApp.locator('.data-row').getByText(employeeEmail,{exact:true})).toBeVisible();
+
+ await employeePage.goto(sp.origin+'/login');
+ await expect(employeePage).toHaveURL(sp.origin+'/acs');
+ await expect(employeePage.getByRole('heading')).toContainText('Signed in as '+employeeEmail);
+});
 
 test('agents journey: mint a key, an agent files a suspension, a person approves with a passkey, the session ends and Activity records it, at desktop/mobile in both themes',async t=>{
  const app=await openApp();t.after(()=>app.close());await app.claim();

@@ -448,7 +448,9 @@
       const submitter = event.submitter
       if (submitter) submitter.disabled = true
       try {
-        const result = await requestJSON(mint.action, { label: new FormData(mint).get('label') })
+        const fields = new FormData(mint), payload = { label: fields.get('label') }
+        if (fields.has('samlEntityId')) payload.samlEntityId = fields.get('samlEntityId')
+        const result = await requestJSON(mint.action, payload)
         // Shown here once; reloading the page clears it.
         const panel = document.querySelector('[data-agent-secret]'), field = document.querySelector('[data-agent-secret-value]')
         field.value = result.key

@@ -6,7 +6,7 @@
 // claim runs the effect, so a double click or a second approver changes nothing.
 import {generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import {random,hash,unb64,binding,bindingName,cookie,challenge,consumeChallenge,one,all,run,json,fail,auditDetail} from '../core.mjs';
-import {requireAuthority} from '../local-email.mjs';
+import {authority,requireAuthority} from '../local-email.mjs';
 import {sendInvitation} from '../admin.mjs';
 import {administrator} from './keys.mjs';
 import {KINDS,digest,changes} from './kinds.mjs';
@@ -17,6 +17,11 @@ const pending=async(ctx,id)=>{
  return p;
 };
 const targetName=p=>{const effect=JSON.parse(p.effect);return effect.person?.email??effect.domain??p.target;};
+function decisionAuthority(ctx,{s,guard},p) {
+ if(!KINDS[p.kind].ownerOnly)return guard;
+ if(s.role!=='owner')fail('owner_required',403);
+ return authority(ctx,s,['owner']);
+}
 
 // Close a pending proposal without running it and say why, in the proposal and in Activity.
 async function close(ctx,s,guard,p,status,outcome) {
@@ -26,7 +31,8 @@ async function close(ctx,s,guard,p,status,outcome) {
 }
 
 export async function approvalOptions(ctx,request,data) {
- const {s,guard}=await administrator(ctx,request),p=await pending(ctx,data.proposalId);
+ const admin=await administrator(ctx,request),s=admin.s,p=await pending(ctx,data.proposalId);
+ const guard=decisionAuthority(ctx,admin,p);
  const passkeys=await all(ctx,'SELECT id,transports FROM auth_passkeys WHERE person_id=?',s.person_id);
  const raw=random(),options=await generateAuthenticationOptions({rpID:new URL(ctx.origin).hostname,userVerification:'required',allowCredentials:passkeys.map(k=>({id:k.id,transports:JSON.parse(k.transports)}))});
  // The challenge names this proposal, this session and the state the person is shown.
@@ -47,8 +53,9 @@ async function passkeyProof(ctx,request,s,data) {
 }
 
 export async function approve(ctx,request,data) {
- const {s,guard}=await administrator(ctx,request),proof=await passkeyProof(ctx,request,s,data);
+ const admin=await administrator(ctx,request),s=admin.s,proof=await passkeyProof(ctx,request,s,data);
  const p=await pending(ctx,proof.proposalId),kind=KINDS[p.kind],params=JSON.parse(p.params);
+ let guard=decisionAuthority(ctx,admin,p);
  if(proof.digest!==p.state_digest)fail('approval_session_changed',403);
  if(p.expires_at<=ctx.now()){await close(ctx,s,guard,p,'rejected',{reason:'expired'});fail('proposal_expired',409);}
  // A target that changed since filing closes the proposal as stale and says what changed.
@@ -66,6 +73,7 @@ export async function approve(ctx,request,data) {
  const own=kind.approver?.(state,s.person_id,params);
  if(own){await auditDetail(ctx,s.person_id,'agent_proposal_refused',p.id,{key:p.key_label,proposal:p.kind.replace(/_/g,' '),target:targetName(p),reason:own});fail(own,403);}
 
+ guard=decisionAuthority(ctx,admin,p);
  const execution=random(),now=ctx.now(),same=kind.same(state,params),requires=kind.requires?.(state)??{sql:'1',args:[]};
  const claimed={sql:'EXISTS(SELECT 1 FROM auth_agent_proposals WHERE id=? AND execution_id=?)',args:[p.id,execution]};
  const outcome={reason:'approved'},detail={key:p.key_label,proposal:p.kind.replace(/_/g,' '),target:targetName(p),result:'done'};
@@ -116,7 +124,7 @@ export async function approve(ctx,request,data) {
 }
 
 export async function reject(ctx,request,data) {
- const {s,guard}=await administrator(ctx,request),p=await pending(ctx,data.proposalId);
- await close(ctx,s,guard,p,'rejected',{reason:'rejected_by_person'});
+ const admin=await administrator(ctx,request),p=await pending(ctx,data.proposalId);
+ await close(ctx,admin.s,decisionAuthority(ctx,admin,p),p,'rejected',{reason:'rejected_by_person'});
  return json({id:p.id,status:'rejected'});
 }

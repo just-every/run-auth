@@ -18,6 +18,7 @@ import {launcher,launcherPreference,launcherOpen} from '../launcher/index.mjs';
 import {emit} from '../events/store.mjs';
 import {loadDirectory} from './people/load.mjs';
 import {matches} from './people/groups.mjs';
+import {createSamlApp,samlEntityInUse} from './saml-apps.mjs';
 
 const OWNER_ACTIONS=['/saml-keys/stage','/saml-keys/activate','/saml-keys/retire'];
 const ADMIN_ACTIONS=['/bookmarks/create','/bookmarks/remove','/oidc-apps/create','/oidc-apps/rotate-secret','/groups/create','/groups/delete','/groups/add','/groups/remove','/company-apps/create','/company-apps/update','/company-apps/remove','/company-apps/assign','/company-apps/unassign','/provisioning/connect','/provisioning/rotate','/provisioning/disconnect','/provisioning/test','/provisioning/preview','/provisioning/sync','/provisioning/retry','/provisioning/adopt','/catalog/add'];
@@ -113,8 +114,8 @@ export async function workforceCommand(ctx,actor,path,data) {
  if(path==='/company-apps/create'||path==='/catalog/add') {
   const r=path==='/catalog/add'?recipe(String(data.recipe||'')):null;
   const settings=appSettings(ctx,r?{...data,...r.saml(data),name:data.name||r.name}:data),id=random(),now=ctx.now();
-  if(await one(ctx,'SELECT 1 FROM auth_apps WHERE entity_id=?',settings.entityId))fail('entity_id_in_use',409);
-  const statements=[ctx.db.prepare(`INSERT INTO auth_apps(id,recipe,${SETTINGS_SQL},created_by,created_at,updated_at) SELECT ?,?,${settingsColumns(settings).map(()=>'?').join(',')},?,?,? WHERE ${g}`).bind(id,r?.id??null,...settingsColumns(settings),actor.actorId,now,now,...ga)];
+  if(await samlEntityInUse(ctx,settings.entityId))fail('entity_id_in_use',409);
+  const statements=[createSamlApp(ctx,settings,{id,recipe:r?.id,actorId:actor.actorId,clause:g,args:ga,now})];
   if(r&&r.provisioning.kind==='scim'&&data.token)statements.push(ctx.db.prepare(`INSERT INTO auth_scim_connectors(app_id,base_url,sealed_token,deprovision,push_groups,created_by,created_at) SELECT ?,?,?,?,?,?,? WHERE ${g}`).bind(id,scimBase(ctx,r.provisioning.base(data)),await seal(ctx,'scim:'+id,text(data.token,4096,'invalid_scim_token')),'deactivate',r.provisioning.groups?1:0,actor.actorId,now,...ga));
   const [created]=await commit(statements);
   if(!await held(created))fail('session_authority_changed',403);

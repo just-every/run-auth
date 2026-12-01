@@ -138,11 +138,21 @@ export interface AgentKey {
   renewed_at: number | null
   revoked_at: number | null
   revoked_by_email: string | null
+  saml_entity_id: string | null
   ended_reason: 'owner_suspended' | 'owner_demoted' | 'owner_changed' | null
 }
 
 export interface AgentEffect {
   diagnostic?: {probe?:unknown;affectedApps?:Array<{id:string;name:string}>;worker:string;issue:string;diagnosis:{diagnosis:string;explanation:string;nextAction:string;citations:string[]};repair:{field:string;before:unknown;after:unknown}|null;sources:Array<{id:string;kind:string;observedAt:number;facts:unknown}>;verification:string}
+  samlSetup?: {
+    name: string; entityId: string; inUse: boolean
+    acs: Array<{url:string;binding:string;index:number;isDefault:boolean}>
+    slo: {url:string;binding:string;responseUrl:string|null}|null
+    nameIdFormat: string; nameIdSource: string|null; sign: string; digest: string
+    wantRequestsSigned: boolean; signingFingerprints: string[]; encryptionFingerprint: string|null
+    encryption: string|null; idpInitiated: boolean
+    attributes: Array<{name:string;source:string}>; notes: string[]
+  }
 
   person?: { email: string; name?: string | null; role?: string; status?: string | null } | null
   after?: string | { id: string; label: string } | null
@@ -319,7 +329,7 @@ export interface AuthPageModel {
   unavailableActions?: string[]
   providers?: AuthProvider[]
   moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
-  agents?: { apps?:Array<{id:string;name:string;protocol:string}>;people?:Array<{id:string;email:string}>;now?: number; keys: AgentKey[]; proposals: AgentProposal[]; proposal: AgentProposal | null }
+  agents?: { apps?:Array<{id:string;name:string;protocol:string}>;people?:Array<{id:string;email:string}>;preparerPath?:string;now?: number; keys: AgentKey[]; proposals: AgentProposal[]; proposal: AgentProposal | null }
   inlineHooks?: { points: string[]; hooks: { id: string; point: string; url: string; appId: string | null; clientId: string | null; allowedFields: string[]; timeoutMs: number; failClosed: boolean; status: string }[] }
   workforce?: WorkforceModel
   events?: { types: string[]; subscriptions: Array<{ id: string; url: string; types: string[]; createdAt: number; status: string; deliveries: Record<string, number> }> }
