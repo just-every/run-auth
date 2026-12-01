@@ -86,7 +86,7 @@ test('Okta bundle previews every source assignment without changing live access'
  assert.equal(preview.assignments[10].scope,null,'malformed scope does not become a direct assignment');
  assert.equal(preview.assignments[12].priority,0);
  assert.equal(preview.assignments[13].priority,1);
- assert.deepEqual(preview.omittedFields,{users:1,apps:1,appUsers:2,appGroups:1});
+ assert.deepEqual(preview.omittedFields,{users:1,apps:1,groupMembers:1,appUsers:2,appGroups:1});
  assert.ok(rows.filter(row=>row.sourceId==='00uDuplicate').every(row=>!row.admittable&&row.reasons.includes('duplicate_source_id')));
  const snapshot=await r.db.prepare('SELECT snapshot FROM auth_import_okta WHERE batch_id=?').bind(batchId).first('snapshot');
  assert.ok(!snapshot.includes('unneeded-source-field'));
@@ -100,10 +100,27 @@ test('Okta bundle previews every source assignment without changing live access'
 
  const admitted=await admit(r,cookie,batchId,[0]);
  assert.equal((await admitted.json()).admitted,1);
- assert.deepEqual((await readBatch()).oktaPreview.assignments[0].from.reasons,[]);
+ const afterAdmission=await readBatch(),personId=afterAdmission.rows[0].personId;
+ assert.deepEqual(afterAdmission.oktaPreview.assignments[0].from.reasons,[]);
  await r.db.prepare('UPDATE oa_operators SET email=? WHERE email=?').bind('renamed@northwind.example.com',ADA).run();
  await r.person('replacement',ADA);
  assert.deepEqual((await readBatch()).oktaPreview.assignments[0].from.reasons,['existing_person']);
+
+ const separate=await stage(r,cookie,name,{text:text.replaceAll(ADA,'independent@northwind.example.com')});
+ assert.equal(separate.status,201);
+ const {batchId:separateId}=await separate.json();
+ const erase=async(path,data)=>{
+  const response=await r.call('/api/auth/erasure/'+path,post(data,cookie));
+  assert.equal(response.status,200);
+  return response.json();
+ };
+ await erase('policy',{confirm:true,automaticDeletion:false,honorLegalHolds:true});
+ const erasure=await erase('preview',{kind:'person',target:personId});
+ const {receipt}=await erase('confirm',{previewId:erasure.id,confirmation:'ERASE',destinations:[]});
+ assert.equal(receipt.stores.find(store=>store.store==='auth_import_okta').deleted,1);
+ assert.equal((await readBatch()).oktaPreview,null);
+ assert.equal(await count(r,'SELECT count(*) AS n FROM auth_import_okta WHERE batch_id=?',separateId),1);
+ assert.equal(await count(r,"SELECT count(*) AS n FROM oa_operators WHERE id='replacement'"),1);
 });
 
 test('Okta preview batches are private to each company',async t=>{

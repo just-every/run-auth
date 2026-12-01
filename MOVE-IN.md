@@ -62,7 +62,7 @@ On **People → Move people in**, confirm your email and stage the bundle. The r
 
 The preview keeps the normalized user fields listed above, group IDs, names and types, app IDs, labels and sign-on modes, and each relationship's endpoint IDs. App user scope and app group priority appear alongside the mappings. The review counts fields it leaves out by section, including additional profile attributes, assignment profiles and roles, and SAML, OIDC or SWA settings. An omitted object such as `settings` counts as one field. Keep the original export for details, and remove credentials, tokens, private keys and other secrets before uploading.
 
-Use the inventory to plan manual group setup and work with app owners on SAML and OIDC configuration or alternatives for unsupported app modes. Staging leaves all current membership, app and grant records as they were. The preview is excluded from installation exports.
+Use the inventory to plan manual group setup and work with app owners on SAML and OIDC configuration or alternatives for unsupported app modes. Staging leaves all current membership, app and grant records as they were. The preview is excluded from installation exports. If Auth erases a person whose staged row is in the bundle, it clears that batch's assignment preview. Stage a current export to review assignments again.
 
 Each file is limited to 1 MB, up to 2,000 people, 2,000 groups and apps combined, and 2,000 assignment records. If you split a bundle, include the referenced users, groups and apps in each part.
 

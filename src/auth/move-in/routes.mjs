@@ -180,7 +180,10 @@ export async function moveInModel(ctx,request) {
  const histories=await all(ctx,'SELECT idx,history FROM auth_import_history WHERE batch_id=?',batch.id);
  for(const row of rows){const history=histories.find(item=>item.idx===row.idx);if(history)row.profileHistory=JSON.parse(history.history);}
  const subjects=await one(ctx,'SELECT count(*) AS n FROM auth_former_subjects WHERE batch_id=?',batch.id);
- const okta=batch.format===OKTA_BUNDLE_FORMAT?await one(ctx,'SELECT snapshot FROM auth_import_okta WHERE batch_id=?',batch.id):null;
- const preview=okta?{oktaPreview:oktaReview(JSON.parse(okta.snapshot),rows)}:{};
+ const preview={};
+ if(batch.format===OKTA_BUNDLE_FORMAT) {
+  const okta=await one(ctx,'SELECT snapshot FROM auth_import_okta WHERE batch_id=?',batch.id);
+  preview.oktaPreview=okta?oktaReview(JSON.parse(okta.snapshot),rows):null;
+ }
  return {moveIn:{batches,batch:{id:batch.id,source_system:batch.source_system,format:batch.format,file_name:batch.file_name,export_date:batch.export_date,created_at:batch.created_at,undone_at:batch.undone_at,undo_report:batch.undo_report?JSON.parse(batch.undo_report):null,former_subjects:subjects.n},rows,...preview,...campaigns}};
 }
