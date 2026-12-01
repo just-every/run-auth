@@ -147,9 +147,10 @@ test('the Next.js quickstart refuses a wrong callback state, signs in an assigne
     await signIn();
     await emailSignIn(app, page, employeeEmail);
     await expect(page.getByRole('status')).toContainText('Auth refused access.');
-    await post('company-apps/assign', {
+    const assignment = {
       appId: client.id, principalType: 'person', principalId: employee.id,
-    }, 200);
+    };
+    assert.equal((await post('company-apps/assign', assignment, 200)).changed, true);
 
     // Stop at Auth's real redirect so the browser sends only the altered callback.
     // Page requests share the browser's transaction and Auth session cookies.
@@ -172,12 +173,23 @@ test('the Next.js quickstart refuses a wrong callback state, signs in an assigne
       t.diagnostic('Waiting for the fresh Auth signing keys to mature');
       await delay(useAfter - Date.now(), undefined, { signal: t.signal });
     }
+    // An assigned employee must be able to start with a clean browser profile.
+    await page.context().clearCookies();
     await signIn();
+    await emailSignIn(app, page, employeeEmail);
     await expect(page).toHaveURL(next.origin + '/protected');
     await expect(page.getByRole('heading', { name: 'Employee page' })).toBeVisible();
     await expect(page.getByText('Signed in as ' + employeeEmail)).toBeVisible();
     const refreshed = await page.reload();
     assert.match(refreshed.headers()['cache-control'], /no-store/);
+    await expect(page.getByText('Signed in as ' + employeeEmail)).toBeVisible();
+
+    assert.equal((await post('company-apps/unassign', assignment, 200)).changed, true);
+    await requireSignIn();
+    assert.equal((await post('company-apps/assign', assignment, 200)).changed, true);
+    await requireSignIn();
+    await signIn();
+    await expect(page).toHaveURL(next.origin + '/protected');
     await expect(page.getByText('Signed in as ' + employeeEmail)).toBeVisible();
 
     await page.getByRole('button', { name: 'Sign out' }).click();

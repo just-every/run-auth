@@ -101,8 +101,18 @@ export async function currentEmployee(id) {
   if (!session) return null;
   const config = await configuration(settings());
   // UserInfo checks the active Auth session, person and app assignment.
-  const employee = await oidc.fetchUserInfo(config, session.accessToken, session.subject);
-  return employee.email_verified === true && typeof employee.email === 'string' ? employee : null;
+  let employee;
+  try {
+    employee = await oidc.fetchUserInfo(config, session.accessToken, session.subject);
+  } catch (error) {
+    if (error instanceof oidc.WWWAuthenticateChallengeError && error.status === 401) {
+      endSession(id);
+      return null;
+    }
+    throw error;
+  }
+  return read(sessions, id) === session &&
+    employee.email_verified === true && typeof employee.email === 'string' ? employee : null;
 }
 
 export function sessionCookies(app) {

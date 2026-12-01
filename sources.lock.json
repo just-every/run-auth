@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "fe1f9544882f62c408fdfcc66d1e48271e146cdb99e130e09bc00dbc49dd4721",
+      "sha256": "98222513fbdd812dceba0e46c89fd7be09b6eee8afc8f796a385700700d0f4fc",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5c94aa54c4d0b85b664e8ed12b3ace2fda0e1956e126902e6cb236939a1080c3",
+      "sha256": "34b666eda56cc4b3ce7ee67a5025d2658c2411744774601e9e873125e81615b1",
       "executable": false
     },
     "deploy-demo.json": {
@@ -792,7 +792,7 @@
       "executable": false
     },
     "packages/session-sdk/examples/nextjs/lib/auth.mjs": {
-      "sha256": "3c62f4cb6ee32ffde5fef1bdb3edbc746c02372df4b5f5d5e09008eb5d70bd2d",
+      "sha256": "fae40446f2f7fe8e20bb0d50d14e3be38f980c0d0f1c548db747e4fb3cc26aa5",
       "executable": false
     },
     "packages/session-sdk/examples/nextjs/next.config.mjs": {
@@ -808,7 +808,7 @@
       "executable": false
     },
     "packages/session-sdk/examples/nextjs/README.md": {
-      "sha256": "a834909b2aa31b6a5822b25903680287b0cd4bdc347c494e49d5b6f8f5c67d37",
+      "sha256": "1bc2f4b09b92938f93aeafe2e73d78d75d8a4a881e5fd2aba10b08916d22148b",
       "executable": false
     },
     "packages/session-sdk/index.mjs": {
@@ -4448,7 +4448,7 @@
       "executable": false
     },
     "tests/integration/nextjs-browser.test.mjs": {
-      "sha256": "af2858e40372ac54acb29f21e4d8bf9d51659ddc5483165418094ae67e954748",
+      "sha256": "b7af38abe65e612610a72ca0cccc506e609af4c0bb179b4192f68c53c5d79251",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

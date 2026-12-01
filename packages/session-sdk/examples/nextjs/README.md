@@ -8,8 +8,9 @@ through UserInfo on every request.
 
 1. From the Auth checkout, run `rer install`, `rer setup --owner-email you@example.com`
    and `rer dev`. Use the localhost app origin from `RER_READY`. Sign in at
-   `/signin`, request your email link and confirm it in the same browser using
-   the local outbox. Finish setup and register a passkey under **Methods**.
+   `/signin` and request your email link. Run `rer outbox` from the Auth checkout
+   and open the sign-in message in the same browser. Finish setup and register
+   a passkey under **Sign-in methods**.
 2. In Auth, open **Apps → Add an OpenID Connect app**. Enter these settings:
 
    | Setting | Value |
@@ -23,8 +24,9 @@ through UserInfo on every request.
 
    Keep the client ID and the client secret shown when you save. Invite an
    employee under **People**. In the new app’s **Give access to** menu, assign
-   that person or a group they belong to. Use a separate browser profile for
-   the employee.
+   that person or a group they belong to. If Auth asks for fresh email
+   confirmation, use **Confirm my email** under **Sign-in methods**. Use a
+   separate browser profile for the employee.
 3. In this example directory, create a private `.env.local` file with permissions
    limited to your account and these values:
 
@@ -43,7 +45,8 @@ through UserInfo on every request.
    `http://localhost:3000/protected` in the employee browser profile. Choose
    **Sign in with Auth** and complete the employee’s email or passkey sign-in.
    With a fresh install, allow five minutes from setup for the signing keys to
-   become usable. If you request an email link, confirm it in the same profile.
+   become usable. If you request an email link, use `rer outbox` from the Auth
+   checkout and confirm the sign-in message in the employee profile.
 5. The employee page shows the signed-in employee’s email. Select **Sign out**
    to end the app session immediately, then **Sign out** again on Auth to end
    that browser’s Auth session. Open `/protected` again to see the sign-in prompt.
@@ -69,6 +72,8 @@ access, check the employee’s active assignment.
 
 The app uses opaque HTTP-only cookies and keeps the transaction verifier and
 access token in memory on the server. Sessions last at most five minutes.
+When Auth rejects the access token, the app discards the session. If an
+administrator restores a revoked assignment, the employee signs in again.
 After expiry, a new authorization request can use an existing Auth sign-in.
 This profile uses no offline access or refresh tokens. A process restart
 clears the local store.
