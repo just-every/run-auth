@@ -18,6 +18,40 @@ filters are refused. Connector health is app-scoped and refuses person
 filters. Resource sets in the administrators report omit identifiers outside
 the reader's scope; absence of an omitted identifier grants no authority.
 
+## Leaver timeliness
+
+Download the report from a passkey session with export permission and a
+fresh email confirmation.
+
+```text
+/api/auth/reports/joiner-leaver-timeliness?from=2027-01-01&to=2027-01-31&format=csv
+```
+
+The optional `from` and `to` dates are inclusive UTC calendar dates. Either
+may be omitted to leave that side of the period open. The period selects
+termination events. Verification after the end date still counts if Auth
+recorded it by the export's capture time. Rehired people keep their earlier
+termination rows. Group, worker type and department filters use the current
+directory.
+
+The CSV contains one `leaver` row per termination and a trailing `summary`
+row, even when the period is empty. The summary gives the selected period,
+total leavers, counts verified within one hour and 24 hours, and percentages
+on a 0–100 scale. The percentages use every selected leaver as the denominator,
+including unresolved leavers and those with incomplete evidence. An empty
+period leaves the percentages blank. The JSON response exposes the same
+totals in `summary`. The row count and export audit count leaver rows.
+
+The termination audit captures local denial and the affected company apps
+when the directory change commits. Each visible app in the `apps` JSON cell
+shows its queue event, first dispatch and first verified SCIM removal.
+Completion requires local denial and verified removal for every affected
+company app in that record. Apps without verified removal remain listed in
+`unresolvedApps`. An app outside the reader's scope is omitted and its
+timing contributes no completion credit. Older records with incomplete
+evidence retain their observed facts and show unknown completion. Joiner
+timing, source receipt and back-channel logout delivery need separate evidence.
+
 Each JSON response declares `columns`, `asOf`, `rowCount`, `directoryCount`,
 `filters`, `rows`, `epoch` and `gaps`. CSV columns stay defined even for an
 empty report; arrays/objects use JSON cells and formula-leading strings are
@@ -36,10 +70,8 @@ The native slice exposes these facts without inferring missing evidence:
   state is unknown. An enrolled passkey is an observed fact, not a verified
   employer MFA-policy result: positive compliance remains unknown until the
   policy and supported factor qualification exist.
-- Terminated people include effective termination, native leaver/provisioning
-  event and remote read-back times where present, and names of unresolved
-  apps within scope. Local-denial and full-deprovision timing stay unknown;
-  queue completion cannot prove every downstream door ended.
+- Terminated people use the same offboarding evidence for the currently
+  terminated roster.
 - Administrators include live built-in and published custom administrator
   grants and effective privileged app roles. Grant provenance is shown where
   retained and within scope; unmeasured last-use/provenance stays unknown.
@@ -47,12 +79,11 @@ The native slice exposes these facts without inferring missing evidence:
   session is older than the chosen threshold. A person with no retained
   successful sign-in is explicitly marked history unknown, not given an
   invented date. Current held apps are scoped.
-- Joiner/leaver timing and native SCIM connector-health views retain observed
-  facts, open failures and unknowns. They do not claim complete source,
-  all-door timing, connector coverage or service-level qualification.
+- Native SCIM connector health shows observed sync and reconciliation times,
+  failures and unknowns.
 
 AUTH-REPORTS-001 stays partial: the exact 15 passkey/push, 3 password-only and
-2 no-factor acceptance dataset, employer-policy compliance, full timing audit
-reconciliation, every connector, scheduled email, scoped machine exports and
+2 no-factor acceptance dataset, employer-policy compliance, timing audit
+reconciliation beyond native directory terminations and SCIM, every connector, scheduled email, scoped machine exports and
 compliance/Evidence delivery remain unproved. No outbound delivery or new
 retention schedule is enabled by reading or exporting a report.

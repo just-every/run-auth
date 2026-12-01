@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import {ownerInstall, passkeyPerson, post} from './agents-helpers.mjs';
+import {activity, ownerInstall, passkeyPerson, post, signInAgain} from './agents-helpers.mjs';
 import {emailSession} from './runtime.mjs';
+import {register} from './webauthn.mjs';
 import {scimServer} from './scim-server.mjs';
+import {readCsv} from '../../src/auth/move-in/csv.mjs';
 const result = async(response, status=200) => { assert.equal(response.status,status,await response.clone().text()); return response.json(); };
 const change = async(r, owner, data) => {
  const preview=await result(await r.call('/api/auth/roles/preview',post(data,owner.cookie)));
@@ -79,12 +81,157 @@ export async function terminatedReportFlow(t) {
  assert.equal(report.rowCount,2);assert.equal(report.directoryCount,2);
  const held=report.rows.find(row=>row.personId==='held'),left=report.rows.find(row=>row.personId==='left');
  assert.deepEqual(held.unresolvedApps,['Unresolved payroll access']);assert.equal(held.fullDeprovisionAt,'unknown');
- assert.equal(held.localDenialAt,'unknown','unqualified timing is explicit, never fabricated from a queue');
+ assert.equal(held.localDenialAt,held.terminationEffectiveAt);
  assert.deepEqual(left.unresolvedApps,[]);assert.notEqual(left.remoteVerifiedAt,'unknown');
+ assert.equal(left.fullDeprovisionAt,left.remoteVerifiedAt);
  const health=await result(await r.call('/api/auth/reports/connector-health',{cookie:owner.cookie}));
  assert.equal(health.rows[0].status,'unhealthy');assert.ok(health.rows[0].openFailures>0);
  await command('directory/edit',{personId:'held',source:'hr',set:{name:'Held worker profile revised'}});
  const revised=await result(await r.call('/api/auth/reports/terminated-people',{cookie:owner.cookie}));
  const residual=revised.rows.find(row=>row.personId==='held');assert.deepEqual(residual.unresolvedApps,['Unresolved payroll access']);assert.equal(residual.remoteVerifiedAt,'unknown','superseding an old leaver queue never fabricates remote completion');
  assert.ok(!JSON.stringify([report,health,revised]).includes(token));
+}
+
+export async function leaverTimelinessFlow(t) {
+ const {r,owner:originalOwner}=await ownerInstall(t);
+ let owner=originalOwner;
+ const primary=await scimServer(t,'synthetic-timing-primary'), secondary=await scimServer(t,'synthetic-timing-secondary');
+ r.edges={'https://scim.example.com':primary.url,'https://directory.example.com':secondary.url};
+ const command=async(path,data,status=200)=>result(await r.call('/api/auth/'+path,post(data,owner.cookie)),status);
+ const leavers={};
+ for(const id of ['fast','later','held','before','after'])leavers[id]=await passkeyPerson(r,id,`${id}@example.com`,'member');
+ const makeApp=async(name,host,edge,ids,deprovision='deactivate')=>{
+  const app=await command('company-apps/create',{name,entityId:host,acsUrl:host+'/acs'},201);
+  for(const id of ids)await command('company-apps/assign',{appId:app.id,principalType:'person',principalId:id});
+  await command('provisioning/connect',{appId:app.id,baseUrl:host+'/scim/v2',token:edge.token,pushGroups:false,deprovision},201);
+  return app;
+ };
+ const payroll=await makeApp('Payroll, US','https://scim.example.com',primary,['fast','held']);
+ const expenses=await makeApp('Expenses','https://directory.example.com',secondary,['fast','later'],'delete');
+ const unmanaged=await command('company-apps/create',{name:'Manual offboarding',entityId:'https://manual.example.com',acsUrl:'https://manual.example.com/acs'},201);
+ await command('company-apps/assign',{appId:unmanaged.id,principalType:'person',principalId:'before'});
+ const timestamp=at=>new Date(at).toISOString();
+ const hour=3600000, day=24*hour, from=Date.parse(timestamp(r.now+day).slice(0,10));
+ const terminate=async id=>{
+  const session=await signInAgain(r,leavers[id],`${id}@example.com`);
+  assert.equal((await r.call('/api/auth/me',{cookie:session.cookie})).status,200);
+  await command('directory/edit',{personId:id,source:'hr',state:'terminated'});
+  assert.equal((await r.call('/api/auth/me',{cookie:session.cookie})).status,401);
+ };
+ r.now=from-1;
+ owner=await signInAgain(r,owner,'owner@example.com');
+ await terminate('before');
+ r.now=from;
+ secondary.fail(1,503,29*60);
+ await terminate('fast');
+ r.now=from+60000;
+ secondary.fail(1,503);
+ await terminate('later');
+ r.now=from+120000;
+ primary.fail(30,503);
+ await terminate('held');
+
+ r.now=from+28*60000;
+ secondary.fail(1,503,3600);
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ r.now=from+29*60000;
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ r.now=from+2*hour;
+ assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ assert.equal([...primary.users.values()].find(user=>user.externalId==='fast').active,false);
+ assert.equal([...primary.users.values()].find(user=>user.externalId==='held').active,true);
+ assert.ok(![...secondary.users.values()].some(user=>user.externalId==='later'));
+
+ owner=await signInAgain(r,owner,'owner@example.com');
+ await command('directory/edit',{personId:'fast',state:'active'});
+ r.now=from+day;
+ owner=await signInAgain(r,owner,'owner@example.com');
+ await terminate('after');
+ await r.restart();
+
+ const date=timestamp(from).slice(0,10), query=`from=${date}&to=${date}`;
+ const path='/api/auth/reports/joiner-leaver-timeliness';
+ const read=(suffix='',cookie=owner.cookie)=>r.call(path+'?'+query+suffix,{cookie});
+ const exportReply=await read('&format=csv');
+ assert.equal(exportReply.status,200,await exportReply.clone().text());
+ assert.equal(exportReply.headers.get('x-auth-report-count'),'3');
+ assert.match(exportReply.headers.get('content-disposition'),/attachment/);
+ const csvText=await exportReply.text();
+ assert.ok(!csvText.includes(primary.token)&&!csvText.includes(secondary.token));
+ const [columns,...records]=readCsv(csvText,5);
+ const csvRows=records.map(row=>Object.fromEntries(columns.map((key,i)=>[key,row[i]])));
+ const people=Object.fromEntries(csvRows.filter(row=>row.rowType==='leaver').map(row=>[row.personId,row]));
+ assert.deepEqual(Object.keys(people).sort(),['fast','held','later']);
+ const summary=csvRows.find(row=>row.rowType==='summary');
+ assert.deepEqual([summary.periodFrom,summary.periodTo,summary.totalLeavers,summary.within1Hour,summary.within24Hours],[date,date,'3','1','2']);
+ assert.equal(Number(summary.within1HourPercent),100*(1/3));
+ assert.equal(Number(summary.within24HoursPercent),100*(2/3));
+
+ const audit=await activity(r,'person_terminated');
+ const deliveries=(await r.db.prepare("SELECT * FROM auth_provisioning WHERE reason='person_terminated'").all()).results;
+ const events=(await r.db.prepare("SELECT subject,occurred_at FROM auth_events WHERE type='person.terminated'").all()).results;
+ for(const [id,row] of Object.entries(people)){
+  const recorded=audit.find(item=>item.subject_id===id);
+  assert.equal(row.localDenialAt,timestamp(recorded.created_at));
+  assert.equal(row.leaverEventAt,timestamp(events.find(event=>JSON.parse(event.subject).id===id).occurred_at));
+  const apps=JSON.parse(row.apps);
+  assert.deepEqual(apps.map(app=>app.appId).sort(),recorded.detail.offboardingApps.map(app=>app.appId).sort());
+  for(const app of apps){
+   const work=deliveries.find(item=>item.app_id===app.appId&&item.subject_id===id);
+   assert.equal(app.eventAt,timestamp(work.event_at));
+   assert.equal(app.dispatchedAt,timestamp(work.dispatched_at));
+   assert.equal(app.verifiedAt,work.verified_at===null?'unknown':timestamp(work.verified_at));
+  }
+ }
+ assert.equal(people.fast.fullDeprovisionAt,timestamp(from+29*60000));
+ assert.equal(people.later.fullDeprovisionAt,timestamp(from+2*hour));
+ assert.equal(people.held.fullDeprovisionAt,'unknown');
+ assert.deepEqual(JSON.parse(people.held.unresolvedApps),['Payroll, US']);
+ assert.deepEqual([people.fast.completedWithin1Hour,people.later.completedWithin1Hour,people.later.completedWithin24Hours,people.held.completedWithin24Hours],
+  ['true','false','true','false']);
+ const json=await result(await read());
+ assert.equal(json.rowCount,3);
+ assert.equal(json.summary.within24Hours,2);
+ assert.equal(json.rows.find(row=>row.personId==='fast').status,'active','a rehire stays in the prior termination cohort');
+ const exports=await activity(r,'reports.export');
+ assert.deepEqual(exports.at(-1).detail.filters,{group:null,workerType:null,department:null,from:date,to:date});
+ assert.equal(exports.at(-1).detail.rowCount,3);
+
+ const reader=await passkeyPerson(r,'timing-reader','timing-reader@example.com','member');
+ const role=await change(r,owner,{kind:'role',role:{name:'Timing exporter',rank:4,permissions:['audit.export']}});
+ await change(r,owner,{kind:'grant',personId:'timing-reader',roleId:role.plan.role.id,
+  resources:{view:{people:['fast','held'],apps:[expenses.id]},edit:{}}});
+ const scoped=await read('&format=csv',reader.cookie);
+ assert.equal(scoped.status,200);
+ const scopedText=await scoped.text();
+ assert.ok(!scopedText.includes(payroll.id)&&!scopedText.includes('Payroll, US')&&!scopedText.includes('later@example.com'));
+ assert.equal(scoped.headers.get('x-auth-report-count'),'2');
+ const scopedRows=readCsv(scopedText,4);
+ assert.equal(scopedRows.find(row=>row[0]==='summary')[columns.indexOf('within24Hours')],'0','hidden app evidence is excluded from completion');
+ const empty=await result(await r.call(path+'?from=2028-01-01&to=2028-01-01',{cookie:owner.cookie}));
+ assert.equal(empty.summary.totalLeavers,0);
+ assert.equal(empty.summary.within1HourPercent,null);
+ const priorDate=timestamp(from-1).slice(0,10), priorPath=path+`?from=${priorDate}&to=${priorDate}`;
+ const prior=await result(await r.call(priorPath,{cookie:owner.cookie}));
+ assert.equal(prior.rows[0].personId,'before');
+ assert.deepEqual(prior.rows[0].unresolvedApps,['Manual offboarding']);
+ assert.equal(prior.rows[0].apps[0].dispatchedAt,'unknown');
+ assert.equal(prior.summary.within24Hours,0,'an app without a connector still needs verification');
+ const beforeAudit=audit.find(item=>item.subject_id==='before');
+ await r.db.prepare("UPDATE auth_activity_details SET detail=json_remove(detail,'$.offboardingApps') WHERE activity_id=?").bind(beforeAudit.id).run();
+ const legacy=await result(await r.call(priorPath,{cookie:owner.cookie}));
+ assert.deepEqual(legacy.rows[0].unresolvedApps,['Manual offboarding']);
+ assert.equal(legacy.rows[0].localDenialAt,'unknown');
+ assert.equal(legacy.rows[0].completedWithin24Hours,'unknown');
+
+ const other=await command('organizations/create',{name:'Other employer'},201);
+ const employer={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(route,options)=>r.call('/org/'+other.id+route,options)};
+ const employerOwner=await register(employer,await emailSession(employer,'owner@example.com'));
+ const employerReport=await result(await employer.call(path+'?'+query,{cookie:employerOwner.cookie}));
+ assert.equal(employerReport.employer,other.id);
+ assert.equal(employerReport.summary.totalLeavers,0,'the other employer starts with its own empty history');
+ assert.equal((await employer.call(path,{cookie:owner.cookie})).status,401);
+ for(const invalid of ['from=2027-02-29','from=2027-03-01&to=2027-02-28','from=2027-03-01&from=2027-03-01']){
+  assert.equal((await r.call(path+'?'+invalid,{cookie:owner.cookie})).status,400);
+ }
 }

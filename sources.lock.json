@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "00ae2bc00d7da64528eb26b6e5e715f98430dc531d4bf52d3d3feeb35ce5ff58",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "116fdeae006437fc49c000802b2e8e563ad06f14c6d672359e8d4a54cf07906d",
       "executable": false
     },
     "deploy-demo.json": {
@@ -288,7 +288,7 @@
       "executable": false
     },
     "docs/identity-reports.md": {
-      "sha256": "5b8ff5a050ab94f746424f8416fcf2f35b19933120227c1ef0af536091a30403",
+      "sha256": "203763f238796b854215e27a7b9265a29b86f46726ce2d1d34fcec8e345623e0",
       "executable": false
     },
     "docs/inline-hooks.md": {
@@ -2104,7 +2104,7 @@
       "executable": false
     },
     "src/auth/reporting/reports.mjs": {
-      "sha256": "4a4e68d5126499ac8edec20141a522a8b1f854c0e90ed76334718f5f99553e51",
+      "sha256": "c2fccb4d509650820c139c898e7d97d0b4916b61a0b394dd120fed9156fa2c72",
       "executable": false
     },
     "src/auth/requests/index.mjs": {
@@ -2356,7 +2356,7 @@
       "executable": false
     },
     "src/auth/workforce/people/apply.mjs": {
-      "sha256": "91b2b4413ee94e1011637cac1f224a7648f3485854e197fc5459b9781466c730",
+      "sha256": "a9ddc73df149d00f7159c1291edbf9e0fb72e1568dcbf21e1b97055f051fd14a",
       "executable": false
     },
     "src/auth/workforce/people/evaluate.mjs": {
@@ -3904,7 +3904,7 @@
       "executable": false
     },
     "tests/auth/directory.test.mjs": {
-      "sha256": "a4a65a84df3318779223c2970dd6ae0a06ea93e2c5b90f449a5b5b7e00b2c365",
+      "sha256": "25c312e848e1e6841a841ed16daa53236ee1b2fcc53dba5e381ea42bd66ca0ea",
       "executable": false
     },
     "tests/auth/domain-helpers.mjs": {
@@ -4072,7 +4072,7 @@
       "executable": false
     },
     "tests/auth/reporting-flow.mjs": {
-      "sha256": "4f51bc851ee5abe8154ad5f4fe799efe15ab5503e36dc03f099693ab0e615258",
+      "sha256": "5b6751a5ed4ca467e8e56965e8e2a9dd835a957015d80638bbefe1c9f82da5a2",
       "executable": false
     },
     "tests/auth/rer-approval.test.mjs": {

@@ -14,18 +14,43 @@ import {emit,personSubject} from '../../events/store.mjs';
 const EVENTS={suspend:'person.suspended',terminate:'person.terminated',restore:'person.restored',rehire:'person.restored'};
 const REASONS={suspend:'person_suspended',terminate:'person_terminated',restore:'person_restored',rehire:'person_restored'};
 
-function stateStatements(ctx,g,id,change) {
+function stateStatements(ctx,g,id,change,at) {
  const claim=`id=? AND role!='owner'`;
  if(change.kind==='suspend')return [ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE ${claim} AND status='active' AND ${g.clause}`).bind(id,...g.args)];
  if(change.kind==='terminate')return [
-  ctx.db.prepare(`INSERT INTO auth_people(person_id,terminated_at) SELECT ?,? WHERE ${g.clause} AND EXISTS(SELECT 1 FROM oa_operators WHERE ${claim} AND status IN ('active','inactive')) ON CONFLICT(person_id) DO UPDATE SET terminated_at=excluded.terminated_at`).bind(id,ctx.now(),...g.args,id),
-  ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE ${claim} AND status IN ('active','inactive') AND ${g.clause}`).bind(id,...g.args),
+  ctx.db.prepare(`INSERT INTO auth_people(person_id,terminated_at) SELECT ?,? WHERE ${g.clause} AND EXISTS(SELECT 1 FROM oa_operators WHERE ${claim} AND status IN ('active','inactive')) ON CONFLICT(person_id) DO UPDATE SET terminated_at=excluded.terminated_at WHERE auth_people.terminated_at IS NULL`).bind(id,at,...g.args,id),
+  ctx.db.prepare(`UPDATE oa_operators SET status='inactive' WHERE ${claim} AND status IN ('active','inactive') AND changes()>0 AND ${g.clause}`).bind(id,...g.args),
  ];
  return [ctx.db.prepare(`UPDATE oa_operators SET status='active' WHERE id=? AND status='inactive' AND ${g.clause}`).bind(id,...g.args)];
 }
 
+const auditEvent=e=>e.state?.kind==='rehire'?'person_rehired':REASONS[e.state?.kind]??'directory_person_updated';
+const auditData=(e,bulk)=>({source:e.source,bulk,changes:e.changes,state:e.state,email:e.emailChange,groups:{added:e.groups.added.map(g=>g.name),removed:e.groups.removed.map(g=>g.name)},apps:e.apps});
+const recordsOffboarding=e=>e.state?.kind==='terminate'||e.state?.kind==='rehire';
+
+// Capture the local denial and downstream inventory in the same batch as the
+// status change, before group rules can remove the assignments being revoked.
+function offboardingAudit(ctx,actorId,e,at,bulk) {
+ const detail=JSON.stringify(auditData(e,bulk));
+ const recorded=ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at)
+   SELECT ?,?,?,? WHERE changes()>0`).bind(actorId,auditEvent(e),e.personId,at);
+ if(e.state.kind==='rehire')return [recorded,ctx.db.prepare(
+  'INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE changes()>0').bind(detail)];
+ return [recorded,ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail)
+   SELECT last_insert_rowid(),json_set(?, '$.offboardingApps', json((
+     SELECT json_group_array(json_object('appId',id,'app',name)) FROM (
+       SELECT a.id,a.name FROM auth_apps a WHERE
+         EXISTS(SELECT 1 FROM auth_scim_accounts s WHERE s.app_id=a.id AND s.subject_type='person' AND s.subject_id=? AND s.state='active')
+         OR (a.disabled_at IS NULL AND EXISTS(SELECT 1 FROM auth_app_assignments x WHERE x.app_id=a.id AND (
+           (x.principal_type='person' AND x.principal_id=?) OR
+           (x.principal_type='group' AND EXISTS(SELECT 1 FROM auth_group_members m WHERE m.group_id=x.principal_id AND m.person_id=?))
+         ))) ORDER BY a.id
+     )
+   ))) WHERE changes()>0`).bind(detail,e.personId,e.personId,e.personId)];
+}
+
 // The statements of one planned entry; `stateAt` is the index of the status change, whose row count proves it applied.
-function entryStatements(ctx,g,actorId,dir,e) {
+function entryStatements(ctx,g,actorId,dir,e,at,bulk) {
  const statements=[];let stateAt=-1;
  for(const w of e.writes)statements.push(w.value===null?clearStatement(ctx,g,e.personId,w.field,w.source):setStatement(ctx,g,e.personId,w.field,w.source,w.value,actorId));
  if(e.nameChange)statements.push(ctx.db.prepare(`UPDATE oa_operators SET display_name=? WHERE id=? AND ${g.clause}`).bind(e.nameChange.to,e.personId,...g.args));
@@ -33,7 +58,11 @@ function entryStatements(ctx,g,actorId,dir,e) {
   ctx.db.prepare(`DELETE FROM auth_emails WHERE person_id=? AND ${g.clause}`).bind(e.personId,...g.args),
   ctx.db.prepare(`UPDATE oa_operators SET email=?,version=version+1 WHERE id=? AND ${g.clause}`).bind(e.emailChange.to,e.personId,...g.args));
  if(e.bind&&!dir.sourceIds.has(`${e.bind.source}:${e.personId}`))statements.push(ctx.db.prepare(`INSERT INTO auth_person_sources(source,source_id,person_id,bound_by,bound_at) SELECT ?,?,?,?,? WHERE ${g.clause}`).bind(e.bind.source,e.bind.sourceId,e.personId,actorId,ctx.now(),...g.args));
- if(e.state){const s=stateStatements(ctx,g,e.personId,e.state);stateAt=statements.length+s.length-1;statements.push(...s);}
+ if(e.state){
+  const state=stateStatements(ctx,g,e.personId,e.state,at);
+  stateAt=statements.length+state.length-1;statements.push(...state);
+  if(recordsOffboarding(e))statements.push(...offboardingAudit(ctx,actorId,e,at,bulk));
+ }
  for(const gr of e.groups.added)statements.push(addRuleMember(ctx,g,gr.id,e.personId,actorId));
  for(const gr of e.groups.removed)statements.push(dropRuleMember(ctx,g,gr.id,e.personId));
  return {statements,stateAt};
@@ -52,7 +81,7 @@ async function afterwards(ctx,actorId,e,bulk) {
  if(e.writes.length||e.nameChange||e.emailChange)await emit(ctx,'person.updated',subject,{fields:[...new Set([...e.writes.map(w=>w.field),...(e.nameChange?['name']:[]),...(e.emailChange?['email']:[])])],source:e.source});
  for(const [list,type,reason] of [[e.groups.added,'group.member_added','group_member_added'],[e.groups.removed,'group.member_removed','group_member_removed']])
   for(const gr of list){await emit(ctx,type,subject,{group:gr.id,via:'rule'});await groupChanged(ctx,gr.id,[id],reason);}
- await auditDetail(ctx,actorId,e.state?`person_${e.state.kind==='terminate'?'terminated':e.state.kind==='suspend'?'suspended':e.state.kind==='rehire'?'rehired':'restored'}`:'directory_person_updated',id,{source:e.source,bulk,changes:e.changes,state:e.state,email:e.emailChange,groups:{added:e.groups.added.map(g=>g.name),removed:e.groups.removed.map(g=>g.name)},apps:e.apps});
+ if(!recordsOffboarding(e))await auditDetail(ctx,actorId,auditEvent(e),id,auditData(e,bulk));
 }
 
 export function applyPlan(ctx,s,guard,dir,planned,options) {
@@ -62,8 +91,9 @@ export async function applyAuthorizedPlan(ctx,actor,guard,dir,planned,{bulk=fals
  const results=[];
  for(const e of planned.entries) {
   if(!touched(e)){results.push({personId:e.personId,changed:false});continue;}
-  const build=g=>[...entryStatements(ctx,g,actor.actorId,dir,e).statements,...(actor.receiptStatements?.(g,e.personId)??[])];
-  const {stateAt}=entryStatements(ctx,guard,actor.actorId,dir,e),statements=build(guard);
+  const at=ctx.now();
+  const build=g=>[...entryStatements(ctx,g,actor.actorId,dir,e,at,bulk).statements,...(actor.receiptStatements?.(g,e.personId)??[])];
+  const {stateAt}=entryStatements(ctx,guard,actor.actorId,dir,e,at,bulk),statements=build(guard);
   let done;
   try {
    const accountEdit=(e.writes.length||e.state||e.emailChange||e.nameChange)&&!(e.source==='self'&&e.personId===actor.actorId);
