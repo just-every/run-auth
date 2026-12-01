@@ -48,9 +48,15 @@ Fresh setup chooses `localhost`, which supports browser passkeys. Explicit hosts
 
 `rer setup` claims the first owner through Base, applies D1 migrations, publishes the initial signing key and stops its temporary runtime. Open the credential-bearing `RER_OPEN` URL from `rer dev` only on this computer. It establishes a genuine, key-gated Auth development session as that owner. A dev session has no administrator rights without passkey proof.
 
-For first enrollment, start with `pnpm exec rer dev --login` in place of the development session. If dev is already running, stop it with `pnpm exec rer dev --stop` before restarting. In one local browser, open the gated outbox URL reported by dev and follow its link to `/signin`. Request an email link for the owner address, return to the outbox and open the new message's link in that same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the outbox entry URL and sign-in links out of shared logs.
+In a Linux container whose PID 1 does not reap orphaned children, setup can finish the owner claim and then exit with `Your application is running locally failed (Error)` while checking that the temporary Worker has exited. Run the container with an init process, or, if Tini is installed, retry with `tini -s -- pnpm exec rer setup --owner-email you@example.com --non-interactive`. Use the same owner address when retrying. Run foreground dev and verification under the same reaper in that container.
 
-Stop dev before verifying. Use `pnpm exec playwright install chromium` to install the browser for `pnpm exec rer verify`, or set `AUTH_CHROMIUM` to an existing Chromium executable. On Linux systems missing browser libraries, Playwright documents its `install --with-deps chromium` option.
+For first enrollment, open `RER_OPEN` in a local browser to unlock the development outbox. In that browser, go to `/__dev/outbox` on the same origin and follow **Request an Auth sign-in link in this browser**. Request a link for the owner address, return to the outbox and open the new message's link in the same browser. Complete `/setup`, open **Sign-in methods**, then register a passkey. Subsequent administrator sign-in requires the passkey. Email sessions on an account with a passkey cannot administer Auth or enroll another passkey. The local outbox sends no external mail. Keep the entry URL and sign-in links out of shared logs.
+
+Stop dev with `pnpm exec rer dev --stop` before verifying. `pnpm exec rer verify` installs the pinned headless Chromium if needed. To install it ahead of time, run `pnpm exec playwright install chromium --only-shell`. For direct browser tests, `AUTH_CHROMIUM` can point to a system Chromium. Playwright's `install --with-deps chromium` installs missing Linux browser libraries.
+
+## Adapt Auth for your team
+
+Use [Adapting Auth](docs/adapting-auth.md) to customize the sign-in brand, add directory fields, export people and set group rules. [Saltmarsh Outdoor Co.](examples/saltmarsh-outdoor-co/) is a worked example.
 
 ## Implemented and pending
 

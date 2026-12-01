@@ -9,13 +9,13 @@ import {loadDirectory} from './load.mjs';
 import {planEdits} from './plan.mjs';
 import {applyPlan,onboardPerson} from './apply.mjs';
 import {feedEdits} from './feed.mjs';
-import {filterPeople,searchView,groupsView,attributesView} from './model.mjs';
+import {filterPeople,searchView,groupsView,attributesView,directoryCsv} from './model.mjs';
 import {setRule,changeOwner} from './rules.mjs';
 import {CUSTOM_NAME,SOURCES} from './fields.mjs';
 
 const WRITES=['/directory/onboard','/directory/apply','/directory/edit','/directory/source','/directory/resolve','/directory/attributes','/groups/rule','/groups/owners/add','/groups/owners/remove'];
 export const isDirectoryAction=path=>path==='/directory/preview'||WRITES.includes(path);
-export const DIRECTORY_READS=['/api/auth/directory','/api/auth/directory/groups'];
+export const DIRECTORY_READS=['/api/auth/directory','/api/auth/directory/groups','/api/auth/directory.csv'];
 
 // Edits named one by one, or by a filter with one change for everyone it finds.
 function expand(dir,data) {
@@ -31,7 +31,13 @@ export async function directoryRead(ctx,request,path) {
  const dir=await loadDirectory(ctx),url=new URL(request.url),p=url.searchParams;
  if(path==='/api/auth/directory/groups')return json({groups:groupsView(dir)});
  const fields=Object.fromEntries([...p].filter(([k])=>k.startsWith('f.')).map(([k,v])=>[k.slice(2),v]));
- return json({...searchView(dir,{q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
+ const filters={q:p.get('q'),state:p.get('state'),group:p.get('group'),conflicted:p.get('conflicts')==='1',fields};
+ if(path==='/api/auth/directory.csv') {
+  const csv=directoryCsv(dir,filters);
+  await requireSession(ctx,request,true);
+  return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="auth-people.csv"','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
+ }
+ return json({...searchView(dir,{...filters,limit:p.get('limit'),offset:p.get('offset')}),attributes:attributesView(dir)});
 }
 
 export async function directoryAction(ctx,request,path,data,{notify,additionalGuard}) {

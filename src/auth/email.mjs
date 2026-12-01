@@ -4,6 +4,8 @@ import {invitationAdmitted} from './tenancy/routes.mjs';
 import {invokeHooks} from './hooks/index.mjs';
 import {permitsSession,requirePolicy,upstreamProof} from './domain-policy.mjs';
 import {framedPage,FRAME_SOURCES} from './page-frame.mjs';
+import {escapeHtml} from '../modules/operator-auth/http.mjs';
+import {brandName} from '../ui/branding.mjs';
 import {emit} from './events/store.mjs';
 import {evaluatePerson} from './workforce/people/evaluate.mjs';
 import {email,hash,random,binding,bindingName,cookie,challenge,consumeChallenge,one,run,limitState,json,createSession,audit,fail,AuthError,returnPath,session,sessionById} from './core.mjs';
@@ -15,7 +17,7 @@ export async function sendProof(ctx, person, bindingHash, amr = ['email'], retur
  const token = await challenge(ctx,'email',person.id,bindingHash,{amr,upstreamProofId,hardwareSessionId,enrollmentSessionId,personVersion:person.version,returnTo:returnPath(returnTo)},900000);
  const link = `${ctx.origin}${ctx.basePath??''}/auth/identity/email/confirm?token=${encodeURIComponent(token)}`;
  if (!ctx.mail) fail('mail_not_configured',503);
- await ctx.mail({to:person.email,subject:'Your Auth sign-in link',text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to Auth</a></p>`});
+ await ctx.mail({to:person.email,subject:`Your ${brandName} sign-in link`,text:`Confirm your email in the browser where you requested this link: ${link}`,html:`<p>Confirm your email in the browser where you requested this link:</p><p><a href="${link}">Continue to ${escapeHtml(brandName)}</a></p>`});
 }
 function mailLimited(seconds) {
  return Object.assign(new AuthError('email_rate_limited',429),{retryAfter:seconds});
@@ -99,7 +101,8 @@ async function continuingClient(ctx,token) {
 }
 export async function confirmationPage(ctx,request) {
  const app=await continuingClient(ctx,new URL(request.url).searchParams.get('token'));
- return new Response(framedPage('Confirm your Auth email','<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to Auth</button></form>'),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
+ const name = escapeHtml(brandName);
+ return new Response(framedPage(`Confirm your ${name} email`,`<h1>Confirm your email</h1><form method="post"><button class="primary-button">Continue to ${name}</button></form>`),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'strict-origin','content-security-policy':`default-src 'none'; ${FRAME_SOURCES}; form-action 'self'${app?' '+app:''}; frame-ancestors 'none'; base-uri 'none'`}});
 }
 
 export function confirmationError(ctx,error) {

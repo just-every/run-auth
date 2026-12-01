@@ -87,6 +87,8 @@
     second_administrator_required: 'Another administrator must approve a change to your own account.',
     invalid_passkey: 'That passkey could not approve this proposal.',
     invalid_label: 'Enter a label of up to 80 characters.',
+    invalid_attribute: 'Enter a valid key, a label, and at least one value for a choice field.',
+    attribute_type_fixed: 'That key already has a different type or choices. Choose a new key.',
     invalid_admin_service_name: 'Enter a service app name of up to 80 characters.',
     invalid_admin_service_purpose: 'Describe the service app’s purpose in up to 1,000 characters.',
     invalid_admin_service_owner: 'Choose an active administrator or owner for this service app.',
@@ -511,6 +513,7 @@
     // A repeated field, such as the selected move-in rows, is sent as a list.
     const payload = {}
     for (const [key, value] of new FormData(form).entries()) payload[key] = key in payload ? [payload[key], value].flat() : value
+    if (form.hasAttribute('data-define-directory-field')) payload.choices = payload.choices.split(/\r?\n/)
     if (form.hasAttribute('data-notification-settings')) {
       const values = new FormData(form)
       for (const key of ['emailEnabled', 'newDevice', 'factorEnrolled', 'slackEnabled', 'endSessionsOnReport', 'confirm']) payload[key] = values.has(key)

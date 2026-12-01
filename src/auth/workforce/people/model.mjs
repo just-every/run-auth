@@ -5,6 +5,7 @@ import {conflicts} from './fields.mjs';
 import {loadDirectory} from './load.mjs';
 import {matches,because} from './groups.mjs';
 import {appsFor,groupIdsOf} from './load.mjs';
+import {csvCell} from '../../reporting/csv.mjs';
 
 export function personView(dir,p) {
  const values=dir.values(p),groupIds=groupIdsOf(dir,p.id);
@@ -33,6 +34,15 @@ export function filterPeople(dir,{q,state,group,conflicted,fields={}}={}) {
 export function searchView(dir,params) {
  const found=filterPeople(dir,params),limit=Math.min(Math.max(Number(params.limit)||100,1),200),offset=Math.max(Number(params.offset)||0,0);
  return {total:found.length,people:found.slice(offset,offset+limit).map(p=>personView(dir,p))};
+}
+export function directoryCsv(dir,filters) {
+ const fields=[...dir.defs.keys()].filter(key=>key!=='name');
+ const header=['id','name','email','role','state',...fields];
+ const rows=filterPeople(dir,filters).map(person=>{
+  const values=dir.values(person);
+  return [person.id,person.name,person.email,person.role,person.state,...fields.map(key=>values[key]??'')];
+ });
+ return [header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
 }
 export const attributesView=dir=>[...dir.defs.values()].map(({key,label,type,choices,visibility,employeeEditable,standard})=>({key,label,type,choices:choices??null,visibility,employeeEditable,standard}));
 

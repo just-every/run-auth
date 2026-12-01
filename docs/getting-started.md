@@ -10,7 +10,7 @@ The pages on https://run-auth.com are built from this repository's `docs/` folde
 curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-auth
 ```
 
-That one line installs and runs `rer`, the Run Edit Run command, clones Auth into `run-auth`, installs everything and starts it. Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-auth` does the same. To set Auth up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. Auth runs on macOS, Linux or Windows with WSL2, with git; rer brings pnpm. To start it again later, run `cd run-auth && rer dev`.
+That one line installs and runs `rer`, the Run Edit Run command, clones Auth into `run-auth`, installs everything and starts it. Git is required. Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-auth` does the same. To set Auth up without starting it, use `npx -y @runeditrun/rer setup just-every/run-auth`. Auth runs on macOS, Linux and Windows with WSL2. For an existing checkout, see [local setup with the pinned runtimes](../README.md#start-locally-with-your-own-owner-email).
 
 The first start installs everything, sets up a local database, makes you the owner and prints two lines:
 
@@ -25,13 +25,13 @@ The first page you see is **Finish setup**. Check the name and email of the owne
 
 ## Register your passkey
 
-A browser that opened through `RER_OPEN` can look around, but changing anything as an administrator needs a passkey.
+A browser that opened through `RER_OPEN` can look around. Administrator actions require a passkey.
 
-1. Open **Sign-in methods** and choose **Confirm my email**. On your computer Auth sends no real mail: run `rer outbox` in the `run-auth` folder, open the link it prints and follow the newest sign-in message, in the same browser.
-2. Back on **Sign-in methods**, choose **Register a passkey** and confirm with your fingerprint, face or device PIN.
+1. In the same browser that opened `RER_OPEN`, visit `/__dev/outbox` on Auth's local address. Follow **Request an Auth sign-in link in this browser** and request a link for the owner email. Auth delivers it to the local outbox.
+2. Return to the outbox, open the newest message and follow its link in the same browser. Then choose **Register a passkey** on **Sign-in methods** and confirm with your fingerprint, face or device PIN.
 
 From now on you sign in at `/signin` with **Continue with a passkey**. Next: [invite your team](/docs/people) and [link your first app](/docs/apps).
 
 ## Stop and start again
 
-`rer dev --stop` stops Auth. `rer dev` starts it again with everything as you left it: people, passkeys and apps live in this folder.
+From the checkout, `pnpm exec rer dev --stop` stops Auth and `pnpm exec rer dev` starts it again. Your local state stays in `.wrangler/state`.

@@ -43,16 +43,31 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
 
  // Onboard a W-2 employee and a contractor through the dialog.
  await page.goto(app.origin+'/app/people');
- const onboard=async(name,email,kind,employment,department,location)=>{
+ await page.getByRole('button',{name:'Define directory field'}).click();
+ const attribute=page.getByRole('dialog',{name:'Define directory field'});
+ await attribute.getByLabel('Label').fill('Office rotation');
+ await attribute.getByLabel('Key').fill('rotation');
+ await attribute.getByLabel('Type').selectOption('choice');
+ await attribute.getByLabel('Choices (one per line)').fill('early\nlate');
+ await saved(()=>attribute.getByRole('button',{name:'Save field'}).click());
+ const onboard=async(name,email,kind,employment,department,location,rotation)=>{
   await page.locator('[data-open-dialog="onboard-dialog"]').click();
   const dialog=page.locator('#onboard-dialog');
   await dialog.getByLabel('Name',{exact:true}).fill(name);await dialog.getByLabel('Work email').fill(email);await dialog.getByLabel('Worker type').selectOption(kind);await dialog.getByLabel('Employment').selectOption(employment);
   await dialog.getByLabel('Department').fill(department);await dialog.getByLabel('Location').fill(location);
+  await dialog.getByLabel('Office rotation').selectOption(rotation);
   await saved(()=>dialog.getByRole('button',{name:'Onboard worker'}).click());
  };
- await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US');
- await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK');
+ await onboard('Erin Park','erin@northwind.example.com','employee','w2','Engineering','US','early');
+ await onboard('Cole Reed','cole@contractors.example.com','contractor','1099','Engineering','UK','late');
  await expect(row('Erin Park')).toContainText('Employee · Engineering · US');await expect(row('Cole Reed')).toContainText('Contractor · Engineering · UK');
+ await expect(row('Cole Reed')).toContainText('Office rotation: late');
+ const search=page.getByRole('searchbox',{name:'Search people by name, email, or directory field'});
+ await search.fill('late');await expect(row('Cole Reed')).toBeVisible();await expect(row('Erin Park')).toBeHidden();await search.clear();
+ const exportLink=page.getByRole('link',{name:'Export all people CSV'});
+ const download=page.waitForEvent('download');
+ await exportLink.click();
+ assert.equal((await download).suggestedFilename(),'auth-people.csv');
  // Erin accepts her invitation: the same member, now active.
  const employee=await browser.newContext();
  assert.equal((await employee.request.post(app.origin+'/auth/identity/email/request',{data:{email:'erin@northwind.example.com'},headers:{origin:app.origin}})).status(),202);

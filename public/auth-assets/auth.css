@@ -37,8 +37,8 @@ strong { font-weight: 600; }
   border: 1.5px solid var(--rer-text); background: transparent; color: var(--rer-text);
   transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
-.primary-button, .inline-form button { min-height: 48px; background: var(--rer-text); color: var(--rer-page); }
-.primary-button:hover, .inline-form button:hover { background: color-mix(in srgb, var(--rer-text) 86%, var(--rer-page)); }
+.primary-button, .inline-form button { min-height: 48px; background: var(--auth-brand-color, var(--rer-text)); color: var(--auth-brand-text, var(--rer-page)); }
+.primary-button:hover, .inline-form button:hover { background: var(--auth-brand-hover, color-mix(in srgb, var(--rer-text) 86%, var(--rer-page))); }
 .secondary-button:hover, .action:hover { background: color-mix(in srgb, var(--rer-text) 6%, transparent); }
 .danger-button { border-color: var(--danger); color: var(--danger); }
 .danger-button:hover { background: var(--danger-pale); }

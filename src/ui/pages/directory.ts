@@ -37,14 +37,20 @@ export const editDialog = (model: AuthPageModel): string => {
   return `<dialog class="toolbar-dialog directory-dialog" id="edit-dialog" aria-labelledby="edit-dialog-title"><h2 id="edit-dialog-title">Edit person</h2><p data-edit-sources>Values you change here override what a source sends; the source's value stays visible until you accept it.</p><form method="post" action="/api/auth/directory/edit" data-directory-edit>${csrfField(model.csrf)}<input type="hidden" name="personId"><div class="directory-fields">${fields}</div><div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Save changes</button></div></form></dialog>`
 }
 
+export function defineFieldDialog(csrf?: string): string {
+  const types = [['text', 'Text'], ['number', 'Number'], ['boolean', 'Yes or no'], ['date', 'Date'], ['choice', 'Choice']]
+  return `<dialog class="toolbar-dialog" id="define-field-dialog" aria-labelledby="define-field-title"><h2 id="define-field-title">Define directory field</h2><p>Custom fields appear in Onboard worker and Edit person. The key, type and choices identify the field after creation.</p><form method="post" action="/api/auth/directory/attributes" data-auth-action data-define-directory-field data-reload="true">${csrfField(csrf)}${input('directory-field-label', 'label', 'Label', 'text', 'required')}${input('directory-field-name', 'name', 'Key', 'text', 'required pattern="[a-z][a-z0-9_]{0,31}" aria-describedby="directory-field-key-help"')}<p id="directory-field-key-help">Start with a lowercase letter. Use up to 32 lowercase letters, numbers or underscores.</p>${select('directory-field-type', 'type', 'Type', types)}<label for="directory-field-choices">Choices (one per line)</label><textarea id="directory-field-choices" name="choices"></textarea>${select('directory-field-visibility', 'visibility', 'Visibility', [['admin', 'Administrators'], ['employee', 'Administrators and the person']])}<div class="dialog-actions"><button class="quiet-button" type="button" data-close-dialog>Cancel</button><button class="primary-button" type="submit">Save field</button></div></form></dialog>`
+}
+
 // The line under a person's name: type, department, location, and a flag when sources disagree.
-export const personDetail = (person?: DirectoryPerson): string => {
+export const personDetail = (person: DirectoryPerson | undefined, attributes: DirectoryAttribute[]): string => {
   if (!person) return ''
   const value = (key: string) => person.fields[key]?.value
   const parts = [KINDS.find(([k]) => k === value('kind'))?.[1], value('department'), value('location')].filter(Boolean).map(escape).join(' · ')
+  const custom = attributes.filter(a => !a.standard && value(a.key) !== undefined).map(a => `${escape(a.label)}: ${escape(value(a.key))}`).join(' · ')
   const conflict = person.conflicts.length ? `<span class="finding finding-conflict">Source conflict: ${escape(person.conflicts.map(c => c.field).join(', '))}</span>` : ''
   const state = person.state === 'terminated' ? ' <span class="muted">Terminated</span>' : ''
-  return `<span class="person-detail">${parts}${state}</span>${conflict}`
+  return `<span class="person-detail">${parts}${state}</span>${custom ? `<span class="person-detail">${custom}</span>` : ''}${conflict}`
 }
 
 const ruleText = (group: DirectoryGroup): string => group.rule
