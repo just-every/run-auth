@@ -10,6 +10,7 @@ const navItems: Array<{ page: AuthPage; label: string; symbol: string; admin?: b
   { page: 'agents', label: 'Agents', symbol: 'robot', admin: true, href: '/app/agents' },
   { page: 'apps', label: 'Apps', symbol: 'apps', admin: true, href: '/app/apps' },
   { page: 'roles', label: 'Roles', symbol: 'shield', href: '/app/roles' },
+  { page: 'ssh', label: 'SSH access', symbol: 'lock', href: '/app/ssh' },
   { page: 'methods', label: 'Sign-in methods', symbol: 'key', href: '/app/methods' },
   { page: 'activity', label: 'Activity', symbol: 'clock', admin: true, href: '/app/activity' },
   { page: 'account', label: 'My account', symbol: 'gear', href: '/app' },
@@ -54,6 +55,7 @@ export const pageCopy: Record<AuthPage, { title: string; subtitle: string }> = {
   agents: { title: 'Agents', subtitle: 'Let an agent prepare administration; a person approves each change.' },
   apps: { title: 'Apps', subtitle: 'Review apps connected to this issuer.' },
   methods: { title: 'Sign-in methods', subtitle: 'Manage the ways you sign in to Auth.' },
+  ssh: { title: 'SSH access', subtitle: 'Get a ten-minute certificate for an assigned Linux server group.' },
   activity: { title: 'Activity', subtitle: 'Review recent account and issuer events.' },
   account: { title: 'My account', subtitle: 'Manage your personal sign-in and recovery settings.' },
 }

@@ -63,6 +63,7 @@ import {isWorkforceAction,workforceAction,workforceRead,WORKFORCE_READS} from '.
 import {isProfileAction,profileAction,profileRead,PROFILE_READS} from './profiles/routes.mjs';
 import {isDirectoryAction,directoryAction,directoryRead,DIRECTORY_READS} from './workforce/people/routes.mjs';
 import {isEventsAction,eventsAction,eventsRead,EVENTS_READ} from './events/routes.mjs';
+import {isSshAction,sshAction,sshModel,SSH_READ} from './ssh/routes.mjs';
 export {stageSigningKey,retireSigningKey,ensureSigningKey} from './keys.mjs';
 export {maintainAuth} from './maintenance.mjs';
 export {installRecoveryToken} from './recovery.mjs';
@@ -99,6 +100,7 @@ function scopedRuntime(options) {
     if(path===AUTOMATIONS_READ)return await automationsRead(ctx,request);
     if(path==='/api/auth/abuse')return await abuseRead(ctx,request);
     if(path==='/api/auth/audit')return json(await auditPage(ctx,await requireSession(ctx,request),request));
+    if(path===SSH_READ)return json(await sshModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/audit/export')return json(await auditPage(ctx,await requireSession(ctx,request),request,{exporting:true}),200,{'content-disposition':'attachment; filename="auth-activity.json"'});
     if(path===DIRECTORY_SOURCES)return await directorySourceRead(ctx,request);
     if(path===FEDERATION_READ)return await federationRead(ctx,request);
@@ -182,6 +184,7 @@ function scopedRuntime(options) {
     if(passkeyPath==='/auth/passkeys/authenticate/verify')return await authenticationVerify(ctx,request,data);
     if(path.startsWith('/api/auth/')) {
      const action=path.slice('/api/auth'.length);
+     if(isSshAction(action))return await sshAction(ctx,request,action,data);
      if(action.startsWith('/onboarding/'))return await onboardingAction(ctx,request,action,data);
      if(isRefreshAction(action))return await refreshAction(ctx,request,action,data);
      if(isDecisionAction(action))return await decisionAction(ctx,request,action,data);

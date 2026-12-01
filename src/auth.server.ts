@@ -84,7 +84,7 @@ export const notFoundDocument = (request: Request, response: Response): Response
  response.status === 404 && ['GET', 'HEAD'].includes(request.method) && response.headers.get('content-type')?.includes('text/html')
   ? cardDocument('Page not found', 'There is nothing at this address.', { href: '/', label: 'Back to Auth' }, 404, request.method)
   : response
-const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure'])
+const pages = new Set<AuthPage>(['people', 'move-in', 'agents', 'apps', 'methods', 'activity', 'account', 'organizations', 'roles', 'permissions', 'erasure', 'ssh'])
 
 export async function authResponse(request: Request, original: Bindings, execution: ExecutionContext, allowDevSession?: AuthRuntimeOptions['allowDevSession']): Promise<Response | null> {
  const selected = organizationRequest(request)

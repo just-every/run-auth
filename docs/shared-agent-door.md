@@ -24,6 +24,9 @@ provider, recovery, installation or identity-admission action is exposed. There 
 no provider cost registration; spend is `none`. There is no agent Undo because
 membership removal is a separate native action rather than a historical reversal.
 
+Groups mapped to SSH server access refuse internal membership changes with
+`ssh_access_door_required`.
+
 The tools call the same Auth directory commands and role/resource/rank checks as
 the native machine API. A Business token is never a human session or passkey.
 Signed Business settings bind `owner_id` to the installation’s setup owner id and

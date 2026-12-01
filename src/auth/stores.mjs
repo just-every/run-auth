@@ -22,7 +22,7 @@ const groups = {
   'auth_people', 'auth_person_fields', 'auth_person_sources', 'auth_provider_states',
   'auth_rer_withdrawals', 'auth_resource_apis', 'auth_role_cases', 'auth_role_events',
   'auth_role_grants', 'auth_role_operations', 'auth_roles', 'auth_scim_accounts',
-  'auth_subjects', 'oa_bootstrap', 'oa_domain_rules', 'oa_external_identities',
+  'auth_ssh_targets', 'auth_subjects', 'oa_bootstrap', 'oa_domain_rules', 'oa_external_identities',
   'oa_first_run', 'oa_invitation_cancellations', 'oa_operators',
   'rer_dependency_installation',
  ],
@@ -50,6 +50,7 @@ const groups = {
  // passkey verification keys above are the deliberately portable exception.
  secret: [
   'auth_totp_factors','auth_person_recovery_codes',
+  'auth_ssh_ca',
   'auth_onboarding_links','auth_temporary_pass_requests','auth_temporary_passes',
   'auth_automation_connections', 'auth_automations', 'auth_automation_versions',
   'auth_recovery_enrollments',

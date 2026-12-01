@@ -41,6 +41,8 @@ The independent slice includes browser-bound email proof, WebAuthn, recovery, pe
 
 Auth is an `oidc-provider@1` link provider: the Apps page approves and removes apps, and link tokens let `rer setup --non-interactive` link one app. Agents can propose links too. Auth keeps the interface versions apps report. Sign out everywhere, suspension fences and RP-initiated logout reach linked apps. `rer export` carries a signed grant map, and `rer import` restores it into a fresh install. [LINKING.md](LINKING.md) describes all of it. No OpenID certification or hosted deployment acceptance is claimed.
 
+**SSH access** lets engineers in assigned Auth groups use passkeys and their own Ed25519 keys to obtain ten-minute OpenSSH certificates. See the [Linux SSH setup guide](docs/ssh-access.md) to configure trust on your servers.
+
 ## Moving people in
 
 People, **Move people in** stages a user list exported from Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin, shows what needs a decision, admits chosen rows as ordinary invitations and can undo the batch. Nothing but email, name, disabled state and the provider's id moves: no passwords, factors, roles, groups, sessions or apps. `rer export` leaves out staged rows that were never admitted. Read [MOVE-IN.md](MOVE-IN.md) before using it, including who should keep their current provider.

@@ -42,6 +42,7 @@ import {launcher} from './workforce/directory.mjs';
 import {emit,personSubject} from './events/store.mjs';
 import {eventsModel} from './events/routes.mjs';
 import {rerTrustModel} from './links/rer-trust.mjs';
+import {sshModel} from './ssh/routes.mjs';
 export async function model(ctx,request,page='account') {
  const s=await session(ctx,request);if(!s)return {page,issuer:ctx.origin,user:null,me:null,isAdmin:false};
  const amr=JSON.parse(s.amr),isAdmin=['owner','admin'].includes(s.role)&&amr.includes('hwk');
@@ -87,6 +88,7 @@ export async function model(ctx,request,page='account') {
  if(page==='account'||page==='activity'&&isAdmin){result.decisions=await decisionsModel(ctx,s);result.reviews=await reviewsModel(ctx,s);result.requests={...await (await requestsRead(ctx,request)).json(),canManage:isAdmin,meId:s.person_id,people:isAdmin?result.people:[],adminApps:isAdmin?await all(ctx,'SELECT id,name FROM auth_apps WHERE disabled_at IS NULL'):[]};}
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
  if(page==='methods')result.factors=await factorsModel(ctx,s);
+ if(page==='ssh')result.ssh=await sshModel(ctx,s);
  if(page==='methods'&&result.isAdmin){result.delivery=await deliveryModel(ctx);result.abuse=await abuseModel(ctx);}
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);
  if(page==='account')result.followup=await (await followupRead(ctx,request)).json();

@@ -1,4 +1,5 @@
 import {onboardingJourney} from './helpers/onboarding-journey.mjs';
+import {sshJourney} from './helpers/ssh-journey.mjs';
 import {docsJourney} from './helpers/docs-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,6 +83,7 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
  assert.equal((await context.request.get(app.origin+'/api/auth/people')).status(),200,'local confirmation retains active passkey administration');
  const staged=await context.request.post(app.origin+'/api/auth/keys/stage',{data:{},headers:{origin:app.origin}});assert.equal(staged.status(),201);const stagedKey=await staged.json();
  const publicKeys=await(await context.request.get(app.origin+'/oidc/jwks')).json();assert.ok(publicKeys.keys.some(key=>key.kid===stagedKey.kid));assert.ok(publicKeys.keys.every(key=>!key.d),'admin key stage publishes only public material');
+ await sshJourney({app,page});
  await onboardingJourney({app,browser,page,directory});
  const member=await browser.newContext();
  const invited=await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:'restricted@company.example'},headers:{origin:app.origin}});assert.equal(invited.status(),201);

@@ -417,6 +417,7 @@ Literal refusal codes declared by the current shared and native door:
 - `self_escalation`
 - `spend_caps_not_enforced`
 - `sponsor_unavailable`
+- `ssh_access_door_required`
 - `target_invalid`
 - `tool_not_found`
 - `unauthenticated`

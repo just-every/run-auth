@@ -510,6 +510,12 @@
       "name": "0085_auth_country_history.sql",
       "sha256": "1fa9faf5ad9dbf3982648ac02bc29cef59a47f0cef516ccd363d0c5e249a935e",
       "sql": "CREATE TABLE auth_oidc_country_history (\n id INTEGER PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n session_id TEXT NOT NULL,\n country TEXT NOT NULL,\n UNIQUE (person_id, session_id, country)\n);\nCREATE INDEX auth_oidc_country_recent ON auth_oidc_country_history(person_id,id DESC);\nCREATE TRIGGER auth_oidc_country_trim AFTER INSERT ON auth_oidc_country_history\nBEGIN\n DELETE FROM auth_oidc_country_history WHERE person_id=NEW.person_id AND id IN (\n  SELECT id FROM auth_oidc_country_history WHERE person_id=NEW.person_id ORDER BY id DESC LIMIT -1 OFFSET 20\n );\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0086_auth_ssh.sql",
+      "sha256": "ea4f5fb025656da3731d686a4e580e3264cae73c9820c38a459fab849b59f796",
+      "sql": "-- Each organization controls one SSH CA and its own server-group mappings.\nCREATE TABLE auth_ssh_ca (\n id INTEGER PRIMARY KEY CHECK(id=1),\n public_key TEXT NOT NULL,\n sealed_private TEXT NOT NULL\n);\nCREATE TABLE auth_ssh_targets (\n id TEXT PRIMARY KEY,\n name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n group_id TEXT NOT NULL REFERENCES auth_groups(id) ON DELETE CASCADE\n);\nCREATE INDEX auth_ssh_targets_group ON auth_ssh_targets(group_id);\n-- Mapping a group to a server changes the proof required for group decisions.\nCREATE TRIGGER auth_ssh_target_added AFTER INSERT ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\nCREATE TRIGGER auth_ssh_target_removed AFTER DELETE ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

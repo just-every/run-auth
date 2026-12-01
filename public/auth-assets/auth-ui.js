@@ -18,6 +18,14 @@
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
     country_passkey_context_changed: 'Your sign-in country or account changed, or the request expired. Open the app again to restart sign-in.',
+    invalid_ssh_public_key: 'Paste the single line from your Ed25519 .pub file.',
+    invalid_ssh_key_proof: 'The signature did not match. Prepare a new verification command and run it with the private key that matches your public key.',
+    ssh_access_denied: 'Your account has no access to this server group.',
+    ssh_ca_exists: 'The certificate authority is already set up. Reload to get its public key.',
+    ssh_ca_unavailable: 'An administrator needs to set up the SSH certificate authority.',
+    ssh_passkey_required: 'Sign in with your passkey before requesting a certificate.',
+    ssh_rate_limited: 'Too many SSH requests. Try again in a minute.',
+    ssh_target_exists: 'Choose a different server group name.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -509,6 +517,15 @@
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return
     const submitter = event.submitter
     if (submitter) submitter.disabled = true
+    if (form.hasAttribute('data-ssh-options')) {
+      const issue = document.querySelector('[data-ssh-issue]')
+      issue.hidden = true
+      const output = document.querySelector('[data-ssh-result]')
+      output.hidden = true
+      const download = output.querySelector('[data-ssh-download]')
+      if (download.hasAttribute('href')) URL.revokeObjectURL(download.href)
+      download.removeAttribute('href')
+    }
     // A repeated field, such as the selected move-in rows, is sent as a list.
     const payload = {}
     for (const [key, value] of new FormData(form).entries()) payload[key] = key in payload ? [payload[key], value].flat() : value
@@ -575,6 +592,36 @@
         payload.deadlineBusinessDays = Number(payload.deadlineBusinessDays)
       }
       const result = await requestJSON(form.action, payload)
+      if (form.hasAttribute('data-ssh-options')) {
+        const current = new FormData(form)
+        if (current.get('targetId') !== payload.targetId || current.get('publicKey') !== payload.publicKey) {
+          showStatus('The server group or key changed. Prepare a new verification command.')
+          if (submitter) submitter.disabled = false
+          return
+        }
+        const issue = document.querySelector('[data-ssh-issue]')
+        issue.reset()
+        issue.elements.namedItem('transaction').value = result.transaction
+        const command = issue.querySelector('[data-ssh-command]')
+        command.value = `printf '%s' '${result.message}' | ssh-keygen -Y sign -f ~/.ssh/id_ed25519 -n auth-ssh`
+        issue.hidden = false
+        command.focus()
+        showStatus('Verification command ready.', 'success')
+        if (submitter) submitter.disabled = false
+        return
+      }
+      if (form.hasAttribute('data-ssh-issue')) {
+        const output = document.querySelector('[data-ssh-result]')
+        const download = output.querySelector('[data-ssh-download]')
+        download.href = URL.createObjectURL(new Blob([result.certificate], { type: 'text/plain' }))
+        form.reset()
+        form.hidden = true
+        output.hidden = false
+        download.focus()
+        showStatus(`Certificate issued. It expires at ${new Date(result.expiresAt).toLocaleTimeString()}.`, 'success')
+        if (submitter) submitter.disabled = false
+        return
+      }
       if (form.hasAttribute('data-diagnostic-form')) { window.location.assign(organizationPath(localPath(result.redirect))); return }
       if (form.hasAttribute('data-refresh-consent')) { window.location.assign(result.redirect); return }
       if (form.hasAttribute('data-organization-switch')) { window.location.assign(result.redirect); return }
@@ -619,13 +666,26 @@
       }
       showStatus(typeof result.message === 'string' ? result.message : 'Request completed.', 'success')
     } catch (error) {
+      if (form.hasAttribute('data-ssh-issue') && ['invalid_ssh_key_proof', 'invalid_challenge', 'ssh_access_denied'].includes(error?.code)) {
+        form.reset()
+        form.hidden = true
+        document.querySelector('[data-ssh-options] button').focus()
+      }
       if (['local_email_step_up_required', 'person_already_exists'].includes(error?.code)) form.closest('dialog')?.close()
-      showStatus(error instanceof Error ? error.message : 'Auth could not complete that request.', 'error')
+      showStatus(form.hasAttribute('data-ssh-issue') && error?.code === 'invalid_challenge' ? 'The verification command expired or was already used. Prepare a new command.' : error instanceof Error ? error.message : 'Auth could not complete that request.', 'error')
       if (submitter) submitter.disabled = false
     }
   })
 
   document.querySelectorAll('[data-mapping-form]').forEach(form => form.addEventListener('input', () => { form.querySelector('[data-mapping-save]').disabled = true }))
+  document.querySelector('[data-ssh-options]')?.addEventListener('input', () => {
+    const issue = document.querySelector('[data-ssh-issue]')
+    if (!issue.hidden) {
+      issue.reset()
+      issue.hidden = true
+      showStatus('The server group or key changed. Prepare a new verification command.')
+    }
+  })
 
   const countdowns = Array.from(document.querySelectorAll('[data-campaign-cutover]'))
   if (countdowns.length) {
