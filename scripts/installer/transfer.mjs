@@ -7,6 +7,7 @@ import { link, lstat, readdir, unlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { localPortability } from '@runeditrun/rer/portability';
 import { fileRecords } from '@runeditrun/rer/modules/portability/files';
+import { tombstone } from '@runeditrun/rer/modules/portability/journal';
 import { readSettings } from '@runeditrun/rer/adapter-settings';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { RerError } from '@runeditrun/rer/errors';
@@ -110,6 +111,20 @@ export function refusal(table, row, local, validateClientOrigin) {
  if (table === 'oa_operators' && /@dev\.localhost$/i.test(String(row.email)) && row.status !== 'inactive') return `dev persona ${row.email}`;
  return null;
 }
+
+async function refuseOlderArchive(manifest,path) {
+ if(!path)return;
+ let later;
+ try {
+  for await(const record of fileRecords(path))if(record.kind==='manifest')later=record;
+ }catch {return;} // Base reports invalid or unreadable journals.
+ // Check the verified later archive before creating any staging tables.
+ // Base still checks the journal against live destination state at commit.
+ if(later.sourceIdentity!==manifest.sourceIdentity||later.epoch<=manifest.epoch)return;
+ const checkpoint=await tombstone(manifest.sourceIdentity,'rer_portability_state',{id:1});
+ if(later.journal.includes(checkpoint))throw new RerError('restore_refused','Restore refused (erasure_epoch): use the archive made after erasure.',4);
+}
+
 async function importAuth(context) {
  // rer import restores into this checkout: local unless its settings say it is configured as hosted.
  const local = (await settings(context.root).catch(() => ({}))).AUTH_LOCAL !== 'false', { validateClientOrigin } = await import('../../src/auth/core.mjs');
@@ -134,6 +149,7 @@ async function importAuth(context) {
    if(reason)throw new RerError('restore_refused',`Restore refused (auth_import): ${reason}.`,4);
   }
   const destination=await destinationInventory(context.root);installationArchiveAuthority(destination,'import');
+  await refuseOlderArchive(manifest,context.journal);
  }catch(error){registryFailure(error);}
  return engineFor(organizations,'import').import(context);
 }

@@ -23,7 +23,7 @@ export async function erasurePortability(t) {
  const worker=await command('directory/onboard',{email:'worker@northwind.example.com',name:'Morgan Ellis',kind:'contractor',set:{department:'Engineering'}},201);
  const factor=await register(runtime,await app.signIn('/app/account','worker@northwind.example.com'));
  const secondFactor=await register(runtime,factor.cookie);
- const pilot=await command('groups/create',{name:'Portable password opt-in'},201);
+ const pilot=await command('groups/create',{name:'Password pilot'},201);
  const password='synthetic-archive-password';
  for(const email of [app.vars.OWNER_EMAIL,'worker@northwind.example.com']) {
   await command('groups/add',{groupId:pilot.id,email});
@@ -69,7 +69,8 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
- assert.ok(archived.some(item=>item.table==='auth_password_groups'&&item.row.group_id===pilot.id),'employer password opt-in is portable');
+ assert.ok(archived.some(item=>item.table==='auth_groups'&&item.row.id===pilot.id),'the group itself is portable');
+ assert.ok(after.excludedTables.includes('auth_password_groups'),'the manifest reports that password opt-ins are excluded');
  assert.ok(after.excludedTables.includes('auth_password_credentials'),'the manifest reports that password verifiers are excluded');
  assert.ok(!after.tables.some(table=>table.name==='auth_password_credentials'));
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
@@ -82,16 +83,19 @@ export async function erasurePortability(t) {
  const authenticated=await authenticate(runtime,owner.key);assert.equal(authenticated.response.status,200);
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
+ commandCookie=cookieOf(confirmed);
  const restored=await (await app.get('/api/auth/me',{cookie:cookieOf(confirmed)})).json();
- assert.equal(restored.password.canSet,true,'restored group policy and membership still grant enrollment');
- assert.equal(restored.password.configured,false,'restore never brings back a password verifier');
+ assert.equal(restored.password,null,'the receiving employer must opt in again');
+ await command('factors/password/group',{groupId:pilot.id,enabled:true});
+ const optedIn=await (await app.get('/api/auth/me',{cookie:commandCookie})).json();
+ assert.equal(optedIn.password.canSet,true,'the restored group membership grants enrollment after opt-in');
+ assert.equal(optedIn.password.configured,false,'restore never brings back a password verifier');
  assert.equal((await ownerPasswordLogin()).status,403);
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
- commandCookie=cookieOf(confirmed);
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

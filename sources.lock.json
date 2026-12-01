@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "34518a9b71e27b30a6f19bc16b43694d8d9c570f24b02fa505a691308f387082",
+      "sha256": "b8853daa2a8ceac97cfc693ad1ac3b4aa36a639906679e397c835685ea287eb6",
       "executable": false
     },
     "agent-surface.json": {
@@ -156,7 +156,7 @@
       "executable": false
     },
     "AUTH-COMMANDS.md": {
-      "sha256": "bb89e6ebdf93f8ade6cd76d305f90e2b4313a32fd19212be48df063501510e63",
+      "sha256": "244fbd13db859b862a2415424380ce51907fe379387ffd1e9c045d9987d0d501",
       "executable": false
     },
     "base-copies.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "1622537637a4dd22c643364c48c0c436ede13c315bfdd929c0ce83fa5fab036b",
+      "sha256": "03a16f061ac7397c6d76b7417b4ed543b63b1e20e82a53275ba94c5bf7da94cd",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1140,7 +1140,7 @@
       "executable": false
     },
     "scripts/installer/transfer.mjs": {
-      "sha256": "fc33677186f5a1e3adc06e7b73bdb90e6739351bf699e6f99ba205e02f494c49",
+      "sha256": "f7a95bdd83c23f3a92293bb2c9564c2ede93296e6bcf521d51687af7d04b60f4",
       "executable": false
     },
     "scripts/installer/ui/background.svg": {
@@ -4324,7 +4324,7 @@
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {
-      "sha256": "a70f7d48daea9cbf1bb1671c1eacfd92eecec425e2071104969e98d878fd6343",
+      "sha256": "bca035ff627c7ce3debcf5cbcfb6ce5b4f1f9f440d56586cf7e117b75651c4e3",
       "executable": false
     },
     "tests/integration/helpers/access-review-journey.mjs": {
