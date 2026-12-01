@@ -3892,7 +3892,7 @@
       "executable": false
     },
     "tests/auth/catalog.test.mjs": {
-      "sha256": "fb70f08b87c3d2152091909172f11f673204f3d864bb4acdb29291ae9f18a2ea",
+      "sha256": "e9a937825c955a12fe255907315ed24828329d3c4fe01a9bff9a230fbf4d1170",
       "executable": false
     },
     "tests/auth/continuity-flow.mjs": {
@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "tests/integration/company-apps-browser.test.mjs": {
-      "sha256": "40b7547bfa0d272feded6962c50e7a412f106227a89d8c0996b261e5a9ec6b31",
+      "sha256": "2623eb9a5ce9a33297ced75c661568407f3722497a6b3831a3b51e9218e0a0f1",
       "executable": false
     },
     "tests/integration/continuity-drill.mjs": {
@@ -4432,7 +4432,7 @@
       "executable": false
     },
     "tests/site/run-site.test.mjs": {
-      "sha256": "0bba9b0b924f2c24d016b8b4ecd45ac705567cebc5dc7ad78d0844ea432a4acd",
+      "sha256": "0946c527e891ad7cb03fca561f6c9d5575d5a16ccf44a659fb9fa96f5547b5a7",
       "executable": false
     },
     "tsconfig.json": {

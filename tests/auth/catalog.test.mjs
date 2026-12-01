@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {samlInstall,spCredentials,idpCertificates,serviceProvider,metadataOf,signIn,posted} from './saml-helpers.mjs';
 import {passkeyPerson} from './agents-helpers.mjs';
+import {RECIPES} from '../../src/auth/catalog/recipes.mjs';
 
 const INPUTS={'google-workspace':{domain:'company.com'},'microsoft-365':{domain:'company.com'},slack:{workspace:'company'},'github-enterprise':{enterprise:'company'},salesforce:{myDomain:'company',orgId:'00D000000000001AAA'},zoom:{vanity:'company'}};
 
@@ -9,7 +10,11 @@ test('the catalog configures the seven named apps as working SAML apps with thei
  const r=await samlInstall(t),idpCerts=await idpCertificates(r);
  const model=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
  assert.deepEqual(model.catalog.map(c=>c.id).sort(),['aws-iam-identity-center','github-enterprise','google-workspace','microsoft-365','salesforce','slack','zoom']);
- for(const c of model.catalog){assert.ok(c.edition&&c.permissions&&c.testUser&&c.rotation&&c.limits,c.id);assert.equal(c.verifiedAt,null);assert.equal(c.verificationStatus,'Unverified');}
+ for(const c of model.catalog){
+  assert.ok(c.edition&&c.permissions&&c.testUser&&c.rotation&&c.limits,c.id);
+  assert.equal(c.verifiedAt,RECIPES.find(recipe=>recipe.id===c.id).verifiedAt??null);
+  if(c.verifiedAt===null)assert.equal(c.verificationStatus,'Unverified');
+ }
  // Inputs are checked before anything is stored.
  assert.equal((await r.admin('catalog/add',{recipe:'slack',workspace:'not a subdomain'})).status,400);
  assert.equal((await r.admin('catalog/add',{recipe:'salesforce',myDomain:'company',orgId:'nope'})).status,400);

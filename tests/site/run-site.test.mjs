@@ -33,8 +33,13 @@ test('rer build --site writes the homepage, Run, app catalog and every listed do
   assert.ok(row.includes(`<h2>${recipe.name}</h2>`),recipe.id);
   assert.ok(row.includes(`<dd>${recipe.protocols.join(', ')}</dd>`),recipe.id);
   assert.ok(row.includes(`<dd>${recipe.edition}</dd>`),recipe.id);
-  assert.match(row,/<strong>Unverified<\/strong>/);
-  assert.doesNotMatch(row,/<time\b/);
+  if (recipe.verifiedAt == null) {
+   assert.match(row,/<strong>Unverified<\/strong>/);
+   assert.doesNotMatch(row,/<time\b/);
+  } else {
+   const date=new Date(recipe.verifiedAt).toISOString().slice(0,10);
+   assert.ok(row.includes(`<time dateTime="${date}">${date}</time>`),recipe.id);
+  }
  }
  await agentDocsFlow(t,await page('docs/agents.html'));
  const {sections}=JSON.parse(await readFile(join(root,'docs/site.json'),'utf8'));
@@ -53,6 +58,7 @@ test('the public catalog and Company Apps setup show the same verification dates
  const {renderAuthPage}=await vite.ssrLoadModule('/src/ui/index.ts');
  const now=Date.parse('2026-12-01T12:00:00Z'),day=86400000;
  t.mock.method(Date,'now',()=>now);
+ RECIPES.find(recipe=>recipe.id==='salesforce').verifiedAt=null;
  RECIPES.find(recipe=>recipe.id==='slack').verifiedAt=now-90*day-1;
  RECIPES.find(recipe=>recipe.id==='zoom').verifiedAt=now-90*day;
  const publicPage=sitePages({styles:[]}).pages.find(page=>page.path==='/catalog').html;
