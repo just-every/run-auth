@@ -18,7 +18,7 @@ Every so often Auth asks a passkey user to confirm their email again; **Sign-in 
 
 An administrator can enable web password sign-in for a group under **Sign-in methods**. Eligible members sign in with a passkey, confirm their work email in that browser, and set or change their password under **Web password** in **My account**. Use at least 12 characters. At `/signin`, choose **Use a password** and enter your work email and password.
 
-Ten consecutive failures lock password sign-in for 15 minutes. A passkey still works during that time. Apps that require a stronger factor keep that requirement. Losing your last enabled group ends your Auth password sessions.
+Without a published policy, group-only password sign-in locks for 15 minutes after ten consecutive failures. A passkey still works during that time. Apps that require a stronger factor keep that requirement. Losing your last enabled group ends your Auth password sessions.
 
 ## Workforce passwords
 

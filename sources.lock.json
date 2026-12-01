@@ -156,7 +156,7 @@
       "executable": false
     },
     "AUTH-COMMANDS.md": {
-      "sha256": "c51cc3e398f507d95a44293c527bc7b150c741d5b2494698484ac6e223a2082a",
+      "sha256": "cfc62aa10faed772732e6852477e25d4a1d9cc77af458b172c33497aaa09f213",
       "executable": false
     },
     "base-copies.json": {
@@ -344,7 +344,7 @@
       "executable": false
     },
     "docs/sign-in.md": {
-      "sha256": "c2cd771abe77823f4043c2b0d1f6a6292dc3944165622833d70cdb258f809419",
+      "sha256": "3666612df7bbdb70a1e8692b9e4dc0f1c2ba71d40d36014fdbf08b93aaec191c",
       "executable": false
     },
     "docs/site.json": {
@@ -800,7 +800,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "de92ed5e55df59ba9c38246409b9921619d1d020ebfd3e8a0ce543f3051d32a0",
+      "sha256": "8c89fab4b1f5e7c4817bef0ebf277183c3ef7c9e1a167fcc70957e77db8fd6dd",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4688,7 +4688,7 @@
       "executable": false
     },
     "tests/integration/helpers/temporary-pass-journey.mjs": {
-      "sha256": "a38151773a997281780ac2562690a896f762b2fb28d1300e5742cfd1ecf68535",
+      "sha256": "bfd942b8af2f536d4da6f92927092026ec2c1e0b7a78ce3d9c1f78d8a51c1d7d",
       "executable": false
     },
     "tests/integration/helpers/terraform-journey.mjs": {
