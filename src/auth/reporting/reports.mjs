@@ -4,20 +4,19 @@ import {assertPermission, permitted, requireHardware, roleGuard} from '../roles/
 import {requireLocalEmail} from '../local-email.mjs';
 import {commit} from '../roles/commit.mjs';
 import {appsFor} from '../workforce/people/load.mjs';
+import {MFA_REPORT, MFA_COLUMNS, PERSON_COLUMNS, personColumns, mfaRows, unknown, iso} from './mfa.mjs';
 
 export const REPORTS = '/api/auth/reports';
 const COLUMNS = {
- 'mfa-enrollment':['mfaCompliant','factorTypes','factors','passwordOnly','policy'],
+ [MFA_REPORT]:MFA_COLUMNS,
  'terminated-people':['terminationEffectiveAt','leaverEventAt','localDenialAt','fullDeprovisionAt','remoteVerifiedAt','unresolvedApps','unresolvedOutsideScope','sourceObservedAt','timingQualification'],
  'joiner-leaver-timeliness':['terminationEffectiveAt','leaverEventAt','localDenialAt','fullDeprovisionAt','remoteVerifiedAt','unresolvedApps','unresolvedOutsideScope','sourceObservedAt','timingQualification'],
  'administrators':['grants'],
  'dormant-accounts':['lastSignInAt','lastSignInDoor','dormantDays','observation','apps'],
  'connector-health':['appId','app','kind','lastSuccessfulSyncAt','lastReconciledAt','status','openFailures','observation'],
 };
-const PERSON_COLUMNS=['personId','email','name','workerType','department','status'];
-const NAMES = ['mfa-enrollment', 'terminated-people', 'administrators', 'dormant-accounts', 'joiner-leaver-timeliness', 'connector-health'];
-const unknown = 'unknown';
-const iso = value => value === null || value === undefined ? unknown : new Date(value).toISOString();
+const NAMES = [MFA_REPORT, 'terminated-people', 'administrators', 'dormant-accounts', 'joiner-leaver-timeliness', 'connector-health'];
+export const PASSKEY_FACTS = 'SELECT person_id,created_at,last_used_at FROM auth_passkeys ORDER BY created_at';
 const csvCell = value => {
   const raw = typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
   const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
@@ -26,6 +25,13 @@ const csvCell = value => {
 function csv(result) {
   const columns = result.columns;
   return [columns.map(csvCell).join(','), ...result.rows.map(row => columns.map(key => csvCell(key === 'asOf' ? result.asOf : row[key])).join(','))].join('\r\n') + '\r\n';
+}
+export const reportHeaders = result => ({
+ 'cache-control':'no-store', 'x-auth-report-count':String(result.rows.length), 'x-auth-report-as-of':result.asOf,
+});
+export function csvReport(result) {
+ return new Response(csv(result), {headers: {...reportHeaders(result), 'content-type':'text/csv; charset=utf-8',
+  'content-disposition': `attachment; filename="auth-${result.report}.csv"`}});
 }
 async function assertRead(ctx, s, epoch) {
   const held = await one(ctx, `SELECT 1 FROM auth_sessions s JOIN oa_operators p ON p.id=s.person_id JOIN auth_role_epoch e ON e.id=1
@@ -54,7 +60,7 @@ export async function reportsRead(ctx, request, path) {
   // All additional facts are read in one D1 transaction. The role/directory
   // epoch fences the previously authorized roster and every field/group edit.
   const statements = [
-    'SELECT person_id,created_at,last_used_at FROM auth_passkeys ORDER BY created_at',
+    PASSKEY_FACTS,
     'SELECT person_id,created_at,amr FROM auth_sessions ORDER BY created_at DESC,id DESC',
     "SELECT p.app_id,p.subject_id,p.reason,p.event_at,p.dispatched_at,p.verified_at,p.state,a.name FROM auth_provisioning p JOIN auth_apps a ON a.id=p.app_id WHERE p.subject_type='person' ORDER BY p.event_at DESC,p.id DESC",
     'SELECT c.app_id,a.name,c.last_success_at,c.last_error,c.last_reconciled_at FROM auth_scim_connectors c JOIN auth_apps a ON a.id=c.app_id',
@@ -71,20 +77,15 @@ export async function reportsRead(ctx, request, path) {
     return inScope(person) && (!group || state.memberships.get(person.id)?.has(group)) &&
       (!workerType || fields.kind === workerType) && (!department || fields.department === department);
   });
-  const common = person => ({personId: person.id, email: person.email, name: state.dir.values(person).name ?? person.name,
-    workerType: state.dir.values(person).kind, department: state.dir.values(person).department ?? unknown, status: person.state});
+  const common = person => personColumns(state, person);
   const heldApps = person => [...appsFor(state.dir, person.id, state.memberships.get(person.id) ?? new Set()).values()].filter(app => visibleApp(app.appId));
   const last = person => sessions.find(session => session.person_id === person.id);
   const resourceSet = resources => Object.fromEntries(Object.entries(resources).map(([mode, kinds]) => [mode, Object.fromEntries(Object.entries(kinds).map(([kind, ids]) => [kind,
     ids.filter(id => id === '*' ? state.entries.some(entry => entry.role.permissions.includes(permission) && entry.resources.view[kind]?.includes('*')) :
       permitted(state, permission, {[{people:'personId',groups:'groupId',apps:'appId',cases:'caseId'}[kind]]: id, write: false}))]))]));
   let rows = [], directoryCount = people.length;
-  const gaps = ['Password/push and configurable MFA-policy qualification, historical timing audit reconciliation, scheduled delivery and compliance/Evidence connectors are not complete.'];
-  if (name === 'mfa-enrollment') rows = people.map(person => {
-    const factors = keys.filter(key => key.person_id === person.id).map(key => ({type: 'passkey', enrolledAt: iso(key.created_at), lastUsedAt: iso(key.last_used_at)}));
-    return {...common(person), mfaCompliant: factors.length ? unknown : false, factorTypes: factors.length ? ['passkey'] : [], factors,
-      passwordOnly: unknown, policy: 'Factor enrollment observed; employer MFA-policy qualification unknown'};
-  });
+  const gaps = ['Password/push and configurable MFA-policy qualification, historical timing audit reconciliation, scheduling beyond MFA enrollment and compliance/Evidence connectors are not complete.'];
+  if (name === MFA_REPORT) rows = mfaRows(state, people, keys);
   if (name === 'terminated-people' || name === 'joiner-leaver-timeliness') {
     const terminated = people.filter(person => person.state === 'terminated');
     directoryCount = name === 'terminated-people' ? terminated.length : people.length;
@@ -141,7 +142,7 @@ export async function reportsRead(ctx, request, path) {
     rowCount: rows.length, directoryCount, columns:['asOf',...(name==='connector-health'?[]:PERSON_COLUMNS),...COLUMNS[name]], rows, gaps, epoch: state.epoch};
   await assertRead(ctx, s, state.epoch);
   if (exporting) await commit(ctx, s, roleGuard(ctx, s, state), 'reports.export', null, {report: name, asOf, rowCount: rows.length, filters: result.filters});
-  const headers = {'cache-control':'no-store', 'x-auth-report-count': String(rows.length), 'x-auth-report-as-of': iso(asOf)};
-  if (format === 'csv') return new Response(csv(result), {headers: {...headers, 'content-type':'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="auth-${name}.csv"`}});
+  const headers = reportHeaders(result);
+  if (format === 'csv') return csvReport(result);
   return json(result, 200, {...headers, ...(exporting ? {'content-disposition': `attachment; filename="auth-${name}.json"`} : {})});
 }

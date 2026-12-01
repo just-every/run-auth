@@ -68,6 +68,21 @@ test('directory journey: an administrator onboards a worker, edits and bulk-move
  await saved(()=>rule.getByRole('button',{name:'Set rule'}).click());
  const groupRow=page.locator('.group-row',{hasText:'Engineering staff'});
  await expect(groupRow).toContainText('Matches the rule: department is Engineering');await expect(groupRow).toContainText('cole@contractors.example.com');
+ // Schedule and stop a group report on Activity using the browser session.
+ await page.goto(app.origin+'/app/activity');
+ const reports=page.getByRole('region',{name:'Scheduled MFA enrollment reports'});
+ await expect(reports).toBeVisible();
+ await reports.getByLabel('Group',{exact:true}).selectOption({label:'Engineering staff'});
+ await reports.getByLabel('First run (UTC)').fill(new Date(Date.now()+3600000).toISOString().slice(0,16));
+ await reports.getByLabel('Recipients',{exact:true}).selectOption({label:app.vars.OWNER_EMAIL});
+ await saved(()=>reports.getByRole('button',{name:'Schedule weekly report'}).click());
+ const schedule=reports.getByRole('article');
+ await expect(schedule).toContainText('Engineering staff');
+ await expect(schedule).toContainText(app.vars.OWNER_EMAIL);
+ await expect(schedule).toContainText('Next run');
+ await saved(()=>schedule.getByRole('button',{name:'Stop schedule'}).click());
+ await expect(schedule).toHaveCount(0);
+ await page.goto(app.origin+'/app/people');
  // Rename and transfer one: same person, new name and location.
  await row('Cole Reed').getByRole('button',{name:'Edit Cole Reed'}).click();
  const edit=page.locator('#edit-dialog');

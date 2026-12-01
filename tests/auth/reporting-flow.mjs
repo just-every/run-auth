@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {ownerInstall, passkeyPerson, post} from './agents-helpers.mjs';
+import {activity,ownerInstall,passkeyPerson,post,signInAgain} from './agents-helpers.mjs';
 import {emailSession} from './runtime.mjs';
 import {scimServer} from './scim-server.mjs';
 const result = async(response, status=200) => { assert.equal(response.status,status,await response.clone().text()); return response.json(); };
@@ -42,6 +42,85 @@ export async function mfaReportFlow(t) {
  const audit=await r.db.prepare("SELECT detail FROM auth_role_operations WHERE permission='reports.export'").all();
  assert.ok(audit.results.some(row=>JSON.parse(row.detail).rowCount===20));
  assert.equal((await r.call('/api/auth/reports/mfa-enrollment?department=Engineering&department=Support',{cookie:owner.cookie})).status,400);
+}
+export async function scheduledMfaReportFlow(t) {
+ const {r,owner}=await ownerInstall(t);
+ r.realOutbox=true;
+ const address='mfa-report-recipient@example.com',recipient=await passkeyPerson(r,'mfa-report-recipient',address,'member');
+ const other=await passkeyPerson(r,'unlisted-recipient','unlisted-recipient@example.com','member');
+ await r.person('unverified-recipient','unverified-recipient@example.com');
+ await r.person('in-group','in-group@example.com');
+ await r.person('added-after-capture','added-after-capture@example.com');
+ const command=async(path,data,status=200)=>result(await r.call('/api/auth/'+path,post(data,owner.cookie)),status);
+ const group=await command('groups/create',{name:'Scheduled workforce'},201);
+ const secondGroup=await command('groups/create',{name:'Outside the report'},201);
+ for(const personId of ['in-group','mfa-report-recipient'])await command('groups/add',{groupId:group.id,personId});
+ await command('groups/add',{groupId:secondGroup.id,personId:'unlisted-recipient'});
+ const role=await change(r,owner,{kind:'role',role:{name:'Scheduled report exporter',rank:4,permissions:['audit.view','audit.export']}});
+ const grant=async(personId,groupId)=>change(r,owner,{kind:'grant',personId,roleId:role.plan.role.id,resources:{view:{groups:[groupId]},edit:{}}});
+ const published=await grant('mfa-report-recipient',group.id);
+ await grant('unlisted-recipient',secondGroup.id);
+ await grant('unverified-recipient',group.id);
+ const route='/api/auth/reports/mfa-enrollment/schedules',firstRunAt=r.now+60_000;
+ const scheduleFor=(recipients,cookie=owner.cookie)=>r.call(route,post({groupId:group.id,firstRunAt,recipients},cookie));
+ for(const id of ['unlisted-recipient','unverified-recipient']){
+  const refused=await result(await scheduleFor([id]),403);
+  assert.equal(refused.error,'report_recipient_export_required');
+ }
+ assert.equal((await scheduleFor(['mfa-report-recipient'],recipient.cookie)).status,403);
+ const {id}=await result(await scheduleFor(['mfa-report-recipient']),201);
+ assert.equal((await r.call(route,{cookie:recipient.cookie})).status,403);
+ const trigger=async()=>assert.equal((await r.call('/',{action:'maintain'})).status,200);
+ const mails=async()=>(await r.mails()).filter(message=>message.subject==='Weekly MFA enrollment report');
+ await trigger();
+ assert.equal((await mails()).length,0);
+ r.now=firstRunAt;
+ const directory=await result(await r.call('/api/auth/directory?group='+group.id,{cookie:owner.cookie}));
+ const live=await r.call('/api/auth/reports/mfa-enrollment?format=csv&group='+group.id,{cookie:owner.cookie});
+ assert.equal(live.status,200);
+ await Promise.all([trigger(),trigger()]);
+ await r.restart();
+ await trigger();
+ const delivered=await mails();
+ assert.equal(delivered.length,1);
+ assert.deepEqual(delivered[0].to,[address]);
+ assert.ok(!delivered[0].text.includes('in-group@example.com'));
+ const link=new URL(delivered[0].text.trim().split(/\s+/).at(-1));
+ assert.equal(link.origin,r.origin);
+ const browser={accept:'text/html'};
+ const signedOut=await r.call(link.pathname,{headers:browser});
+ assert.equal(signedOut.status,303);
+ assert.equal(new URL(signedOut.headers.get('location'),r.origin).searchParams.get('returnTo'),link.pathname);
+ assert.equal((await r.call(link.pathname,{cookie:owner.cookie})).status,404,'a forwarded link cannot be exported by an unlisted administrator');
+ assert.equal((await r.call(link.pathname,{cookie:other.cookie})).status,404);
+ await command('groups/add',{groupId:group.id,personId:'added-after-capture'});
+ const csv=await r.call(link.pathname,{cookie:recipient.cookie});
+ assert.equal(csv.status,200);
+ assert.equal(Number(csv.headers.get('x-auth-report-count')),directory.people.length);
+ assert.equal(csv.headers.get('x-auth-report-as-of'),new Date(firstRunAt).toISOString());
+ const [heading,...rows]=(await csv.text()).trim().split('\r\n');
+ const [liveHeading,...liveRows]=(await live.text()).trim().split('\r\n');
+ assert.equal(heading,liveHeading);
+ assert.deepEqual(rows.sort(),liveRows.sort());
+ assert.deepEqual(rows.map(row=>row.split(',')[1]).sort(),directory.people.map(person=>JSON.stringify(person.id)).sort());
+ assert.ok((await activity(r,'reports.export')).some(event=>event.actor_id==='mfa-report-recipient' &&
+  event.detail.filters.group===group.id && event.detail.rowCount===2 && event.detail.asOf===firstRunAt));
+ const model=await result(await r.call(route,{cookie:owner.cookie}));
+ assert.deepEqual(model.schedules[0],{id,groupId:group.id,nextAt:firstRunAt+7*86400000,lastAt:firstRunAt,rowCount:2,sent:1,recipients:[address]});
+ r.now+=10*60000;
+ const stale=await r.call(link.pathname,{cookie:recipient.cookie,headers:browser});
+ assert.equal(stale.status,303);
+ assert.match(stale.headers.get('location'),/^\/app\/methods\?reportRun=/);
+ const recipientAgain=await signInAgain(r,recipient,address),ownerAgain=await signInAgain(r,owner,'owner@example.com');
+ await change(r,ownerAgain,{kind:'revoke',grantId:published.plan.id});
+ const refused=await result(await r.call(link.pathname,{cookie:recipientAgain.cookie}),403);
+ assert.equal(refused.error,'role_permission_required');
+ r.now=firstRunAt+7*86400000;
+ await trigger();
+ assert.equal((await mails()).length,1,'revoked recipients get no further emails');
+ const ownerNext=await signInAgain(r,ownerAgain,'owner@example.com');
+ await result(await r.call(route+'/disable',post({id},ownerNext.cookie)));
+ assert.deepEqual((await result(await r.call(route,{cookie:ownerNext.cookie}))).schedules,[]);
 }
 export async function administratorsReportFlow(t) {
  const {r,owner}=await ownerInstall(t);await passkeyPerson(r,'custom-admin','synthetic-auth-131@example.com','member');

@@ -13,6 +13,8 @@ import {refreshInventory} from './tokens/routes.mjs';
 import {requestsRead} from './requests/index.mjs';
 import {decisionsModel} from './decisions/policy.mjs';
 import {reviewsModel} from './reviews/routes.mjs';
+import {reportSchedulesModel} from './reporting/schedules.mjs';
+import {reportDownloadPath} from './reporting/scheduled-routes.mjs';
 import {retentionRead} from './retention/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {followupRead} from './obligations/routes.mjs';
@@ -69,7 +71,10 @@ export async function model(ctx,request,page='account') {
   if(page==='move-in')Object.assign(result,await moveInModel(ctx,request));
   if(page==='agents'){Object.assign(result,await agentsModel(ctx,request));result.adminServices=await adminServicesModel(ctx);}
   if(page==='people'){result.directory=await directoryModel(ctx);result.onboarding=await onboardingModel(ctx);}
-  if(page==='activity')result.followup=await (await followupRead(ctx,request)).json();
+  if(page==='activity'){
+   result.followup=await (await followupRead(ctx,request)).json();
+   result.reportSchedules=await reportSchedulesModel(ctx);
+  }
   if(page==='apps'){result.automations=await automationsModel(ctx,s);result.workforce=await workforceModel(ctx);result.events=await eventsModel(ctx);result.inlineHooks=await hookModel(ctx);}
  }
  if(page==='activity') {
@@ -86,7 +91,10 @@ export async function model(ctx,request,page='account') {
  }
  if(page==='account'||page==='activity'&&isAdmin){result.decisions=await decisionsModel(ctx,s);result.reviews=await reviewsModel(ctx,s);result.requests={...await (await requestsRead(ctx,request)).json(),canManage:isAdmin,meId:s.person_id,people:isAdmin?result.people:[],adminApps:isAdmin?await all(ctx,'SELECT id,name FROM auth_apps WHERE disabled_at IS NULL'):[]};}
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
- if(page==='methods')result.factors=await factorsModel(ctx,s);
+ if(page==='methods'){
+  result.factors=await factorsModel(ctx,s);
+  result.reportReturn=reportDownloadPath(new URL(request.url).searchParams.get('reportRun'));
+ }
  if(page==='methods'&&result.isAdmin){result.delivery=await deliveryModel(ctx);result.abuse=await abuseModel(ctx);}
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);
  if(page==='account')result.followup=await (await followupRead(ctx,request)).json();

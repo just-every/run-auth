@@ -14,6 +14,7 @@ import {NOTIFICATIONS_READ,NOTIFICATION_REPORT,isNotificationAction,notification
 import {DOMAIN_PATH,isDomainAction,domainRead,domainAction} from './domains/routes.mjs';
 import {HR_FEEDS,isHrFeedAction,hrFeedAction,hrFeedRead,hrFeedIngress} from './hris/files/routes.mjs';
 import {REPORTS,reportsRead} from './reporting/reports.mjs';
+import {isScheduledReportRead,isScheduledReportAction,scheduledReportsRead,scheduledReportAction} from './reporting/scheduled-routes.mjs';
 import {BRIDGE,bridgeRegister,bridgeDisable,legacyLogin} from './migration/bridge.mjs';
 import {EMPLOYER_PROVIDERS,configureEmployerProvider} from './tenancy/providers.mjs';
 import {PAIRS_PREFIX,isPairPath,pairAction,pairModel} from './erasure/pairs.mjs';
@@ -128,6 +129,7 @@ function scopedRuntime(options) {
     if(path==='/api/auth/hooks'){await requireSession(ctx,request,true);return json(await hookModel(ctx));}
     if(WORKFORCE_READS.includes(path))return await workforceRead(ctx,request,path);
     if(path===HR_FEEDS)return await hrFeedRead(ctx,request);
+    if(isScheduledReportRead(path))return await scheduledReportsRead(ctx,request,path);
     if(path===REPORTS||path.startsWith(REPORTS+'/'))return await reportsRead(ctx,request,path);
     if(DIRECTORY_READS.includes(path))return await directoryRead(ctx,request,path);
     if(PROFILE_READS.includes(path))return await profileRead(ctx,request);
@@ -153,6 +155,7 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(isScheduledReportAction(path))return await scheduledReportAction(ctx,request,path,data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);

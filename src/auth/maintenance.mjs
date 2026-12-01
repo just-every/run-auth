@@ -5,6 +5,7 @@ import {maintainNotifications} from './notifications/index.mjs';
 import {executeHrRows} from './hris/files/apply.mjs';
 import {maintainFamilies} from './tokens/lifecycle.mjs';
 import {maintainReviews} from './reviews/routes.mjs';
+import {maintainMfaReports} from './reporting/maintenance.mjs';
 import {maintainRequests} from './requests/index.mjs';
 import {maintainRetention} from './retention/index.mjs';
 import {maintainObligations} from './obligations/delivery.mjs';
@@ -52,6 +53,7 @@ export async function maintainAuth(ctx) {
  await deliverEvents(ctx);
  await maintainRequests(ctx);
  await maintainReviews(ctx);
+ await maintainMfaReports(ctx);
  await maintainProvisioning(ctx);
  await maintainNotifications(ctx);
  await maintainObligations(ctx);

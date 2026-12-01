@@ -1,6 +1,6 @@
 import {directorySourceFlow} from './directory-source-flow.mjs';
 import {hrFilePreviewFlow,sftpIngressFlow,hrFileApplyFlow} from './hr-file-flow.mjs';
-import {mfaReportFlow,administratorsReportFlow,dormantReportFlow,terminatedReportFlow} from './reporting-flow.mjs';
+import {mfaReportFlow,scheduledMfaReportFlow,administratorsReportFlow,dormantReportFlow,terminatedReportFlow} from './reporting-flow.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
@@ -298,6 +298,7 @@ import {reviewScopeFlow} from './review-scope-flow.mjs';
 test('scoped review coordinators schedule only editable resources and cannot hide excluded evidence in exports',reviewScopeFlow);
 
 test('native MFA reports reconcile every scoped directory row and keep no-factor workers noncompliant while separate export rights and audit gates apply',mfaReportFlow);
+test('weekly MFA report links reconcile the captured group CSV, survive restart without duplicate mail and refuse revoked exports',scheduledMfaReportFlow);
 test('the administrators report follows a live published custom role grant and its revocation',administratorsReportFlow);
 test('the dormant report distinguishes an aged successful sign-in from recent activity and explicit unknown history',dormantReportFlow);
 test('terminated reports retain held app names and verified remote outcomes while connector failures and unmeasured timing stay explicit',terminatedReportFlow);

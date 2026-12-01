@@ -29,6 +29,25 @@ current view, not an arbitrary historical reconstruction. The per-person
 roster count uses the same authorized directory filter and report eligibility.
 Connector rows have no directory-person count.
 
+## Schedule weekly MFA enrollment reports
+
+An owner or administrator with a passkey and fresh email confirmation can
+open **Activity → Scheduled MFA enrollment reports**, select a group, set the
+first run in UTC within seven days, and select up to 20 recipients. Each
+recipient needs a verified work address and `audit.export` for that group.
+The schedule keeps the same UTC weekday and time. If maintenance misses
+multiple weeks, it captures the current group once at the next sweep and
+continues on the original cadence.
+
+Auth captures group membership and factor rows when maintenance runs. Mail
+contains a link to that capture and expires after seven days. Auth checks
+the recipient's address and export scope before dispatch, and claims each
+attempt once. If a transport outcome is uncertain, maintenance leaves that
+attempt alone on restart. Download requires the intended person's passkey,
+fresh email confirmation, verified work address, and current export rights
+for the group and every captured person. Each successful download creates a
+`reports.export` event. **Stop schedule** also expires its outstanding links.
+
 The native slice exposes these facts without inferring missing evidence:
 
 - MFA enrollment includes every scoped person, enrolled Auth passkeys with
@@ -53,6 +72,5 @@ The native slice exposes these facts without inferring missing evidence:
 
 AUTH-REPORTS-001 stays partial: the exact 15 passkey/push, 3 password-only and
 2 no-factor acceptance dataset, employer-policy compliance, full timing audit
-reconciliation, every connector, scheduled email, scoped machine exports and
-compliance/Evidence delivery remain unproved. No outbound delivery or new
-retention schedule is enabled by reading or exporting a report.
+reconciliation, every connector, scheduling beyond weekly MFA enrollment,
+scoped machine exports and compliance/Evidence delivery remain unproved.

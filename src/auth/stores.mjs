@@ -30,6 +30,7 @@ const groups = {
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
+  'auth_mfa_report_schedules','auth_mfa_report_recipients',
   'auth_factor_policies',
   'auth_automation_runs', 'auth_automation_steps',
   'auth_mail_suppressions',
@@ -64,6 +65,7 @@ const groups = {
   'rer_dependency_keys',
  ],
  transient: [
+  'auth_mfa_report_runs','auth_mfa_report_rows','auth_mfa_report_deliveries',
   'auth_factor_proofs','auth_factor_operations','auth_passkey_session_proofs',
   'auth_directory_source_obligations',
   'auth_directory_snapshots','auth_directory_source_steps','auth_federation_transactions','auth_federation_replays','auth_federation_test_providers','auth_federation_test_health',

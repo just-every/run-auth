@@ -309,6 +309,13 @@ export interface AuthPageModel {
   methods?: AuthPasskey[]
   passkeys?: AuthPasskey[]
   canReadAudit?: boolean
+  reportReturn?: string | null
+  reportSchedules?: {
+    mailAvailable: boolean
+    groups: {id: string; name: string}[]
+    people: {id: string; email: string}[]
+    schedules: {id: string; groupId: string; nextAt: number; lastAt: number | null; rowCount: number | null; sent: number; recipients: string[]}[]
+  }
   activityError?: {status: number;message: string;filters: Record<string,string>}
   activityPage?: {events: AuthActivity[];total: number;asOf: number;limit: number;nextCursor: string | null;filters: {from: number;to: number;person: string;event: string}}
   activity?: AuthActivity[]
