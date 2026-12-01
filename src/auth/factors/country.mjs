@@ -62,7 +62,8 @@ export const countryDecisionAudit=(ctx,s,appId,decision)=>auditDetail(ctx,s.pers
 
 export function countryHistoryWrite(ctx,s,decision,condition='1',args=[]) {
  if(!decision.detail||JSON.parse(s.amr).every(method=>method==='dev'))return [];
- return [ctx.db.prepare(`INSERT INTO auth_oidc_country_history(person_id,session_id,country) SELECT ?,?,? WHERE ${condition} ON CONFLICT(person_id,session_id,country) DO UPDATE SET country=excluded.country`).bind(s.person_id,s.id,decision.stepUp.country??'',...args)];
+ // Reusing a session refreshes its position without adding another entry.
+ return [ctx.db.prepare(`INSERT OR REPLACE INTO auth_oidc_country_history(person_id,session_id,country) SELECT ?,?,? WHERE ${condition}`).bind(s.person_id,s.id,decision.stepUp.country??'',...args)];
 }
 
 export function countryProofWrite(ctx,sessionId,proof) {

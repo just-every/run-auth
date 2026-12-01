@@ -39,6 +39,20 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
+ await command('factors/country-policy',{mode:'passkey',missing:'allow'});
+ const callback='http://localhost:4199/callback';
+ const oidc=await command('oidc-apps/create',{name:'Archive country decisions',authMethod:'client_secret_basic',redirectUris:callback},201);
+ await command('company-apps/assign',{appId:oidc.id,principalType:'person',principalId:ownerId,role:'member'});
+ const authorized=await app.get('/oidc/authorize?'+new URLSearchParams({client_id:oidc.clientId,redirect_uri:callback,response_type:'code',scope:'openid'}),{cookie:commandCookie});
+ assert.equal(authorized.status,302);
+ assert.ok(new URL(authorized.headers.get('location')).searchParams.has('code'));
+ const countryActivity=async cookie=>{
+  const read=await app.get('/api/auth/audit?event=oidc_country_decision',{cookie});
+  assert.equal(read.status,200);
+  return (await read.json()).events.find(event=>event.subject_id===oidc.id);
+ };
+ const countryEvent=await countryActivity(commandCookie);
+ assert.equal(JSON.parse(countryEvent.detail).result,'allow');
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -57,6 +71,8 @@ export async function erasurePortability(t) {
  const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
+ assert.ok(after.excludedTables.includes('auth_oidc_country_history'),'the archive reports the excluded lookback store');
+ assert.ok(after.excludedTables.includes('auth_settings'),'the archive reports the excluded configuration store');
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -69,6 +85,9 @@ export async function erasurePortability(t) {
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
+ assert.deepEqual(await countryActivity(cookieOf(confirmed)),countryEvent,'country decision and evidence survive archive restore');
+ const restoredFactors=await app.get('/api/auth/factors',{cookie:cookieOf(confirmed)});
+ assert.equal((await restoredFactors.json()).countryPolicy.mode,'off');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.

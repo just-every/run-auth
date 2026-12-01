@@ -312,7 +312,7 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
   assert.equal(url.searchParams.get('error'),expected);
   assert.equal(url.searchParams.has('code'),false);
  }
- async function stepUp(response,key,cookie,edgeCountry,{verifyCountry=edgeCountry}={}) {
+ async function stepUp(response,key,cookie,edgeCountry,{verifyCountry=edgeCountry,beforeVerify}={}) {
   assert.equal(response.status,303);
   const signin=target(response),returnTo=signin.searchParams.get('returnTo');
   assert.equal(signin.pathname,'/signin');assert.equal(signin.searchParams.get('stepup'),'country');
@@ -320,8 +320,10 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
   const offered=await r.call('/auth/identity/passkeys/authenticate/options',{method:'POST',edgeCountry,cookie:`${cookie}; ${browserCookie}`,data:{returnTo}});
   assert.equal(offered.status,200);
   const {transaction,options}=await offered.json();
-  const verified=await r.call('/auth/identity/passkeys/authenticate/verify',{method:'POST',edgeCountry:verifyCountry,cookie:`${cookie}; ${browserCookie}; ${cookieOf(offered)}`,data:{transaction,response:key.authenticate(options)}});
-  return {verified,returnTo,browserCookie};
+  const binding=cookieOf(offered);
+  await beforeVerify?.();
+  const verified=await r.call('/auth/identity/passkeys/authenticate/verify',{method:'POST',edgeCountry:verifyCountry,cookie:`${cookie}; ${browserCookie}; ${binding}`,data:{transaction,response:key.authenticate(options)}});
+  return {verified,returnTo,browserCookie,binding};
  }
  async function complete(response,edgeCountry,cookie=ada.cookie) {
   const {verified,returnTo,browserCookie}=await stepUp(response,ada.key,cookie,edgeCountry);
@@ -363,6 +365,29 @@ test('OIDC country policy allows known locations, requires a fresh WebAuthn asse
  assert.equal(changedCountry.verified.status,403);
  await complete(await launch('CA'),'CA');
  hasCode(await launch('CA',r.ada));
+
+ // Seed earlier successful sign-ins, then revisit a country in the same session.
+ const history=r.db.prepare("INSERT INTO auth_oidc_country_history(person_id,session_id,country) VALUES('ada',?,'CA')");
+ await r.db.batch(Array.from({length:17},(_,i)=>history.bind(`earlier-session-${i}`)));
+ hasCode(await launch('US',r.ada));
+ await history.bind('latest-session').run();
+ const recent=(await r.db.prepare("SELECT country FROM auth_oidc_country_history WHERE person_id='ada' ORDER BY id DESC").all()).results;
+ assert.equal(recent.length,20);
+ assert.equal(recent[1].country,'US','reusing a session moves its country to the front of the bounded history');
+
+ // Email can expire while the browser is completing the WebAuthn ceremony.
+ const expiringProof=await stepUp(await launch('DE'),ada.key,ada.cookie,'DE',{beforeVerify:()=>
+  r.db.prepare("UPDATE auth_emails SET verified_at=? WHERE person_id='ada'").bind(r.now-30*86400000).run()});
+ assert.equal(expiringProof.verified.status,202);
+ assert.equal((await expiringProof.verified.json()).reproof,true);
+ const emailLink=new URL((await r.mails()).at(-1).text.match(/https?:\/\/\S+$/)[0]);
+ const confirmation=await r.call(emailLink.pathname+emailLink.search,{edgeCountry:'DE'});
+ assert.match(confirmation.headers.get('content-security-policy'),/form-action 'self' https:\/\/rp\.example\.com/);
+ const confirmed=await r.call(emailLink.pathname+emailLink.search,{method:'POST',edgeCountry:'DE',form:{},cookie:`${expiringProof.binding}; ${expiringProof.browserCookie}`});
+ assert.equal(confirmed.status,303);
+ assert.equal(confirmed.headers.get('location'),expiringProof.returnTo);
+ ada.cookie=cookieOf(confirmed);
+ hasCode(await r.call(expiringProof.returnTo,{edgeCountry:'DE',cookie:`${ada.cookie}; ${expiringProof.browserCookie}`}));
 
  // Even a known country in client-supplied headers cannot satisfy a missing location.
  error(await launch(undefined,ada.cookie,{headers:{'cf-ipcountry':'US','x-forwarded-country':'US'}}),'access_denied');

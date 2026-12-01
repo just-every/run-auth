@@ -31,9 +31,11 @@ Register an app with its redirect URIs and client authentication: `client_secret
 
 ### New-country passkey check
 
-Under **Sign-in methods**, an administrator can save a **New-country passkey check** for the company’s OpenID Connect apps. Confirm your email in the same browser first. The rule starts off. Once enabled, it looks at the employee’s last 20 successful app sign-ins under the rule, counting a session once per country. An unfamiliar country requires a fresh passkey for that app request. If there is no history yet, the first sign-in from a reported country requires a passkey.
+Under **Sign-in methods**, an administrator can save a **New-country passkey check** for the company’s OpenID Connect apps. Confirm your email in the same browser first. The rule starts off. Once enabled, it looks at the employee’s last 20 successful app authorizations under the rule, counting each session once per country and keeping its most recent use. An unfamiliar country requires a fresh passkey for that app request. If there is no history yet, the first sign-in from a reported country requires a passkey.
 
 Auth uses the country Cloudflare attaches to the browser request. For a request with no country, choose **Require a fresh passkey**, **Allow**, or **Deny**. This setting also applies on local installations without country metadata. Find the signal, country, source, and result in **Activity** by filtering for `oidc_country_decision`.
+
+Installation archives carry the Activity records. A restored installation starts with the rule off and an empty country history. Save the rule again to resume checks.
 
 ## SCIM 2.0 provisioning
 
