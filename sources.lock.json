@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "97119e7d210f2985f1a6e8bf03a458a09e3a346754ac702bd8cd2afb4794e93c",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "4483c27686c45c64bce0548513fb4bc78cbbb00d75d5825412642bbd93aa6376",
       "executable": false
     },
     "deploy-demo.json": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "MOVE-IN.md": {
-      "sha256": "4ac855d72e7723bffe241dd0c048729f635caa541b85b4a15690ba0c1cde1d45",
+      "sha256": "c9509891e979b37c85311d5b88617a473cbf894bd06ca2fe812322914e8d0e33",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1896,7 +1896,7 @@
       "executable": false
     },
     "src/auth/move-in/parse.mjs": {
-      "sha256": "e4a957eff035a812c61de0098e94b7a3867515b5eb914e90ff1e33c19cc60efa",
+      "sha256": "6e94a6f6410ba0df7729cc3a3266760ddfb8fcea2bbe24277b12d94604616bcd",
       "executable": false
     },
     "src/auth/move-in/review.mjs": {
@@ -1908,11 +1908,11 @@
       "executable": false
     },
     "src/auth/move-in/sap.mjs": {
-      "sha256": "5dac98a2fb430b939d0ef2a23b78122a207949cea5c68b692a60ec2750b6343b",
+      "sha256": "6e4cf2faf481969fa8aad5ff6f5cc61416bbd0beb8695d4be56626b6ef34faa1",
       "executable": false
     },
     "src/auth/move-in/sources.mjs": {
-      "sha256": "1eea497a2fc9e97e3faaf2c047d2d245656c7437565966918a119cd3c6c68c5f",
+      "sha256": "b403daab2b57387cad6cfdc9bc0cc6d96f267124c3703188da100cce67c09587",
       "executable": false
     },
     "src/auth/notifications/app.mjs": {
@@ -3756,7 +3756,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "bc74aea82e260e09cd9be305f3df8996dc3b0946165ef5f155533fcb715f86a7",
+      "sha256": "cac5076b7c76b2bc115d01624db2348342ce2c34532ec4bfa3cb9b81b890a409",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/auth/sap-import.test.mjs": {
-      "sha256": "999159b80ac14c00eb174d9eb83ac4683d921d2e3a0802f85010921019489cae",
+      "sha256": "0ae644fe4827ebc7afe1624b86570724c4265983d5eb468ed57cef4e8fda0730",
       "executable": false
     },
     "tests/auth/scim-server.mjs": {
@@ -4408,7 +4408,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "1be89df67f7b8559105a25f15e6414594abae3759fbf3739d7d5b1dde7b2fe8d",
+      "sha256": "1d58fa38cd1ec1c0130557de9dfeeb7ab4209db7e381df371c7aed7f24ea0f45",
       "executable": false
     },
     "tests/integration/refresh-browser.test.mjs": {

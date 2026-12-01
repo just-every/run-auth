@@ -1,6 +1,6 @@
 # Moving people into Auth
 
-This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta or JumpCloud. It says what Auth can bring across from that provider, what it cannot, and the order that keeps you safe while you try it.
+This guide is for an owner whose people already sign in through Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or SAP Cloud Identity Services. It describes what Auth can bring across and how to review an import before admitting people.
 
 ## First: should you move at all?
 
@@ -50,7 +50,9 @@ The test fixtures that match these formats, and which columns could not be confi
 
 ## Import SAP Cloud Identity Services users
 
-In the SAP administration console, go to **Users & Authorizations → Export Users** and download the CSV. Keep `active`, `userName` and `emails[0].value` selected. Include `displayName` or `name.givenName` and `name.familyName` for names, and `id` to retain SCIM IDs in the review. Auth uses the address marked primary when available and otherwise reads the first email slot. Rows with `active=FALSE` start unselected. [SAP Export Users documentation](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html)
+In the SAP administration console, go to **Users & Authorizations → Export Users** and download the CSV. Keep `active`, `userName` and `emails[0].value` selected. Include `displayName`, `name.formatted`, or `name.givenName` and `name.familyName` for names. Select `id` for SCIM IDs and the enterprise SCIM department field for review context. [SAP Export Users documentation](https://help.sap.com/docs/IDENTITY_AUTHENTICATION/6d6d63354d1242d185ab4830fc04feb1/40c29d2632b744af9bc7b7d353616d52.html)
+
+Auth stages one address per person. It uses the populated address marked primary or, if none is marked, the first populated email slot by index. Select both the value and primary flag for each email slot you export. Auth stages one display name, the active flag, the optional SCIM ID, and department context. All other data stays in the CSV, including usernames, user types, alternate addresses and their labels, separate name components, validity dates, and custom profile attributes. Rows with `active=FALSE` start unselected. Check account validity dates in SAP before admitting people.
 
 In the destination employer in Auth, sign in with your administrator passkey and confirm your email in **Sign-in methods**. Within ten minutes, open **People → Move people in**, choose the CSV and its export date, and select **Stage file**. Review the rows and admit the people you want to invite.
 

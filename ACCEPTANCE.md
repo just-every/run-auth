@@ -32,7 +32,9 @@ Existing evidence and limits: src/server.ts; src/auth/index.mjs; tests/integrati
 
 **AUTH-MOVEIN-001 — Staged move-in (done).** Stage Google, Entra, Auth0, Okta and JumpCloud exports through Move-in, inspect collision/disabled rows, admit selected members without proof/roles/mail, explicitly invite, and undo only untouched admissions. Refuse former Auth0 subjects as credentials and concurrent/stale administrative authority.
 
-Existing evidence and limits: src/auth/move-in/routes.mjs; src/auth/move-in/sources.mjs; tests/auth/move-in-staging.test.mjs; tests/auth/move-in-admission.test.mjs; tests/integration/move-in-browser.test.mjs
+<!-- contract-status:AUTH-MOVEIN-001 -->
+Existing evidence and limits: `src/auth/move-in/routes.mjs`; `src/auth/move-in/sources.mjs`; `tests/auth/move-in-staging.test.mjs`; `tests/auth/move-in-admission.test.mjs`; `tests/integration/move-in-browser.test.mjs`. `tests/auth/sap-import.test.mjs` adds SAP Export Users CSV parsing, staged admission and employer isolation. — SAP CSV evidence uses the documented export format and synthetic data. `MOVE-IN.md` lists which SAP data remains in the CSV.
+<!-- /contract-status -->
 
 **AUTH-ADMIN-001 — Agent preparation (done).** Mint/renew/revoke a preparer key, inspect its allow-listed inventory, file each supported proposal and approve its exact state with a person’s passkey and fresh local email. Prove expiry, stale-state refusal, one winner under concurrent approvals and permanent loss of key authority after administrator removal.
 

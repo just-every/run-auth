@@ -21,6 +21,20 @@ test('SAP accepts the default export columns without optional names or SCIM IDs'
  assert.deepEqual([row.email, row.displayName, row.sourceId, row.disabled], ['jo@example.com', null, null, true]);
 });
 
+test('SAP picks an exported primary address or the first populated index', () => {
+ const {rows} = parseExport({
+  fileName: 'users.csv',
+  exportDate: '2026-10-11',
+  text: 'active,userName,emails[10].value,emails[10].primary,emails[3].value,emails[3].primary,emails[0].value,emails[0].primary\n' +
+   'TRUE,EID00871,primary@example.com,TRUE,alternate@example.com,FALSE,first@example.com,FALSE\n' +
+   'TRUE,EID00872,later@example.com,FALSE,fallback@example.com,FALSE,,TRUE\n' +
+   'TRUE,EID00873,alternate@example.com,FALSE,invalid-primary,TRUE,first@example.com,FALSE\n',
+ });
+ assert.deepEqual(rows.map(row => [row.email, row.emailProblem]), [
+  ['primary@example.com', null], ['fallback@example.com', null], ['invalid-primary', 'invalid_email'],
+ ]);
+});
+
 test('SAP exports stage reviewable rows and admit each selected address once', async t => {
  const {r, cookie} = await ownerInstall(t);
  const initialMail = (await r.mails()).length;

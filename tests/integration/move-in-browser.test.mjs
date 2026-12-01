@@ -112,6 +112,7 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  await expect(review.locator('[data-move-in-row]')).toHaveCount(14);
  await expect(review.getByRole('checkbox',{name:'Admit Céline Nguyễn'})).not.toBeChecked();
  await expect(page.getByRole('cell',{name:'SAP Cloud Identity Services',exact:true})).toBeVisible();
+ await expect(page.getByText(/Other fields stay in the CSV, including SAP usernames/)).toBeVisible();
 
  await migrationJourney({app,edge,browser,owner:context,page,shoot});
  await confirmEmail();await campaignJourney({app,providerEdge,browser,owner:context,page,shoot});

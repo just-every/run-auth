@@ -10,7 +10,6 @@ const context=(label,value)=>text(value)?[`${label} ${text(value)}`]:[];
 
 // CSV sources: recognised by the documented header names.
 export const CSV_SOURCES=[
- sapCsv,
  {system:'google',format:'csv',label:'Google Workspace user list (CSV)',
   // Documented in the Admin Help CSV page; "Status [READ ONLY]" is not, so a
   // Google CSV carries no disabled state and no source id here.
@@ -32,6 +31,7 @@ export const CSV_SOURCES=[
   detect:headers=>headers.includes('email')&&headers.includes('username')&&!headers.includes('user_id'),
   columns:['_id','id','email','displayname','firstname','lastname','suspended','state','department'],
   map:row=>jumpcloud(row)},
+ sapCsv,
 ];
 
 function jumpcloud(user) {
