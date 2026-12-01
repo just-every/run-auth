@@ -99,3 +99,7 @@
 @media (max-width: 599px) {
   .directory-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+[data-password-policies] fieldset { min-inline-size: 0; border: 1px solid var(--rer-border); border-radius: 8px; padding: 16px; }
+[data-password-policies] legend { font-weight: 600; padding-inline: 6px; }
+[data-password-people] .data-row { overflow-wrap: anywhere; }

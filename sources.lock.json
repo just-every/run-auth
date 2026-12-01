@@ -144,7 +144,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5084391e1939b625688e1adf8579ab73411b0df384bd42620eb08f5b14a91a0a",
+      "sha256": "a8518e1c6afc01b859dd6cd0ecbe60b62bbaee337e99bfd7f28235606ed2eaf2",
       "executable": false
     },
     "agent-surface.json": {
@@ -192,7 +192,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5330aac5661fa7460934593d63886957af32232dac3b799342d0f8933ce5beae",
+      "sha256": "d731ea8a765907bd6c1f588146a8ca04c4fd4f50295e1b4f696c13467d40bd45",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "f9a069147fffb865bd45aaa4b10f16e02afc157a5688fd294f2849325592d34a",
+      "sha256": "1a475dbf5d691709cbdbac52f336351a01639389951ec76ed47b6bfbe2abcaee",
       "executable": false
     },
     "docs/continuity-drills.md": {
@@ -368,7 +368,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2eb173178becb86832f35c0291b13d8210f00e4c4655819bb2f214e75ec34c75",
+      "sha256": "9428fb00994f3d726a4d651b8200e0baa7e80b76d8a588fb9bcd2029e9cd7585",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -691,6 +691,10 @@
       "sha256": "282371e5a3e6f3bfb228eb43ed8c99f6550d43634cf1f1f34794aa819060ab9f",
       "executable": false
     },
+    "migrations/core/0082_auth_passwords.sql": {
+      "sha256": "6f9a232bfc397e3e5054274355a2173bae28c5d2a00043099aeab5b9b2b2d562",
+      "executable": false
+    },
     "MOVE-IN.md": {
       "sha256": "6ae7c746b82f539f41885e5b2e61dc95928931b7985a21cf3b6d45a3de5b54af",
       "executable": false
@@ -708,7 +712,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1b9fc72af3bf36837c608b328336de82934cfb620ae3776127259438493496fb",
+      "sha256": "9d6bed2ce002ffb2e4edbc872fc8ba61730cef6f2c885512ba7d79ad927ff916",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -812,7 +816,7 @@
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
-      "sha256": "4ce04f257ca638574804e72b212913b83cb161f5c74535627c80cafb6872b5f9",
+      "sha256": "6b8fe04987b37e4da72c5088280016cb9df9b1a96d992ff5bf0d4773b3544223",
       "executable": false
     },
     "public/auth-assets/auth.css": {
@@ -840,7 +844,7 @@
       "executable": false
     },
     "public/auth-assets/pages.css": {
-      "sha256": "2cd8fc3a4c01efbe2e83d52416a1570f8e6b082d9db6dc62ba1152054f8cb0af",
+      "sha256": "f9e13dbdfe846f726a6560abfa7adbe4844a70f8144ae3e8305f7e89f7efdb81",
       "executable": false
     },
     "public/auth-assets/permissions-ui.js": {
@@ -1208,11 +1212,11 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "4e612657335cdeafd9d69fb2798f03903b5e8d8d5f791cea4dcce4e5201dd48a",
+      "sha256": "6c32d6846b5fc27de4d7869694dc3b9889a5d40b4675d74ec34bd6d284ce2d54",
       "executable": false
     },
     "src/auth/abuse/index.mjs": {
-      "sha256": "c4111714fa2038ce2e7d604ea4342a527e49c8d5289a9ac825f053b44f50c850",
+      "sha256": "8c7acfd138782c0e16407415cba8de84e5f5f99a38d05326241950b3ae855c07",
       "executable": false
     },
     "src/auth/admin-api/commands.mjs": {
@@ -1276,7 +1280,7 @@
       "executable": false
     },
     "src/auth/admin.mjs": {
-      "sha256": "bab7c6275663592597001220536ba4f597d415b9dd1bbf720b2383fbb8789d13",
+      "sha256": "36c96d553575837f8d2bcb6b25cc2747503e7f31920e0cda308b620ddaf661fb",
       "executable": false
     },
     "src/auth/agents/app-kinds.mjs": {
@@ -1659,12 +1663,20 @@
       "sha256": "25e0ca1064015c013a232f2ac8226afcbf832762f0f7724a531fb3265e6b9dee",
       "executable": false
     },
+    "src/auth/factors/password-policy.mjs": {
+      "sha256": "9717b5a339e15577a36717faf6117e4b468a6572694483c949d6259518dea47c",
+      "executable": false
+    },
+    "src/auth/factors/password.mjs": {
+      "sha256": "50d7676861677a098a67c81eaa4f17c1c223ba5089aa2f450fd4e15f82ae4bda",
+      "executable": false
+    },
     "src/auth/factors/policy.mjs": {
       "sha256": "7c829915ded5dd8da3b3e985047ad8df16cb32e34d79f5183e34473c1e7960dd",
       "executable": false
     },
     "src/auth/factors/routes.mjs": {
-      "sha256": "ab2bb2629a0ba1a3e01e8db28e6680ef646386d7370478238378d152db25a236",
+      "sha256": "57b4f802ce426d2850618cc1c83aed40031da02c94a57967dfb9791c3ca1094b",
       "executable": false
     },
     "src/auth/factors/totp.mjs": {
@@ -1672,7 +1684,7 @@
       "executable": false
     },
     "src/auth/factors/writes.mjs": {
-      "sha256": "3df9ddedd5a8ae9524908e843f64f36cb3fd47e7a93aabd624298e6ffe1ca9a2",
+      "sha256": "4c0a900b7ecb7edf0068d0dbed7cc873488e8da5b9e9c1db52b606a6c03cf30a",
       "executable": false
     },
     "src/auth/federation/metadata.mjs": {
@@ -1800,11 +1812,11 @@
       "executable": false
     },
     "src/auth/index.d.mts": {
-      "sha256": "7c7dc401659e76d483cbef256147bcb29d79988906122eb28a63d9c5c0995943",
+      "sha256": "4014a85adeb4899c034bc8b4eb57ba32c1808eafa86c69f2391351180d8a02dc",
       "executable": false
     },
     "src/auth/index.mjs": {
-      "sha256": "ffb5df9138d379c61d8896ffa55c91acc71d0b359cca83d92d624804a6e1f63f",
+      "sha256": "f481f7185b2ace612e0e241a3fa163684dae2a5382c5a5dbed924db23364f899",
       "executable": false
     },
     "src/auth/keys.mjs": {
@@ -2268,7 +2280,7 @@
       "executable": false
     },
     "src/auth/stores.mjs": {
-      "sha256": "40144d78def723d2db9b8ab17169fdceb5abdebb8a34992fa23f9d51169d97a8",
+      "sha256": "835acf4b00901660502c3c96cfcb95109df8866faa9ad292cdf4804648fcce9c",
       "executable": false
     },
     "src/auth/temporary-passes/authority.mjs": {
@@ -3648,7 +3660,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "6e634f2a29a4618452b4ec9b1bf9c3e8d181dec1d17bafa1caf22e9439e1ae71",
+      "sha256": "8797151400910553302127f5e969769e1929f340e77798c2453584189869bfbc",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3720,7 +3732,7 @@
       "executable": false
     },
     "src/ui/pages/factors.ts": {
-      "sha256": "33dc1f42f18bbf53a5108cecadb470a0d2a4fda769865a12033bf1c10954eb91",
+      "sha256": "e26dfaac80e247f11301f3b8efb115ae40604c3bd22ec3b8f2128f0dadeedba1",
       "executable": false
     },
     "src/ui/pages/followup.ts": {
@@ -3736,7 +3748,7 @@
       "executable": false
     },
     "src/ui/pages/methods.ts": {
-      "sha256": "703f5090ab5568c4e223c04bc3573f2aad779fa90037bb0c420e805b10a45f48",
+      "sha256": "b2b3c3b4c7cf8fc8feaef9ea056e664ff0f1879b9eaa5641e5a41931a1f60610",
       "executable": false
     },
     "src/ui/pages/move-in-campaigns.ts": {
@@ -3765,6 +3777,10 @@
     },
     "src/ui/pages/organizations.ts": {
       "sha256": "287a7c0591b8ee9af193718a0ec68e2aab24ae952d0892c11e959a4b0e737da2",
+      "executable": false
+    },
+    "src/ui/pages/passwords.ts": {
+      "sha256": "8751eaf10440d112a769880bffc14cbd1ee16b69a0988ef0c6907e340ca6d2e6",
       "executable": false
     },
     "src/ui/pages/people.ts": {
@@ -3796,7 +3812,7 @@
       "executable": false
     },
     "src/ui/pages/signin.ts": {
-      "sha256": "752ca64843b0ad6ab986d797478cf88ed36de3a5d2924811e326ee44f92435cc",
+      "sha256": "bee7a84808a39aa1737e8c2077de9458eb9ee6d6200a4c3845fc6f41d14f386a",
       "executable": false
     },
     "src/ui/pages/temporary-passes.ts": {
@@ -3832,7 +3848,7 @@
       "executable": false
     },
     "tests/auth/abuse.test.mjs": {
-      "sha256": "bec5ca2d3e481baec5be506cdcd6c6d94aa3a8be5aa67afb21cf12eeb0c9e55e",
+      "sha256": "cedf8ee011440f95c459c461b42d4d0f7c48aeb2ceba49ccf2ae69d43df65214",
       "executable": false
     },
     "tests/auth/access-decisions-flow.mjs": {
@@ -3984,7 +4000,7 @@
       "executable": false
     },
     "tests/auth/link/runtime.mjs": {
-      "sha256": "d8b292e9b552a7808f8f2272a49674cec846632fc2e986bdf1612adf4fcda761",
+      "sha256": "38db330fe62bce8f76f320164dbdcf878df5b0968efb750b6948cc281525bc98",
       "executable": false
     },
     "tests/auth/link/schema.mjs": {
@@ -4033,6 +4049,10 @@
     },
     "tests/auth/onboarding.test.mjs": {
       "sha256": "736a8eba98b71b2922ba39a8736e1e90347d4633850a997d9c5936bda5bde97c",
+      "executable": false
+    },
+    "tests/auth/password.test.mjs": {
+      "sha256": "8b3896f493ec9bcfbea5bd725f7421f0c8b85a3d547caa6a6cad013646c071c3",
       "executable": false
     },
     "tests/auth/policy-helpers.mjs": {
@@ -4100,7 +4120,7 @@
       "executable": false
     },
     "tests/auth/runtime.mjs": {
-      "sha256": "258e21d0eb8ea7355ee5856f216b08514aa3dfd6f69b2c841483dfa453202f4b",
+      "sha256": "4644a2a117fb9d426750f8a03a7503aaedf1a64db758109d32e4adf1c80c8f31",
       "executable": false
     },
     "tests/auth/saml-helpers.mjs": {
@@ -4408,7 +4428,7 @@
       "executable": false
     },
     "tests/integration/security-settings-browser.test.mjs": {
-      "sha256": "505373b6d1d82e0a9d4e4ad3a5aee7bca6b08ce04d81b1fffdacb2531348a7a2",
+      "sha256": "755ac7047cd7148ea924e32d5c5b2de6d5ff03b9b50db78465654b9c747590e4",
       "executable": false
     },
     "tests/runtime.mjs": {

@@ -66,6 +66,14 @@
     unknown_provider: 'Choose a provider configured for this Auth install.',
     upstream_proof_expired: 'Sign in with your provider again, then continue.',
     email_proof_required: 'Confirm your email in this browser first.',
+    invalid_password: 'Enter a password of up to 1,024 characters.',
+    weak_password: 'Choose a password that meets the length and character requirements shown above.',
+    invalid_password_sign_in: 'Password sign-in failed. Check your details or continue with a passkey.',
+    password_unavailable: 'Password sign-in is unavailable for this account.',
+    password_state_changed: 'Your password or policy changed during this request. Reload Sign-in methods and try again.',
+    invalid_password_policy: 'Check the length, character and lockout settings for each policy.',
+    invalid_password_group: 'Choose a different existing group for each group policy.',
+    password_policy_changed: 'Published policies or groups changed. Reload Sign-in methods and review the current policies.',
     local_email_step_up_required: 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.',
     enrollment_session_changed: 'This passkey request belongs to another sign-in. Start the registration again.',
     passkey_session_expired: 'Your passkey session has ended. Sign in with your passkey, then request a new email confirmation.',
@@ -113,6 +121,124 @@
       throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code })
     }
     return body || {}
+  }
+  for (const form of document.querySelectorAll('[data-password-policies]')) {
+    const list = form.querySelector('[data-password-groups]')
+    const template = form.querySelector('[data-password-group-template]')
+    const add = form.querySelector('[data-password-add]')
+    const preview = form.querySelector('[data-password-preview]')
+    const publish = form.querySelector('[type=submit]')
+    const status = form.querySelector('[data-password-status]')
+    const details = form.querySelector('[data-password-preview-details]')
+    const summary = details.querySelector('summary')
+    const people = form.querySelector('[data-password-people]')
+    const publishedRows = [...people.childNodes]
+    const groupNames = new Map([...template.content.querySelectorAll('option[value]')].map(option => [option.value, option.textContent]))
+    groupNames.delete('')
+    let reviewed = null
+    const rules = () => [...list.querySelectorAll('[data-password-group]')]
+    const payload = () => {
+      const readRule = fieldset => ({
+        minLength: fieldset.querySelector('[name=minLength]').valueAsNumber,
+        required: [...fieldset.querySelectorAll('[name=required]:checked')].map(input => input.value),
+        lockoutAttempts: fieldset.querySelector('[name=lockoutAttempts]').valueAsNumber,
+        lockoutMinutes: fieldset.querySelector('[name=lockoutMinutes]').valueAsNumber,
+      })
+      return {
+        revision: form.elements.revision.value,
+        enabled: form.elements.enabled.checked,
+        defaultPolicy: readRule(form.querySelector('[data-password-default]')),
+        groupPolicies: rules().map(fieldset => ({groupId: fieldset.querySelector('select').value, ...readRule(fieldset)})),
+      }
+    }
+    const resetPreview = () => {
+      reviewed = null
+      publish.disabled = true
+      status.textContent = 'Preview affected employees before publishing.'
+      summary.textContent = 'Published policy assignments'
+      people.replaceChildren(...publishedRows)
+    }
+    const updateOrder = () => {
+      const rows = rules()
+      add.disabled = rows.length >= groupNames.size
+      rows.forEach((row, index) => {
+        row.querySelector('[data-password-priority]').textContent = 'Priority ' + (index + 1)
+        const groupId = 'password-group-' + index
+        row.querySelector('select').id = groupId
+        row.querySelector('label[for]').htmlFor = groupId
+        row.querySelector('[data-password-move="-1"]').disabled = index === 0
+        row.querySelector('[data-password-move="1"]').disabled = index === rows.length - 1
+      })
+    }
+    updateOrder()
+    form.addEventListener('input', resetPreview)
+    add.addEventListener('click', () => {
+      list.append(template.content.cloneNode(true))
+      updateOrder()
+      resetPreview()
+      list.lastElementChild.querySelector('select').focus()
+    })
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-password-remove],[data-password-move]')
+      if (!button) return
+      const row = button.closest('[data-password-group]')
+      if (button.hasAttribute('data-password-remove')) {
+        row.remove()
+        updateOrder()
+        const focus = add.disabled ? preview : add
+        focus.focus()
+      } else {
+        if (button.dataset.passwordMove === '-1') row.previousElementSibling.before(row)
+        else row.nextElementSibling.after(row)
+        updateOrder()
+        const focus = button.disabled ? row.querySelector('[data-password-move]:enabled') : button
+        focus.focus()
+      }
+      resetPreview()
+    })
+    preview.addEventListener('click', async () => {
+      if (!form.reportValidity()) return
+      resetPreview()
+      const draft = payload(), snapshot = JSON.stringify(draft)
+      preview.disabled = true
+      try {
+        const result = await requestJSON('/api/auth/factors/password/preview', draft)
+        if (JSON.stringify(payload()) !== snapshot) return
+        const labels = new Map(draft.groupPolicies.map(({groupId}, index) => [groupId, groupNames.get(groupId) + ' (priority ' + (index + 1) + ')']))
+        const rows = result.people.map(person => {
+          const row = Object.assign(document.createElement('div'), {className: 'data-row'})
+          row.append(
+            Object.assign(document.createElement('strong'), {textContent: person.name}),
+            Object.assign(document.createElement('span'), {textContent: person.email}),
+            Object.assign(document.createElement('span'), {textContent: labels.get(person.groupId) || 'Default policy'}),
+          )
+          return row
+        })
+        people.replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('p'), {textContent: 'No eligible employees.'})]))
+        summary.textContent = 'Draft policy assignments'
+        details.open = true
+        reviewed = snapshot
+        publish.disabled = false
+        status.textContent = 'Draft preview ready. Publishing requires a recent email confirmation.'
+      } catch (error) {
+        status.textContent = error.message
+      } finally {
+        preview.disabled = false
+      }
+    })
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      const draft = payload()
+      if (publish.disabled || JSON.stringify(draft) !== reviewed) return
+      publish.disabled = true
+      try {
+        await requestJSON(form.action, draft)
+        window.location.reload()
+      } catch (error) {
+        status.textContent = error.message
+        publish.disabled = JSON.stringify(payload()) !== reviewed
+      }
+    })
   }
   for (const form of document.querySelectorAll('[data-abuse-autosave]')) {
     const status = form.querySelector('[data-abuse-save-status]')
@@ -574,6 +700,7 @@
         payload.deadlineBusinessDays = Number(payload.deadlineBusinessDays)
       }
       const result = await requestJSON(form.action, payload)
+      if (form.hasAttribute('data-password-signin')) { window.location.assign(organizationPath(localPath(result.returnTo))); return }
       if (form.hasAttribute('data-diagnostic-form')) { window.location.assign(organizationPath(localPath(result.redirect))); return }
       if (form.hasAttribute('data-refresh-consent')) { window.location.assign(result.redirect); return }
       if (form.hasAttribute('data-organization-switch')) { window.location.assign(result.redirect); return }

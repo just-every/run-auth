@@ -12,13 +12,14 @@ const settingsSource=`SELECT COALESCE(revision,'unpublished') AS revision,COALES
 export const passwordCharacters={
  lowercase:/\p{Ll}/u,uppercase:/\p{Lu}/u,digit:/\p{Nd}/u,symbol:/[\p{P}\p{S}]/u,
 };
+export const passwordSessions=`amr LIKE '%"pwd"%'`;
 
 // Array order is priority. Live directory memberships drive both preview and enforcement.
 const matchingPolicy=(settings,person)=>`(SELECT rule.value FROM json_each(${settings},'$.groupPolicies') rule
  JOIN auth_groups g ON g.id=json_extract(rule.value,'$.groupId')
  JOIN auth_group_members m ON m.group_id=g.id AND m.person_id=${person}
  ORDER BY rule.key LIMIT 1)`;
-export const workforcePasswordEligible=person=>`${person}.role='member'
+const workforcePasswordEligible=person=>`${person}.role='member'
  AND NOT EXISTS(SELECT 1 FROM auth_role_grants WHERE person_id=${person}.id AND revoked_at IS NULL)`;
 const activeWorkers=`p.status='active' AND ${workforcePasswordEligible('p')}
  AND NOT EXISTS(SELECT 1 FROM auth_onboarding WHERE person_id=p.id AND (start_at>? OR rescinded_at IS NOT NULL))`;
@@ -95,6 +96,7 @@ export async function passwordPolicyAction(ctx,request,data,publish) {
   args:[...guard.args,published.revision,encoded]};
  await factorCommit(ctx,s,writeGuard,'password_policy_published',(q,held)=>[
   q(`INSERT INTO auth_password_policy_versions(revision,settings) SELECT ?,? WHERE ${held}`,revision,encoded),
+  ...(!settings.enabled?[q(`UPDATE auth_sessions SET revoked_at=? WHERE ${passwordSessions} AND revoked_at IS NULL AND ${held}`,ctx.now())]:[]),
  ],{authorityGuard:guard,subject:revision,conflict:'password_policy_changed'});
  return json({ok:true,revision});
 }

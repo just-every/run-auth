@@ -15,7 +15,7 @@ async function successfulAction(page,path,button,status=200) {
  const navigation=page.waitForNavigation({waitUntil:'domcontentloaded'});
  await button.click();
  const answer=await response;
- assert.equal(answer.status(),status,await answer.text());
+ if(answer.status()!==status)assert.equal(answer.status(),status,await answer.text());
  await navigation;
  return answer;
 }
@@ -296,3 +296,88 @@ test('attack protection settings persist, explain refusal and preserve proved re
 
 import {factorsJourney} from './helpers/factors-journey.mjs';
 test('native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation',factorsJourney);
+
+test('password policies preview and publish from Sign-in methods and enable employee web sign-in',async t=>{
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ async function openBrowser(width) {
+  const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
+  const cdp=await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  return {context,page};
+ }
+ const owner=await openBrowser(390),worker=await openBrowser(390);
+ await worker.page.goto(app.origin+'/signin');
+ await expect(worker.page.getByText('Use a password',{exact:true})).toHaveCount(0);
+ await ownerSetup(app,owner.page);
+ const email='casey@example.test';
+ async function post(browser,path,data,status=200) {
+  const response=await browser.context.request.post(app.origin+path,{headers:{origin:app.origin},data});
+  assert.equal(response.status(),status,await response.text());
+  return response.json();
+ }
+ await post(owner,'/api/auth/people/invite',{name:'Casey Worker',email},201);
+ await post(worker,'/auth/identity/email/request',{email},202);
+ await post(worker,'/auth/identity/email/confirm',{token:(await app.link()).searchParams.get('token')});
+ await worker.page.goto(app.origin+'/app/methods');
+ await successfulAction(worker.page,'/auth/identity/passkeys/register/verify',worker.page.getByRole('button',{name:'Register a passkey'}));
+ for(const name of ['Engineering','Support']) {
+  const group=await post(owner,'/api/auth/groups/create',{name},201);
+  await post(owner,'/api/auth/groups/add',{groupId:group.id,email});
+ }
+ await owner.page.reload();
+ const panel=owner.page.getByRole('region',{name:'Password policies'});
+ const publish=panel.getByRole('button',{name:'Publish password policies'});
+ await expect(publish).toBeDisabled();
+ await panel.getByLabel('Enable employee password sign-in').check();
+ for(const [index,name] of ['Engineering','Support'].entries()) {
+  await panel.getByRole('button',{name:'Add group policy'}).click();
+  await panel.getByRole('group',{name:'Priority '+(index+1)}).getByLabel('Group',{exact:true}).selectOption({label:name});
+ }
+ const preview=panel.getByRole('button',{name:'Preview affected employees'});
+ await preview.click();
+ await expect(panel.getByText('Engineering (priority 1)',{exact:true})).toBeVisible();
+ await panel.getByRole('group',{name:'Priority 2'}).getByRole('button',{name:'Move up'}).click();
+ await expect(publish).toBeDisabled();
+ const first=panel.getByRole('group',{name:'Priority 1'});
+ await first.getByLabel('Minimum length').fill('16');
+ await first.getByLabel('Symbol required').check();
+ await first.getByLabel('Failed attempts before lockout').fill('1');
+ await preview.click();
+ await expect(panel.getByText('Support (priority 1)',{exact:true})).toBeVisible();
+ await expect(panel.getByText(email,{exact:true})).toBeVisible();
+ assert.ok(await owner.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'policy editor fits a 390px viewport');
+ await successfulAction(owner.page,'/api/auth/factors/password/publish',publish);
+ await panel.getByText('Published policy assignments',{exact:true}).click();
+ await expect(panel.getByText('Support (priority 1)',{exact:true})).toBeVisible();
+
+ await worker.page.reload();
+ const passwordPanel=worker.page.getByRole('region',{name:'Password',exact:true});
+ await expect(passwordPanel).toContainText('at least 16 characters');
+ const password='SyntheticLong!123';
+ await passwordPanel.getByLabel('New password').fill(password);
+ await successfulAction(worker.page,'/api/auth/factors/password/set',passwordPanel.getByRole('button',{name:'Set password'}));
+ await expect(passwordPanel.getByRole('button',{name:'Change password'})).toBeVisible();
+
+ await worker.context.clearCookies();
+ await worker.page.goto(app.origin+'/signin?returnTo=%2Fapp%2Fmethods');
+ await worker.page.getByText('Use a password',{exact:true}).click();
+ await worker.page.getByLabel('Work email address').fill(email);
+ await worker.page.getByLabel('Password',{exact:true}).fill(password);
+ await successfulAction(worker.page,'/auth/identity/password',worker.page.getByRole('button',{name:'Sign in with password'}));
+ await expect(worker.page).toHaveURL(app.origin+'/app/methods');
+ assert.deepEqual((await (await worker.context.request.get(app.origin+'/api/auth/me')).json()).user.amr,['dev','pwd']);
+
+ await worker.context.clearCookies();
+ await post(worker,'/auth/identity/password',{email,password:'WrongSynthetic'},403);
+ await worker.page.goto(app.origin+'/signin?returnTo=%2Fapp%2Fmethods');
+ await worker.page.getByText('Use a password',{exact:true}).click();
+ await worker.page.getByLabel('Work email address').fill(email);
+ await worker.page.getByLabel('Password',{exact:true}).fill(password);
+ await worker.page.getByRole('button',{name:'Sign in with password'}).click();
+ await expect(worker.page.getByRole('alert')).toHaveText(/Password sign-in failed/);
+ await successfulAction(worker.page,'/auth/identity/passkeys/authenticate/verify',worker.page.getByRole('button',{name:'Continue with a passkey'}));
+ await expect(worker.page.getByRole('region',{name:'Password',exact:true})).toContainText('Password sign-in is locked until');
+});
