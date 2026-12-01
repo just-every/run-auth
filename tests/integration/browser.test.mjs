@@ -40,6 +40,7 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
   await strangerPage.getByRole('button',{name:'Continue to Auth'}).click();
   await expect(strangerPage.getByRole('heading',{name:'Email link could not continue'})).toBeVisible();
   await expect(strangerPage.getByRole('link',{name:'Request a fresh link'})).toHaveAttribute('href','/signin');
+  await strangerPage.waitForLoadState();
   assert.ok(await strangerPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await strangerPage.screenshot({path:join(directory,`email-wrong-browser-${width}.png`),fullPage:true});
  }
@@ -59,7 +60,7 @@ test('real Auth pages: browser email, first setup, hardware passkey, people and 
  const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
  await page.getByRole('button',{name:'Register a passkey'}).click();
  const result=await registered.catch(async()=>{throw new Error('Passkey registration failed: '+await page.locator('[data-auth-status]').allTextContents()+JSON.stringify(errors));});assert.equal(result.status(),200);
- await page.waitForTimeout(500);
+ await expect(page.locator('[data-passkey-authenticate]')).toBeVisible();
  await page.goto(app.origin+'/app/account');await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page).toHaveURL(app.origin+'/signin');
  await page.getByRole('button',{name:'Continue with a passkey'}).click();await expect(page).toHaveURL(app.origin+'/app');
  assert.equal((await context.request.get(app.origin+'/api/auth/people')).status(),200);

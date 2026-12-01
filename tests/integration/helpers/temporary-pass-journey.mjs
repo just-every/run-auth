@@ -23,7 +23,7 @@ export async function temporaryPassJourney({app,browser,page,directory}) {
  await dialog.getByRole('checkbox').check();
  const created=page.waitForResponse(r=>r.url().endsWith('/api/auth/people/invite')).then(async r=>{assert.equal(r.status(),201);return r.json();});
  await dialog.getByRole('button',{name:'Invite person',exact:true}).click();const hire=await created;
- await page.waitForTimeout(600);await page.reload();
+ // The new hire's panel becomes clickable after the invitation form reloads People.
  const hirePanel=page.locator('details.panel').filter({hasText:hireAddress});await hirePanel.locator('summary').click();
  await expect(hirePanel.getByText('A temporary access pass is required',{exact:false})).toBeVisible();
  await proof(page,'zero-lead');
@@ -55,7 +55,7 @@ export async function temporaryPassJourney({app,browser,page,directory}) {
   await hirePage.goto((await app.link()).href);await hirePage.getByRole('button',{name:'Continue to Auth'}).click();await expect(hirePage).toHaveURL(app.origin+'/app/methods');
   await expect(hirePage.getByRole('button',{name:'Register a passkey',exact:true})).toBeVisible();await proof(hirePage,'verified-enrollment');
   const enrolling=hirePage.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify'));await hirePage.getByRole('button',{name:'Register a passkey',exact:true}).click();assert.equal((await enrolling).status(),200);
-  await hirePage.waitForTimeout(600);await expect(hirePage.getByText('1 registered',{exact:true})).toBeVisible();await proof(hirePage,'complete');
+  await expect(hirePage.getByText('1 registered',{exact:true})).toBeVisible();await proof(hirePage,'complete');
   assert.equal((await hireContext.request.post(app.origin+'/auth/identity/temporary-pass',{data:{pass},headers})).status(),403,'enrollment cannot reuse the pass');
   await helperPage.reload();await expect(helperPage.locator('#temporary-passes')).toHaveCount(0,'completed hire no longer needs issuance');
  }finally {await helperContext.close();await hireContext.close();}
