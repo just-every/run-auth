@@ -14,6 +14,7 @@ interface SshTarget {
 export interface SshModel {
   canIssue: boolean
   canManage: boolean
+  caReady: boolean
   assigned: Array<SshTarget & { principal: string }>
   managed?: Array<SshTarget & { people: Array<{ email: string; principal: string }> }>
   groups?: Array<{ id: string; name: string }>

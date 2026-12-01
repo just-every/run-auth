@@ -168,6 +168,12 @@ test('native group audit targets reconcile reads, held reads, effects and privat
    await observed(c,'auth.groups.grants',{id:removed.id+'/'+worker.id},null,{code:'resource_unavailable'});
    assert.deepEqual(await native(),groups,'removed records never become inferred audit targets');
 
+   const ssh=await post('ssh/create',{name:'Synthetic Linux servers',groupId:g.id},201);
+   await observed(c,'auth.groups.add',{group_id:g.id,person_id:worker.id,idempotency_key:randomUUID()},target,{code:'ssh_access_door_required'});
+   await observed(c,'auth.groups.remove',{id:pair,idempotency_key:randomUUID()},target,{code:'ssh_access_door_required'});
+   assert.deepEqual(await native(),groups,'the internal group tool leaves SSH access membership alone');
+   await post('ssh/remove',{targetId:ssh.id});
+
    // A readable group can still fail native write classification after target
    // resolution. Keep that known target without weakening the app boundary.
    const app=await post('company-apps/create',{name:'Synthetic board',entityId:'https://synthetic-auth.invalid/saml',acsUrl:'https://synthetic-auth.invalid/acs'},201);

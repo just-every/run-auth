@@ -16,7 +16,7 @@ Auth's **SSH access** page issues OpenSSH user certificates for ten minutes. A c
 4. Under **Linux account principals**, find each engineer by email. Add the listed principal, one per line, to the file for their own local Linux username on each appropriate server. Keep the CA file, principals directory, and account files owned by root and writable only by root. Trust only the CA of the organization that manages the servers. Use the principal for the intended server group on each host.
 5. Validate the configuration with `sshd -t` and reload the daemon. To make a host certificate-only, also disable its standalone authorized keys, passwords and keyboard-interactive authentication. Keep a separate recovery path while testing the new setup.
 
-The CA private key stays encrypted in Auth's database and is excluded from `rer export`. Configure trust again when moving to a new installation using an export and restore.
+An Auth archive carries the server groups and their mappings. The CA private key stays encrypted in the source installation. After an export and restore, sign in as an administrator with a passkey and fresh email confirmation. On **SSH access**, choose **Set up certificate authority**, then replace the old CA public key on the servers and reload OpenSSH. The restored mappings retain the Linux account principals.
 
 ## Get a certificate and connect
 

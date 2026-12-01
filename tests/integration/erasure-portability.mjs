@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {cp,writeFile,lstat} from 'node:fs/promises';
+import {cp,readFile,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openApp,cookieOf} from './runtime.mjs';
@@ -39,6 +39,13 @@ export async function erasurePortability(t) {
  await command('provisioning/rotate',{appId:company.id,token:'synthetic-auth-21'});edge.token='synthetic-auth-21';
  const stagedKey=await command('keys/stage',{},201);assert.ok(stagedKey.kid);
  const now=Date.now(),ownerId=(await (await app.get('/api/auth/me',{cookie:commandCookie})).json()).user.id;await command('reviews/create',{name:'Portable quarterly snapshot',reviewerId:ownerId,periodStart:now-86400000,periodEnd:now-1000,dueAt:now+86400000,intervalMonths:3},201);
+ const sshGroup=await command('groups/create',{name:'Archive engineers'},201);
+ await command('groups/add',{groupId:sshGroup.id,personId:ownerId});
+ const sshName='Archive Linux servers';
+ const sshTarget=await command('ssh/create',{name:sshName,groupId:sshGroup.id},201);
+ const sshModel=async()=> (await app.get('/api/auth/ssh',{cookie:commandCookie})).json();
+ const sshBefore=await sshModel();
+ assert.ok(sshBefore.caReady&&sshBefore.caPublicKey);
  for(const path of ['/api/auth/activity','/auth-assets/auth-ui.js','/auth-assets/decisions-ui.js','/auth-assets/retention-ui.js']) {
   const response=await app.get(path,{cookie:commandCookie});assert.equal(response.status,200);const body=await response.text();
   for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!body.includes(secret),'rotation credentials absent from logs and assets');
@@ -54,9 +61,11 @@ export async function erasurePortability(t) {
  const archived=[];
  for await(const record of fileRecords(join(app.directory,'exports/after-erasure.rer'))){if(record.kind==='manifest')after=record;if(record.kind==='part')archived.push(...record.items);}
  for(const secret of ['synthetic-auth-20','synthetic-auth-21'])assert.ok(!JSON.stringify(archived).includes(secret),'rotated credentials absent from the real archive');
- const credentialColumns=new Set(['private_key','encrypted_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
+ const credentialColumns=new Set(['private_key','encrypted_private','sealed_private','sealed_work','sealed_token','sealed_secret','sealed_secrets','secret_hash','token_hash']);
  for(const table of after.tables)assert.ok(table.columns.every(column=>!credentialColumns.has(column.name)),'private custody columns excluded from every portable store');
  assert.ok(after.tables.some(table=>table.name==='auth_review_schedules'),'review parents travel with their snapshots');
+ assert.ok(after.excludedTables.includes('auth_ssh_ca'),'the SSH CA key stays with its installation');
+ assert.deepEqual(archived.filter(item=>item.table==='auth_ssh_targets').map(item=>item.row),[{id:sshTarget.id,name:sshName,group_id:sshGroup.id}]);
  assert.equal(before.sourceIdentity,after.sourceIdentity);assert.ok(after.epoch>before.epoch);assert.ok(after.journal.length);
  assert.ok(!JSON.stringify(archived).includes('worker@northwind.example.com'),'every exported store omits erased email');
  assert.ok(archived.some(item=>item.table==='auth_activity'&&item.row.event==='erasure_completed'),'anonymous accountability is portable');
@@ -70,9 +79,35 @@ export async function erasurePortability(t) {
  const people=await (await app.get('/api/auth/people',{cookie:cookieOf(confirmed)})).json();assert.ok(people.some(p=>p.email==='owner@example.com'));assert.ok(!people.some(p=>p.email==='worker@northwind.example.com'));
  const restoredAudit=(await (await app.get('/api/auth/activity',{cookie:cookieOf(confirmed)})).json()).find(row=>row.event==='erasure_credentials_revoked'&&row.subject_id===revocationAudit.id);assert.deepEqual(JSON.parse(restoredAudit.detail),revocationAudit,'the product archive restore preserves the same opaque id and kind counts');
  assert.notEqual((await authenticate(runtime,factor.key)).response.status,200,'the erased passkey stays refused after the product archive restore');
+ commandCookie=cookieOf(confirmed);
+ const sshRestored=await sshModel();
+ assert.deepEqual(sshRestored.assigned,sshBefore.assigned,'the archive preserves the target and account principal');
+ assert.deepEqual(sshRestored.managed,sshBefore.managed);
+ assert.equal(sshRestored.caReady,false);
+ assert.equal(sshRestored.caPublicKey,undefined);
+ const sshPage=await app.get('/app/ssh',{cookie:commandCookie});
+ assert.equal(sshPage.status,200);
+ assert.match(await sshPage.text(),/Set up certificate authority/);
+ const key=join(app.directory,'archive-ssh-key');
+ await execute('ssh-keygen',['-q','-t','ed25519','-N','','-f',key]);
+ const request={targetId:sshTarget.id,publicKey:await readFile(key+'.pub','utf8')};
+ assert.equal((await app.post('/api/auth/ssh/options',request,commandCookie)).status,503);
+ const setup=await app.post('/api/auth/ssh/setup-ca',{},cookieOf(authenticated.response));
+ assert.equal(setup.status,403,'a replacement CA still requires fresh local email proof');
+ await command('ssh/setup-ca',{},201);
+ await command('ssh/setup-ca',{},409);
+ const sshAfter=await sshModel();
+ assert.ok(sshAfter.caReady&&sshAfter.caPublicKey&&sshAfter.caPublicKey!==sshBefore.caPublicKey);
+ assert.deepEqual(sshAfter.managed,sshBefore.managed);
+ const {transaction,message}=await command('ssh/options',request);
+ const messageFile=join(app.directory,'archive-ssh-proof');
+ await writeFile(messageFile,message,{mode:0o600});
+ await execute('ssh-keygen',['-Y','sign','-f',key,'-n','auth-ssh',messageFile]);
+ const certificate=await command('ssh/issue',{transaction,signature:await readFile(messageFile+'.sig','utf8')},201);
+ assert.equal(certificate.principal,sshBefore.assigned[0].principal);
+
  // Hosting an isolated employer grants no authority to export its directory or
  // to restore over it. Keep the original identity/journal restore proof above.
- commandCookie=cookieOf(confirmed);
  const organization=await command('organizations/create',{name:'Isolated employer archive boundary'},201),prefix='/org/'+organization.id;
  assert.equal((await app.get(prefix+'/.well-known/openid-configuration')).status,200);
  await app.pause();

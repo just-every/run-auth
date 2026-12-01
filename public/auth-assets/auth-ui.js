@@ -20,6 +20,8 @@
     invalid_ssh_public_key: 'Paste the single line from your Ed25519 .pub file.',
     invalid_ssh_key_proof: 'The signature did not match. Prepare a new verification command and run it with the private key that matches your public key.',
     ssh_access_denied: 'Your account has no access to this server group.',
+    ssh_ca_exists: 'The certificate authority is already set up. Reload to get its public key.',
+    ssh_ca_unavailable: 'An administrator needs to set up the SSH certificate authority.',
     ssh_passkey_required: 'Sign in with your passkey before requesting a certificate.',
     ssh_rate_limited: 'Too many SSH requests. Try again in a minute.',
     ssh_target_exists: 'Choose a different server group name.',

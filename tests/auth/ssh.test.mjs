@@ -4,7 +4,7 @@ import {execFile,spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
-import {tmpdir,userInfo} from 'node:os';
+import {homedir,userInfo} from 'node:os';
 import {join} from 'node:path';
 import {openRuntime,emailSession} from './runtime.mjs';
 import {authenticate,register} from './webauthn.mjs';
@@ -32,7 +32,9 @@ async function localSshd(t,dir,caKey,principal) {
  await writeFile(ca,caKey+'\n');
  await writeFile(principals,principal+'\n');
  await writeFile(known,`[127.0.0.1]:${port} ${await readFile(host+'.pub','utf8')}`);
- await writeFile(config,`Port ${port}\nListenAddress 127.0.0.1\nHostKey ${host}\nPidFile ${join(dir,'sshd.pid')}\nAuthorizedKeysFile none\nTrustedUserCAKeys ${ca}\nAuthorizedPrincipalsFile ${principals}\nAuthenticationMethods publickey\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM no\nPermitRootLogin prohibit-password\nPrintMotd no\nLogLevel VERBOSE\n`);
+ // Linux CI users may have locked passwords. PAM's account check permits a
+ // valid public-key login for those users while both password doors stay off.
+ await writeFile(config,`Port ${port}\nListenAddress 127.0.0.1\nHostKey ${host}\nPidFile ${join(dir,'sshd.pid')}\nAuthorizedKeysFile none\nTrustedUserCAKeys ${ca}\nAuthorizedPrincipalsFile ${principals}\nAuthenticationMethods publickey\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nUsePAM yes\nPermitRootLogin prohibit-password\nPrintMotd no\nLogLevel VERBOSE\n`);
  const sshd=spawn(process.env.AUTH_SSHD??'/usr/sbin/sshd',['-D','-e','-f',config],{stdio:['ignore','ignore','pipe']});
  const stopped=once(sshd,'close');let log='';
  t.after(async()=>{sshd.kill();await stopped;});
@@ -66,7 +68,9 @@ function sign(key,proof,message=proof.message) {
 }
 
 test('assigned passkey engineers get ten-minute OpenSSH certificates that sshd accepts until expiry',async t=>{
- const dir=await mkdtemp(join(tmpdir(),'auth-ssh-'));
+ // Keep OpenSSH StrictModes enabled for the principals file. A shared
+ // temporary directory is writable by other users even with the sticky bit.
+ const dir=await mkdtemp(join(homedir(),'.auth-ssh-'));
  const r=await openRuntime();
  t.after(async()=>{await r.close();await rm(dir,{recursive:true,force:true});});
  const key=join(dir,'user'), wrongKey=join(dir,'different');
@@ -110,7 +114,8 @@ test('assigned passkey engineers get ten-minute OpenSSH certificates that sshd a
  assert.equal(employeeModel.caPublicKey,undefined);
  const server=await localSshd(t,dir,model.caPublicKey,valid.principal);
  const success=await server.connect(key,valid.certificate);
- assert.equal(success.status,0,success.stderr);
+ const reason=server.log().match(/bad ownership or modes|account is locked|PAM: [^\n]+|Certificate invalid: expired|Certificate does not contain an authorized principal/gi);
+ assert.equal(success.status,0,[success.stderr,...reason??[]].join('\n'));
  assert.equal(success.stdout,'auth-ssh-connected');
  const expired=await server.connect(key,old.certificate);
  assert.equal(expired.status,255);
