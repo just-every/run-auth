@@ -326,14 +326,14 @@ export interface AuthPageModel {
   launcher?: LauncherApp[]
 }
 
-export interface LauncherApp { id: string; name: string; launch: string | null; kind: string; state: string; role?: string | null; icon?: string; availableFrom?: number | null; favorite: boolean; lastUsedAt: number | null; requestable?: boolean }
+export interface LauncherApp { id: string; name: string; launch: string | null; kind: string; state: string; role?: string | null; icon?: string; availableFrom?: number | null; favorite: boolean; lastUsedAt: number | null; requestable?: boolean; credentialSaved?: boolean }
 export interface CompanyAppObligation {
   subject_type: string; subject_id: string; label?: string | null; reason: string; operation?: string | null; state: string
   event_at: number; dispatched_at?: number | null; verified_at?: number | null; attempts: number; last_status?: number | null; last_error?: string | null; overdue?: boolean
 }
 export interface CompanyApp {
   mapping: { version: number; versions: { version: number; program: string; created_at: number }[] }
-  id: string; name: string; protocol: string; recipe?: string | null
+  id: string; name: string; protocol: string; recipe?: string | null; launchUrl?: string | null
   oidc: { clientId: string; authMethod: string; redirectUris: string[]; postLogoutRedirectUris: string[]; requirePkce: boolean; subjectType: string; legacyFlows: boolean; frontchannelLogoutUri?: string | null; backchannelLogoutUri?: string | null; idTokenAlg: string; liveSecrets: number; previousSecretUntil?: number | null } | null; entityId: string; acs: Array<{ url: string; binding: string }>; slo?: { url: string; binding: string } | null
   nameIdFormat: string; sign: string; digest: string; encryption?: string | null; idpInitiated: boolean; version: number; status: string
   assignments: Array<{ type: string; id: string; label?: string | null; role?: string | null }>

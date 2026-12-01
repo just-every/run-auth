@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Auth sign-in",
+  "description": "Sign in to assigned password-only apps with your company’s Auth installation.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "106",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "popup.html" }
+}

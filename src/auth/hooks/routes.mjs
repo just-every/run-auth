@@ -22,7 +22,7 @@ export async function hookAction(ctx,request,path,data) {
  const point=data.point,appId=identifier(data.appId),clientId=identifier(data.clientId);
  if(data.appId!=null&&!appId||data.clientId!=null&&!clientId)fail('invalid_hook_scope');
  if(point==='token'?Boolean(appId)===Boolean(clientId):point==='saml'?!appId||Boolean(clientId):Boolean(appId||clientId))fail('invalid_hook_scope');
- if(appId&&!await one(ctx,'SELECT id FROM auth_apps WHERE id=? AND protocol=? AND disabled_at IS NULL',appId,point==='token'?'oidc':'saml'))fail('hook_app_not_found',404);
+ if(appId&&!await one(ctx,'SELECT a.id FROM auth_apps a WHERE a.id=? AND a.protocol=? AND a.disabled_at IS NULL AND NOT EXISTS(SELECT 1 FROM auth_swa_apps s WHERE s.app_id=a.id)',appId,point==='token'?'oidc':'saml'))fail('hook_app_not_found',404);
  if(clientId&&!await one(ctx,'SELECT id FROM auth_clients WHERE id=? AND disabled_at IS NULL',clientId))fail('hook_client_not_found',404);
  const timeoutMs=data.timeoutMs??3000,failClosed=data.failClosed??true,fields=registrationFields(point,data.allowedFields);
  if(!Number.isInteger(timeoutMs)||timeoutMs<100||timeoutMs>10000||typeof failClosed!=='boolean')fail('invalid_hook_config');

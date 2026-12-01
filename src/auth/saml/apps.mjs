@@ -74,7 +74,7 @@ export function appSettings(ctx,data) {
 export const settingsColumns=s=>[s.name,s.entityId,JSON.stringify(s.acs),s.slo?JSON.stringify(s.slo):null,JSON.stringify(s.signingCertificates),s.encryptionCertificate,s.nameIdFormat,s.nameIdSource,s.sign,s.digest,s.sha1Exception?1:0,s.encryption,s.wantRequestsSigned?1:0,s.idpInitiated?1:0,s.relayState,JSON.stringify(s.attributes),s.launchUrl];
 export const SETTINGS_SQL='name,entity_id,acs,slo,sp_certificates,encryption_certificate,name_id_format,name_id_source,sign,digest,sha1_exception,encryption,want_requests_signed,idp_initiated,relay_state,attributes,launch_url';
 
-export const appOf=row=>row&&{...row,acs:JSON.parse(row.acs),slo:row.slo?JSON.parse(row.slo):null,spCertificates:JSON.parse(row.sp_certificates),attributes:JSON.parse(row.attributes)};
+export const appOf=row=>row&&{...row,protocol:row.swa_app_id?'swa':row.protocol,acs:JSON.parse(row.acs),slo:row.slo?JSON.parse(row.slo):null,spCertificates:JSON.parse(row.sp_certificates),attributes:JSON.parse(row.attributes)};
 export function defaultAcs(app,{url,index,binding}={}) {
  if(url)return app.acs.find(a=>a.url===url&&(!binding||a.binding===binding))??null;
  if(index!==undefined&&index!==null)return app.acs.find(a=>a.index===Number(index))??null;

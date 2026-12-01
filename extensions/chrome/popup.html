@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auth sign-in</title>
+  <style>
+    :root { color-scheme: light dark; font: 14px system-ui, sans-serif }
+    body { width: 280px; margin: 16px }
+    h1 { font-size: 18px }
+    form { display: grid; gap: 8px; margin-top: 14px }
+    button, input { padding: 8px }
+    #status { overflow-wrap: anywhere }
+  </style>
+</head>
+<body>
+  <h1>Auth sign-in</h1>
+  <button id="fill" hidden>Fill and sign in</button>
+  <form>
+    <label for="issuer">Your Auth site</label>
+    <input id="issuer" type="url" placeholder="https://auth.example.com" required>
+    <button type="submit">Connect Auth site</button>
+  </form>
+  <p id="status" role="status"></p>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
