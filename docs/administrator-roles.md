@@ -18,6 +18,30 @@ app changes, case changes and factor changes advance that epoch. A changed
 preview must be prepared again. D1 batches atomically claim an unpredictable
 operation marker, perform its guarded changes and store detailed activity.
 
+## Give a teammate a scoped role
+
+1. On **People**, invite the teammate as a member. In their own browser
+   profile they accept the email link and register a passkey in **Sign-in
+   methods**. Keep their installation role as Member.
+2. In the owner's passkey session, open **Sign-in methods → Confirm my
+   email** and finish the link in that browser. Go to **Roles → Delegate a
+   role** within ten minutes.
+3. Select the teammate and the built-in **Manager** role. In **View scope**
+   select their group. Leave **Edit scope** empty for roster-only access.
+   Review **Preview delegation**, then choose **Apply preview**.
+4. In the teammate's browser profile, sign in with their passkey and
+   choose **Roles → People in your scope**. Check that a person in the
+   assigned group appears and a person outside it is absent. People, Apps,
+   export and grant controls require their own permissions.
+5. To end access, find the assignment in **Role grants** as the owner,
+   preview revocation and apply it. Reload the teammate's account and
+   verify the Roles link and roster access are gone.
+
+In a local rehearsal, open the development URL in the operator's browser
+profile, then use `/__dev/outbox` on that same origin to read the test
+messages. Open each confirmation link in the browser profile that requested
+it. The development URL stays with the operator.
+
 ## Published built-in roles
 
 The permission catalogue is returned by `GET /api/auth/roles` and exported in

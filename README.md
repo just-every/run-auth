@@ -54,3 +54,6 @@ Hosted mail and deployment inputs are documented in [Host Auth](HOSTING.md).
 See [upgrade an adapted copy](docs/upgrading-an-adapted-copy.md),
 [backup and restore](docs/backup-and-restore.md), and
 [scoped administrator roles](docs/administrator-roles.md).
+
+The [Brightpath Physio example](examples/brightpath-physio/README.md) shows a
+clinic team’s branding, directory field, rule and delegated roster.

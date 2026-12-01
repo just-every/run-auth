@@ -229,7 +229,16 @@ test('organization and authority journey: switch employers, delegate a scoped re
   await page.screenshot({path:join(directory,`role-notice-account-${width}-${theme}.png`),fullPage:true});
  }
  await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({colorScheme:'light'});
- await helperPage.goto(app.origin+'/app/roles');await expect(helperPage.getByRole('heading',{name:'Open an employee recovery case'})).toBeVisible();await shoot('scoped-help-desk',helperPage);
+ await helperPage.goto(app.origin+'/app/account');
+ await expect(helperPage.getByRole('navigation').getByRole('link',{name:'People',exact:true})).toHaveCount(0);
+ await helperPage.getByRole('navigation').getByRole('link',{name:'Roles',exact:true}).click();
+ const roster=helperPage.getByRole('region',{name:'People in your scope'});
+ await expect(roster).toContainText('Erin Park');
+ await expect(roster).toContainText('US engineering staff');
+ await expect(roster).not.toContainText('Historical Invitation');
+ assert.equal((await helperContext.request.get(app.origin+'/api/auth/people')).status(),403);
+ assert.equal((await helperContext.request.get(app.origin+'/api/auth/roles/export')).status(),403);
+ await expect(helperPage.getByRole('heading',{name:'Open an employee recovery case'})).toBeVisible();await shoot('scoped-help-desk',helperPage);
  const {generateKeyPair,exportJWK,SignJWT}=await import('jose'),pair=await generateKeyPair('ES256'),jwk={...await exportJWK(pair.publicKey),kid:'synthetic-auth-5',alg:'ES256',use:'sig'};
  const credential=helperPage.locator('[data-admin-service-create]');await credential.getByLabel('App name',{exact:true}).fill('Engineering assignment service');await credential.getByLabel('Purpose',{exact:true}).fill('Manage assignments only for the approved engineering app and workforce group');await expect(credential.getByLabel('Accountable owner',{exact:true})).toHaveValue(helper.id);
  await credential.getByLabel('Public signing keys (JWKS JSON)',{exact:true}).fill(JSON.stringify({keys:[jwk]}));await credential.locator('input[value="assignments.manage"]').check();await credential.getByLabel('Resource limits (JSON)',{exact:true}).fill(JSON.stringify({people:[worker.id],groups:[group.id],apps:[appConfig.id]}));

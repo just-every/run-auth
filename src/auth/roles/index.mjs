@@ -19,6 +19,12 @@ export const ROLE_READS=['/api/auth/roles','/api/auth/roles/people','/api/auth/r
 const ACTIONS=['/roles/preview','/roles/apply','/roles/reset-factors','/roles/profile','/roles/recovery-case','/roles/app','/roles/group','/roles/command','/roles/admin-service'];
 export const isRoleAction=path=>ACTIONS.includes(path);
 
+export async function canOpenRoles(ctx,s) {
+ if(!JSON.parse(s.amr).includes('hwk')||!await one(ctx,'SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL LIMIT 1',s.person_id))return false;
+ const state=await roleState(ctx,s);
+ return permitted(state,'roles.view')&&Boolean(await readAuthority(ctx,s,state));
+}
+
 export async function roleModel(ctx,s) {
  requireHardware(s);
  const state=await roleState(ctx,s);
@@ -36,11 +42,13 @@ export async function roleModel(ctx,s) {
  await assertReadAuthority(ctx,s,state);
  return model;
 }
-async function assertReadAuthority(ctx,s,state) {
+function readAuthority(ctx,s,state) {
  // Local-email authority is deliberately for writes. A read checks the current
  // version/methods, session lifetime and exact authority epoch without email age.
- const held=await one(ctx,`SELECT 1 FROM auth_sessions a JOIN oa_operators p ON p.id=a.person_id JOIN auth_role_epoch e ON e.id=1 WHERE a.id=? AND a.person_id=? AND a.amr=? AND a.person_version=p.version AND p.status='active' AND a.revoked_at IS NULL AND a.expires_at>? AND e.epoch=?`,s.id,s.person_id,s.amr,ctx.now(),state.epoch);
- if(!held)fail('role_authority_changed',409);
+ return one(ctx,`SELECT 1 FROM auth_sessions a JOIN oa_operators p ON p.id=a.person_id JOIN auth_role_epoch e ON e.id=1 WHERE a.id=? AND a.person_id=? AND a.amr=? AND a.person_version=p.version AND p.status='active' AND a.revoked_at IS NULL AND a.expires_at>? AND e.epoch=?`,s.id,s.person_id,s.amr,ctx.now(),state.epoch);
+}
+async function assertReadAuthority(ctx,s,state) {
+ if(!await readAuthority(ctx,s,state))fail('role_authority_changed',409);
 }
 function visiblePerson(state,p,permission) {
  if(!permitted(state,permission,{personId:p.id,write:false}))return null;

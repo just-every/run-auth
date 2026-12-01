@@ -18,7 +18,7 @@ const navItems: Array<{ page: AuthPage; label: string; symbol: string; admin?: b
 // Administration stays out of a member's menu; Organizations appears once there is more than one to choose.
 const inMenu = (model: AuthPageModel, page: AuthPage, admin?: boolean): boolean => {
   if (page === 'organizations') return (model.organizations?.memberships.length ?? 0) > 1
-  if (page === 'roles') return Boolean(model.isAdmin || model.roles?.ownGrants.length)
+  if (page === 'roles') return Boolean(model.isAdmin || model.canOpenRoles || model.roles)
   if (page === 'activity') return Boolean(model.isAdmin || model.canReadAudit || model.roles?.ownGrants.some(grant => grant.permissions.includes('audit.view')))
   return !admin || Boolean(model.isAdmin)
 }

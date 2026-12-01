@@ -28,13 +28,13 @@ A group is static (you add people) or follows a rule on directory values. Under 
 
 ## Roles
 
-There are three roles:
+There are three installation roles:
 
 - **Owner**: the person who set Auth up. There is exactly one, and it cannot be suspended.
 - **Administrator**: manages people, apps and settings, always with a passkey.
 - **Member**: signs in to the apps they are allowed into and manages their own account.
 
-The owner changes a role with **Update role** on the person's row.
+The owner changes an installation role with **Update role** on the person's row. For a teammate who manages a limited group, keep them a Member and assign a [scoped role](/docs/administrator-roles) on **Roles**.
 
 ## Suspend someone
 

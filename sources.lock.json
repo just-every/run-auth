@@ -156,7 +156,7 @@
       "executable": false
     },
     "AUTH-COMMANDS.md": {
-      "sha256": "d3ef61b02ec3464f2bb342877a5fada736383b49adb1e7ca1522052b148bb059",
+      "sha256": "35b7e3f289781d9d4fe61bc33723162d56e476626af784450a59b9045362ea1d",
       "executable": false
     },
     "base-copies.json": {
@@ -220,7 +220,7 @@
       "executable": false
     },
     "docs/administrator-roles.md": {
-      "sha256": "16174a00145d6423cc30f151a5a747de68650a6d86b85213966e47789c65e68d",
+      "sha256": "a2c1079951ac66bdc485b652a251ec5043e70bb3079af69ed8f0868d05a1e568",
       "executable": false
     },
     "docs/agent-diagnostics.md": {
@@ -248,7 +248,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "4387deb2e1b88f7ff115bcd2d841461da36dda8ce1fef35de375d83cd56b0eab",
+      "sha256": "ad7dce155bea9ec3033957d9cfd7a7d30babfc0385392ec43b1e49264e0d7792",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -308,7 +308,7 @@
       "executable": false
     },
     "docs/people.md": {
-      "sha256": "f59611539f5c09f03fd518da16d53b58c69652e92f5edbc82edcd08fa230a5fe",
+      "sha256": "42a4e9c033ae1638fd1e4513e0f6c37a0f6ff7fc7bdf776a29e084eff32a5489",
       "executable": false
     },
     "docs/progressive-migration.md": {
@@ -332,7 +332,11 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "d031c46122d95c70f54978ec16200f8581888de805152f21f649963e2f9ecf83",
+      "sha256": "0cfb314a95100f01e07db7ba66345dc411de1d9f9cb85ff1b8d45447a7727ad0",
+      "executable": false
+    },
+    "docs/upgrading-an-adapted-copy.md": {
+      "sha256": "3775570002a2a6ab80234f7c99571a8b13547e64154dae889210deb60392e0f9",
       "executable": false
     },
     "docs/upstream-campaigns.md": {
@@ -345,6 +349,18 @@
     },
     "edition.json": {
       "sha256": "2a31bc0c39ee21bf91630284bba12e0da790973b66513d295f6da0020960abd4",
+      "executable": false
+    },
+    "examples/brightpath-physio/branding.json": {
+      "sha256": "207e1344f7177f12996de44596c34ca90fd75dc5d7498dd68cb6a9aaa9d4fd05",
+      "executable": false
+    },
+    "examples/brightpath-physio/README.md": {
+      "sha256": "6d647cb1689d91b7a5caf1f92f0801f9a78db71658c03c16fabd232a7c694f17",
+      "executable": false
+    },
+    "examples/brightpath-physio/sign-in.patch": {
+      "sha256": "69d9de7d3d8be8a0cc123a8aa246e15145436c517d5b6b53466edadd053ce6fd",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -944,7 +960,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0a561f21f7d4099d9d81624cb9f3ebd51fab9e7d58f3b1516d3b51f5295862c2",
+      "sha256": "5dd9dc2802a0a85764e569c7e77624bf338592918e490dfc8baadb369081b1b4",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1276,7 +1292,7 @@
       "executable": false
     },
     "src/auth/admin.mjs": {
-      "sha256": "bab7c6275663592597001220536ba4f597d415b9dd1bbf720b2383fbb8789d13",
+      "sha256": "b2b6c962d351deb8c209929c01a94f7c7384e66daa7049364234b6dffff9a8c6",
       "executable": false
     },
     "src/auth/agents/app-kinds.mjs": {
@@ -2196,7 +2212,7 @@
       "executable": false
     },
     "src/auth/roles/index.mjs": {
-      "sha256": "75d86aacae3ecbd2ae75e7f18c0c3495aa7b2cfd93461a36ae982c32ce7ad338",
+      "sha256": "a848aa8131bc6f331cc7c4e27b6c53ec5f9bef0e64cb80224e9cd433a1ebe510",
       "executable": false
     },
     "src/auth/roles/native.mjs": {
@@ -3648,7 +3664,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "6e634f2a29a4618452b4ec9b1bf9c3e8d181dec1d17bafa1caf22e9439e1ae71",
+      "sha256": "c487fdf7bdd0520ebb3cb82f9a745d2b1b6aca83c767a4e7b13908302cf4530d",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -3792,7 +3808,7 @@
       "executable": false
     },
     "src/ui/pages/roles.ts": {
-      "sha256": "97ec2e386dc23d81581b2b06c0d4bdb2ea6213425adbd249c2efec7fa3d268bd",
+      "sha256": "0b93b7abe28f941bedc48d95e8f3a6b0f0d906e62538658688a04ec30a596613",
       "executable": false
     },
     "src/ui/pages/signin.ts": {
@@ -3804,7 +3820,7 @@
       "executable": false
     },
     "src/ui/shell.ts": {
-      "sha256": "3020b58a006e15ded9e8d0ca1f8552a5389981c47d7f9569f64857c4bffc46f7",
+      "sha256": "77ca85002ed37fe5fc4f42f0cf28ae0da93dc746dc1dc1feabc42990b50ffce6",
       "executable": false
     },
     "tests/agent-door/audit-targets.test.mjs": {
@@ -4304,7 +4320,7 @@
       "executable": false
     },
     "tests/integration/directory-browser.test.mjs": {
-      "sha256": "060b00741b207cf83ded436fefbf0e8c0bbf34537391f8f782499a522887b67d",
+      "sha256": "095870e14e21be1bd4727aa12750e83e2e8c236b8a86aa767d769b3d3a726303",
       "executable": false
     },
     "tests/integration/erasure-portability.mjs": {

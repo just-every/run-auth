@@ -8,10 +8,10 @@ not re-create them.
 
 ## Rehearse on a copy
 
-1. Read the [changelog](../CHANGELOG.md) from your current seed tag through the
+1. Read `CHANGELOG.md` from your current seed tag through the
    target release. Check the Node, pnpm and RER pins, migration files, and any
    new deployment inputs. Keep your exact adapted commit and take a
-   [local backup](backup-and-restore.md) before changing the live checkout.
+   [local backup](/docs/backup-and-restore) before changing the live checkout.
 2. Fetch from the seed remote and merge the target tag in a disposable branch
    or worktree. This example uses an existing `upstream` remote for the seed
    and an assumed current seed version of `v0.1.3`.
@@ -34,11 +34,16 @@ not re-create them.
    release changes an applied migration or a custom migration collides with a
    seed migration, stop before starting the merged app and resolve the upgrade
    path against a copy of the current data.
-4. Commit the reviewed merge locally, install the locked dependencies and
-   run the [checks](../AGENTS.md). Restore the backup into an empty checkout of
-   the **old adapted commit** first. Import checks the archive's schema and
-   migration inventory. With that restored installation stopped, check out the
-   reviewed merge in the same directory, install its pinned dependencies and
+4. Install the locked dependencies. Stage your resolved files, then run
+   `node scripts/edition-authoring/cli.mjs lock` and stage the regenerated
+   `sources.lock.json`. If only the generated lock conflicted, use the
+   incoming file as the starting point and regenerate it from the resolved
+   tree. Run `pnpm exec rer check --profile first-party`, `pnpm check:sources`,
+   `pnpm check:deployment-spec` and `pnpm exec rer verify` using the incoming
+   pins, then commit the reviewed merge locally. Restore the backup into an
+   empty checkout of the **old adapted commit** first. Import checks the
+   archive's schema and migration inventory. With that installation stopped,
+   check out the reviewed merge in the same directory, install its pinned dependencies and
    run setup with the same owner and saved issuer to apply pending migrations.
    Keep the old and rehearsal servers offline in turn when they share an
    issuer and port.

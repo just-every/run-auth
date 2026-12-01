@@ -27,6 +27,12 @@
           "summary": "Invite and onboard people, edit the directory, group by rule, change roles and suspend access."
         },
         {
+          "slug": "administrator-roles",
+          "title": "Scoped administrator roles",
+          "file": "administrator-roles.md",
+          "summary": "Give a teammate access to assigned people and groups with a scoped role."
+        },
+        {
           "slug": "apps",
           "title": "Link your apps",
           "file": "apps.md",
@@ -42,7 +48,13 @@
           "slug": "backup-and-restore",
           "title": "Backup and restore",
           "file": "backup-and-restore.md",
-          "summary": "Export everything, restore into a fresh copy, and get back in if you are locked out."
+          "summary": "Back up portable directory data and restore an adapted local installation from an empty checkout."
+        },
+        {
+          "slug": "upgrading-an-adapted-copy",
+          "title": "Upgrade an adapted copy",
+          "file": "upgrading-an-adapted-copy.md",
+          "summary": "Merge a seed release, rehearse against restored data and keep a rollback point."
         }
       ]
     },
