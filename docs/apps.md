@@ -37,3 +37,9 @@ When adding a native app, administrators can set its **App sign-in URL**. SAML a
 Administrators add **Group bookmarks** on **Company apps**, choosing a name, URL, icon and group. Only current group members see these links. They carry no Auth credential or protocol assertion. Removing membership hides the tile and refuses its saved launch address. Bookmarks do not control access to the external website itself.
 
 Native SAML and OpenID Connect sign-in recheck the current assignment, including temporary-grant expiry, before issuing an assertion, code or token. A provisioning explanation describes the connector's observed state; it does not replace the app's own authorization checks. Password extension support, RER local linking and vendor qualification remain pending.
+
+## A private web app with identity headers
+
+Run one Auth access gateway beside the app. Add it as an OpenID Connect app with `client_secret_basic` and **Require PKCE**. Set **Redirect URIs** to the gateway URL followed by `/_auth/callback`, set **App sign-in URL** to the gateway's address, and assign the people or groups who need it.
+
+An assigned employee can choose **Open** in the launcher. The gateway supplies the app with the employee's verified email and app-specific subject. It checks with Auth before every request, so removing an assignment blocks the employee's next request. See how to configure the listener and the app's identity headers in the [access gateway setup guide](https://github.com/just-every/run-auth/tree/main/connectors/access-gateway).
