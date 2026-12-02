@@ -26,7 +26,10 @@ const personRows = (people: AuthPerson[], model: AuthPageModel): string => {
     const endSessions = person.canEndSessions
       ? `<form class="button-row" method="post" action="/api/auth/roles/end-sessions" data-auth-action data-reload="true" data-confirm="End all sessions for ${escape(name)}? This revokes their Auth sessions and refresh grants and sends sign-out to supported linked apps. They can sign in again with their passkey."><input type="hidden" name="personId" value="${escape(person.id)}">${csrfField(model.csrf)}<button class="danger-button" type="submit">End all sessions</button></form>`
       : ''
-    const controls = [roleControl, edit, suspend, endSessions].filter(Boolean).join('')
+    const access = person.needsInvite
+      ? `<form class="button-row" method="post" action="/api/auth/people/reinvite" data-auth-action data-reload="true" data-confirm="Re-invite ${escape(name)}?"><input type="hidden" name="personId" value="${escape(person.id)}">${csrfField(model.csrf)}<button class="secondary-button" type="submit">Re-invite</button></form>`
+      : suspend
+    const controls = [roleControl, edit, access, endSessions].filter(Boolean).join('')
     return `<tr class="person-row" data-person-row data-search="${escape(search)}"><td><span class="initials">${escape(initials(person.name) || '•')}</span></td><td><div class="person"><strong class="person-name">${escape(name)}</strong><span class="person-role">${escape(safeRole(person.role))}</span>${personDetail(directoryPerson, model.directory?.attributes ?? [])}</div></td><td><span class="mobile-label">Email</span><span class="email-text">${escape(person.email)}</span></td><td><span class="mobile-label">Status</span>${badge(person.status)}</td><td class="actions-cell">${controls}</td></tr>`
   }).join('')
 }

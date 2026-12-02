@@ -191,8 +191,14 @@ export async function continuityDrill(t) {
  const people=await peopleResponse.json();
  assert.ok(people.some(p=>p.email===ownerEmail),'owner can administer the restored root directory');
  assert.ok(people.some(p=>p.id===workerId&&p.email===workerEmail&&p.status==='inactive'),'the restored worker retains their held identity');
- assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},restored)).status,403,'email-only owner cannot re-invite staff');
- assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},replacement.cookie)).status,201);
+ assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},replacement.cookie)).status,409,'an ordinary invitation cannot reopen an existing account');
+ assert.equal((await app.post('/api/auth/people/reinvite',{personId:workerId},restored)).status,403,'email-only owner cannot re-invite staff');
+ const setup=await fetch(app.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:app.origin,'content-type':'application/x-www-form-urlencoded',cookie:replacement.cookie},body:'confirm=yes'});
+ assert.equal(setup.status,303);
+ const directory=await app.get('/app/people',{cookie:replacement.cookie});
+ assert.equal(directory.status,200);
+ assert.match(await directory.text(), /action="\/api\/auth\/people\/reinvite"/);
+ assert.equal((await app.post('/api/auth/people/reinvite',{personId:workerId},replacement.cookie)).status,201);
  assert.equal((await authenticate(runtime,worker.key)).response.status,403,'the re-invitation still requires proof');
  const workerEmailSession=await app.signIn('/app/account',workerEmail);
  assert.equal(await displayLanguage(workerEmailSession),'ar','the restored worker retains a separate language');

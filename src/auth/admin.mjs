@@ -62,7 +62,11 @@ export async function model(ctx,request,page='account') {
  if(isAdmin) {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([
-   all(ctx,'SELECT id,email,display_name AS name,role,status,created_at FROM oa_operators ORDER BY email'),
+   all(ctx,`SELECT p.id,p.email,p.display_name AS name,p.role,p.status,p.created_at,
+    p.status='inactive' AND p.role!='owner'
+    AND EXISTS(SELECT 1 FROM oa_invitation_cancellations c WHERE c.operator_id=p.id AND c.operator_version=p.version)
+    AND NOT EXISTS(SELECT 1 FROM auth_people d WHERE d.person_id=p.id AND d.terminated_at IS NOT NULL)
+    AS needsInvite FROM oa_operators p ORDER BY p.email`),
    all(ctx,'SELECT domain,created_at FROM auth_domains ORDER BY domain'),
    appsModel(ctx),
    all(ctx,`SELECT a.*,p.email AS actor_email,service.name AS service_name,custodian.email AS service_owner_email,d.detail FROM auth_activity a LEFT JOIN oa_operators p ON p.id=a.actor_id LEFT JOIN auth_admin_service_apps service ON a.actor_id='admin-service:'||service.id LEFT JOIN oa_operators custodian ON custodian.id=service.owner_id LEFT JOIN auth_activity_details d ON d.activity_id=a.id ORDER BY a.id DESC LIMIT 100`),
@@ -157,10 +161,10 @@ export async function sendInvitation(ctx,address) {
  const branding=brandingFor(ctx.organizationId);
  if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
-async function reinviteHeldPerson(ctx,s,address,guard) {
- const person=await one(ctx,`SELECT p.id,p.version FROM oa_operators p
+async function reinviteHeldPerson(ctx,s,personId,guard) {
+ const person=await one(ctx,`SELECT p.id,p.email,p.version FROM oa_operators p
   JOIN oa_invitation_cancellations c ON c.operator_id=p.id AND c.operator_version=p.version
-  WHERE p.email=? AND p.status='inactive' AND p.role!='owner'`,address);
+  WHERE p.id=? AND p.status='inactive' AND p.role!='owner'`,personId);
  if(!person)fail('person_already_exists',409);
  const account=await requireAccountRank(ctx,s,person.id,guard);
  const [changed]=await ctx.db.batch([
@@ -172,9 +176,9 @@ async function reinviteHeldPerson(ctx,s,address,guard) {
    .bind(person.id,person.version),
  ]);
  if(!changed.meta.changes){await requireAuthority(ctx,s,guard);fail('person_already_exists',409);}
- return person.id;
+ return person;
 }
-const ADMIN_ACTIONS=['/people/invite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
+const ADMIN_ACTIONS=['/people/invite','/people/reinvite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
 const OWNER_ACTIONS=['/people/role','/keys/stage','/keys/retire'];
 const domainOf=data=>{const domain=String(data.domain||'').trim().toLowerCase();if(!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)||domain.length>253)fail('invalid_domain');return domain;};
 export async function adminAction(ctx,request,path,data) {
@@ -191,21 +195,23 @@ export async function adminAction(ctx,request,path,data) {
  requireLocalEmail(ctx,s);
  const guard=authority(ctx,s,owner?['owner']:['owner','admin']),g=guard.clause,ga=guard.args;
  if(path==='/people/invite'&&(data.personalEmail||data.startLocal))return onboardingAction(ctx,request,'/onboarding/create',data);
+ if(path==='/people/reinvite') {
+  if(typeof data.personId!=='string'||!data.personId)fail('invalid_person');
+  const person=await reinviteHeldPerson(ctx,s,data.personId,guard);
+  await audit(ctx,s.person_id,'person_reinvited',person.id);
+  await sendInvitation(ctx,person.email);
+  await emit(ctx,'person.invited',await personSubject(ctx,person.id),{});
+  return json({ok:true},201);
+ }
  if(path==='/people/invite') {
   const address=email(data.email);if(!address||(!ctx.local && /\.(localhost|test|invalid)$/.test(address)))fail('invalid_email');
   const name=String(data.name||address).trim().slice(0,160);
-  const id=random();
-  const created=await run(ctx,`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${g} ON CONFLICT(email) DO NOTHING`,id,address,name,ctx.now(),...ga);
-  if(!created.meta.changes)await requireAuthority(ctx,s,guard);
-  const personId=created.meta.changes?id:await reinviteHeldPerson(ctx,s,address,guard);
+  // Invitation does not silently reactivate a suspended account or grant a role.
+  const created=await run(ctx,`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${g} ON CONFLICT(email) DO NOTHING`,random(),address,name,ctx.now(),...ga);
+  if(!created.meta.changes){await requireAuthority(ctx,s,guard);fail('person_already_exists',409);}
   await sendInvitation(ctx,address);
-  if(created.meta.changes) {
-   await audit(ctx,s.person_id,'person_invited',address);
-   await emit(ctx,'person.invited',{type:'person',id:personId,email:address},{name});
-  } else {
-   await audit(ctx,s.person_id,'person_reinvited',personId);
-   await emit(ctx,'person.invited',await personSubject(ctx,personId),{});
-  }
+  await audit(ctx,s.person_id,'person_invited',address);
+  if(created.meta.changes){const p=await one(ctx,'SELECT id FROM oa_operators WHERE email=?',address);await emit(ctx,'person.invited',{type:'person',id:p.id,email:address},{name});}
   return json({ok:true},201);
  }
  if(path==='/people/domain'||path==='/domains/add') {

@@ -38,7 +38,7 @@ Recovery invokes local wrangler D1, invalidates unused prior token digests and i
 
 `export` first writes a signed grant map, then exports Auth's data by policy: people, emails, passkey public keys, clients, grants, subjects and history. The archive retains published password policy versions. Group-only password opt-ins, verifiers, sessions, keys and the pairwise key stay local. `import` restores into an empty checkout and refuses app origins that checkout cannot serve and active dev personas. After a restore, an administrator enables web passwords for the intended groups again and eligible workers set new passwords from My account. See LINKING.md. `reset --yes` destructively removes the declared local installation state and private settings; export first to keep it.
 
-Import holds restored staff accounts until they accept a new invitation. After recovering owner access, use **Invite person** in **People** with the staff member's existing address. Auth keeps the person's identity, name and role and requires fresh sign-in proof to open it again.
+Import holds restored staff accounts until they accept a new invitation. After recovering owner access, open **People** and choose **Re-invite** on the staff member's row. Auth keeps the person's identity, name and role and requires fresh sign-in proof to open it again.
 
 `build`, `doctor`, `describe`, `check`, `deploy` and `release` remain on the shared dispatcher. The retired `rer outbox` command directs you to dev's gated browser flow. Deploying a hosted issuer, upstream account registration and public release are separate owner operations. Local tests do not establish hosted acceptance or OpenID certification.
 
