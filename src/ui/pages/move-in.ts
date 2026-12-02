@@ -1,6 +1,6 @@
 import { directorySourcePanels } from './move-in-sources.js'
 import { federationPanels } from './move-in-federation.js'
-import type { AuthPageModel, MoveInBatch, MoveInRow, OktaMoveInPreview, OktaPreviewReference } from '../model.js'
+import type { AuthPageModel, MoveInBatch, MoveInRow, OktaMoveInPreview, OktaPreviewReference, OktaWorkforceReceipt } from '../model.js'
 import { asArray, csrfField, emptyState, escape, timeElement } from '../helpers.js'
 import { campaignPanels } from './move-in-campaigns.js'
 
@@ -106,7 +106,7 @@ ${assignments ? `<div class="table-scroll" tabindex="0" role="region" aria-label
 }
 
 const batchRows = (batches: MoveInBatch[], current?: string): string => batches.length
-  ? batches.map(batch => `<tr${batch.id === current ? ' aria-current="true"' : ''}><td><a href="/app/move-in?batch=${encodeURIComponent(batch.id)}">${escape(batch.file_name)}</a></td><td>${escape(sourceName(batch.source_system))}</td><td>${escape(batch.export_date)}</td><td>${batch.row_count}</td><td>${batch.admitted}</td><td>${batch.undone_at ? 'Undone' : 'Open'}</td></tr>`).join('')
+  ? batches.map(batch => `<tr${batch.id === current ? ' aria-current="true"' : ''}><td><a href="/app/move-in?batch=${encodeURIComponent(batch.id)}">${escape(batch.file_name)}</a></td><td>${escape(sourceName(batch.source_system))}</td><td>${escape(batch.export_date)}</td><td>${batch.row_count}</td><td>${batch.admitted ?? 'Unavailable'}</td><td>${batch.format === 'okta-workforce' ? 'Applied' : batch.undone_at ? 'Undone' : 'Open'}</td></tr>`).join('')
   : '<tr><td colspan="6">No exports have been staged.</td></tr>'
 
 const undoReport = (batch: MoveInBatch): string => {
@@ -143,13 +143,26 @@ ${batch.source_system === 'auth0' ? `<div class="data-row"><div><strong>Former A
 <form method="post" action="/api/auth/move-in/admit" data-auth-action data-reload="true"><input type="hidden" name="batchId" value="${escape(batch.id)}">${csrfField(model.csrf)}<section class="table-panel move-in-table" aria-label="Staged people"><div class="table-scroll" tabindex="0" role="region" aria-label="Staged people table"><table><colgroup><col class="move-in-check"><col class="move-in-name"><col class="move-in-email"><col class="move-in-context"><col class="move-in-finding"></colgroup><thead><tr><th scope="col">Admit</th><th scope="col">Name and source id</th><th scope="col">Email</th><th scope="col">Context</th><th scope="col">Finding</th></tr></thead><tbody>${reviewRows(rows, open)}</tbody></table></div><footer class="table-footer"><span>${selectionHelp} ${staged} waiting.</span>${open && staged ? '<button class="primary-button" type="submit">Admit selected</button>' : ''}</footer></section></form>${previewBody}${next}`
 }
 
+const oktaEntities: Record<string, string> = {
+  users: 'People', groups: 'Groups', memberships: 'Group memberships', apps: 'Applications',
+  appUserAssignments: 'Application user assignments', appGroupAssignments: 'Application group assignments',
+}
+function oktaReceipt(batch: MoveInBatch, receipt?: OktaWorkforceReceipt | null): string {
+  const counts = receipt ? Object.entries(receipt.entities).map(([kind, total]) =>
+    `<tr><th scope="row">${escape(oktaEntities[kind] ?? kind)}</th><td>${total.in}</td><td>${total.carried}</td><td>${total.reportedNotCarried}</td></tr>`).join('') : ''
+  return `<section class="panel" aria-labelledby="okta-receipt-heading"><h2 id="okta-receipt-heading">Okta import receipt</h2><p>${escape(batch.file_name)} · ${escape(batch.export_date)}</p>${receipt ?
+    `<div class="table-scroll"><table><thead><tr><th scope="col">Entity</th><th scope="col">In file</th><th scope="col">Carried</th><th scope="col">Reported as skipped</th></tr></thead><tbody>${counts}</tbody></table></div><p><a href="/api/auth/move-in?batch=${encodeURIComponent(batch.id)}">View the receipt and row reasons as JSON</a>.</p>` :
+    '<p>The row receipt is no longer available.</p>'}</section>`
+}
+
 export function renderMoveInPage(model: AuthPageModel): string {
   const moveIn = model.moveIn ?? { batches: [], batch: null, rows: [] }
   const batches = asArray<MoveInBatch>(moveIn.batches)
   const today = new Date().toISOString().slice(0, 10)
   const stage = `<section class="panel" aria-labelledby="stage-heading"><div class="panel-header"><div><h2 id="stage-heading">Stage an export</h2><p>Choose a user list exported from Google Workspace (CSV or JSON), Microsoft Entra (CSV), Auth0 (CSV or NDJSON), Okta (User Accounts CSV, Users API JSON or migration bundle), JumpCloud (CSV or JSON), OneLogin (User Details CSV), or SAP Cloud Identity Services (Export Users CSV). Staged rows cannot sign in, receive no mail and appear only on this page. First choose Confirm my email in <a href="/app/methods#email-confirmation">Sign-in methods</a> and complete the link in this browser within ten minutes. See MOVE-IN.md for what moves and what does not.</p></div></div><form class="inline-form" method="post" action="/api/auth/move-in/stage" data-move-in-upload><div class="field"><label for="move-in-file">Export file</label><input id="move-in-file" name="file" type="file" accept=".csv,.json,.ndjson,.txt,text/csv,application/json" required></div><div class="field"><label for="move-in-date">Exported on</label><input id="move-in-date" name="exportDate" type="date" value="${today}" required></div><button type="submit">Stage file</button></form></section>`
   const list = `<section class="table-panel move-in-batches" aria-label="Staged exports"><div class="table-scroll" tabindex="0" role="region" aria-label="Staged exports table"><table><thead><tr><th scope="col">File</th><th scope="col">Source</th><th scope="col">Exported</th><th scope="col">Rows</th><th scope="col">Admitted</th><th scope="col">State</th></tr></thead><tbody>${batchRows(batches, moveIn.batch?.id)}</tbody></table></div></section>`
-  const body = moveIn.batch ? review(model, moveIn.batch, asArray<MoveInRow>(moveIn.rows), moveIn.oktaPreview) : batches.length ? '' : emptyState('Stage an export to review it here.')
+  const body = moveIn.batch?.format === 'okta-workforce' ? oktaReceipt(moveIn.batch, moveIn.oktaReceipt)
+    : moveIn.batch ? review(model, moveIn.batch, asArray<MoveInRow>(moveIn.rows), moveIn.oktaPreview) : batches.length ? '' : emptyState('Stage an export to review it here.')
   const toolbar = '<div class="toolbar"><a class="action" href="/app/people">Back to People</a></div>'
   const campaigns=campaignPanels(model)+federationPanels(model)+directorySourcePanels(model)
   return moveIn.batch ? `${toolbar}${body}${campaigns}${list}${stage}` : `${toolbar}${campaigns}${stage}${list}${body}`

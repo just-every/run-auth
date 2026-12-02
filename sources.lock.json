@@ -148,7 +148,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "647c636e087525b2bbc7ad6c812cb4a08d404adfb15ba5a7803e856618aea0d6",
+      "sha256": "9f6f53df111f93de7a203e0ef330b6f6b65dc2c0c0a0dca5fd541e5ffc89a2ca",
       "executable": false
     },
     "agent-surface.json": {
@@ -228,7 +228,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "48581913ec7473391d6b2bd4bea296c45b32f917db6faae8694dc3962daa7136",
+      "sha256": "366bb4dcd6c441875bb3cfdf7fcd4890eedaaf5ea06694e412b3b3c117f9d3b4",
       "executable": false
     },
     "deploy-demo.json": {
@@ -448,7 +448,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "1c56fbaf7f6a44dcb884c17280d661f1aa20c418b7916c90f2de8d0bc8d8a62e",
+      "sha256": "d01ce0b8dd45c446a1b918d4ba53eb9d1c0202502677c9b2b59b0a7bb91054dc",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -823,8 +823,12 @@
       "sha256": "e763f94d1f659a51f100e91f85a92e0dd2a3434f89c726c1c1636a62c8714430",
       "executable": false
     },
+    "migrations/core/0095_auth_okta_import_commits.sql": {
+      "sha256": "514ecd04b3d404685f6aea0ef256210e5d4663a16549d3b17c8cf6e430eb48aa",
+      "executable": false
+    },
     "MOVE-IN.md": {
-      "sha256": "8c89fab4b1f5e7c4817bef0ebf277183c3ef7c9e1a167fcc70957e77db8fd6dd",
+      "sha256": "bca1b00fed0fb9d07f452ace003cb2f5cd968dcc4bb65fbc662f4364fd91e6fe",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1088,7 +1092,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "fec456d2bb8c014543fc0f4339d53f05d0697cdd6d4f45aeb9c05b025032874b",
+      "sha256": "26e25e42497d1e644b180e27b2de00d9c7e18ff334079522b5081f0520a972a9",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1780,7 +1784,7 @@
       "executable": false
     },
     "src/auth/erasure/plan.mjs": {
-      "sha256": "81b597d36333dbb9b57a5db5c95add99194fe9cc4f77a6c1484a118015ec7fd6",
+      "sha256": "6ffc6b3dff4bbdbd95e5404f88fc06a92b54391d9c39931d8a4e6d60c58f1ea2",
       "executable": false
     },
     "src/auth/erasure/portability.mjs": {
@@ -2012,7 +2016,7 @@
       "executable": false
     },
     "src/auth/index.mjs": {
-      "sha256": "8c6ccec1d40e0e629caf7a226e6e78ddab74c527d27c8dd0cb122ab464fa6ca5",
+      "sha256": "745c95e3e75dea07703084c8281dd46263814ec3c321f60eba3420e6ccef67a7",
       "executable": false
     },
     "src/auth/keys.mjs": {
@@ -2107,8 +2111,16 @@
       "sha256": "1644d1cd7b10370b01ba7408ded40bf9d2869f58ee0de38039e8e67fad6a75c9",
       "executable": false
     },
+    "src/auth/move-in/okta-export.mjs": {
+      "sha256": "b94ebf9bfbb6eb93f5f1498af2ab94a305440e08a173314507d9b73576b5ad76",
+      "executable": false
+    },
     "src/auth/move-in/okta-review.mjs": {
       "sha256": "eac296fd0b4bfd4e3bfa56fb32c25c1e0579e46206229be7e19e183181a8c5ff",
+      "executable": false
+    },
+    "src/auth/move-in/okta.mjs": {
+      "sha256": "3c96e9f9fce0c3c6998f42e6c216517afc866dc682377dcbcd9ae5e48e8c033f",
       "executable": false
     },
     "src/auth/move-in/onelogin.mjs": {
@@ -2124,7 +2136,7 @@
       "executable": false
     },
     "src/auth/move-in/routes.mjs": {
-      "sha256": "fb348dea218b3be0db48fdefc8a3bed8762b2cd6f3607fd5c1010f97d519d126",
+      "sha256": "63e624b5735994a91663e7d15796019d3eedafea550ddb42c5d820a995ee4821",
       "executable": false
     },
     "src/auth/move-in/sap.mjs": {
@@ -2133,6 +2145,10 @@
     },
     "src/auth/move-in/sources.mjs": {
       "sha256": "b1917360d737510c88c232da2818290d982480ef9c7c727bd20247ff8631170e",
+      "executable": false
+    },
+    "src/auth/move-in/subjects.mjs": {
+      "sha256": "f376bb34a6a97ef0971b39624c651c2c51db5f4d3fa5b697a7ce1df8334bd779",
       "executable": false
     },
     "src/auth/network-address.mjs": {
@@ -2524,7 +2540,7 @@
       "executable": false
     },
     "src/auth/stores.mjs": {
-      "sha256": "09703b3c60e57a63cc715342938ccbbac7066067a02c1025d3f116f17d6f3fcd",
+      "sha256": "62422735a93600130cb6e991822d36fa3fd0c6aaf558d4a0e58a86c9ca841947",
       "executable": false
     },
     "src/auth/temporary-passes/authority.mjs": {
@@ -2560,7 +2576,7 @@
       "executable": false
     },
     "src/auth/tenancy/storage.mjs": {
-      "sha256": "defa517abfb2350e5abf83635e2cf041ea2fe0f151152dd3256a170c57ea9b19",
+      "sha256": "0b7406bf40ac5f824b966d3770f486700cbd42fb99018624074216450960e6a3",
       "executable": false
     },
     "src/auth/tokens/authority.mjs": {
@@ -2632,7 +2648,7 @@
       "executable": false
     },
     "src/auth/workforce/people/load.mjs": {
-      "sha256": "9922a28c65db366851dba15e88a62937ced05fd22d9c8493072dfdade2d8835b",
+      "sha256": "7b575a04a85315cdad9565ca93ab28c42a4ca5f4b0196fb09454a8376efe7e70",
       "executable": false
     },
     "src/auth/workforce/people/model.mjs": {
@@ -3920,7 +3936,7 @@
       "executable": false
     },
     "src/ui/model.d.ts": {
-      "sha256": "71ea370b4d79393a4960d49005d080b0c6a910d183b58d64423fe6a5dbd0dc80",
+      "sha256": "5c954d7c7b87fd9c114ce734ca3e994e2d5b1e55fa5c6a2d09b1545229017c82",
       "executable": false
     },
     "src/ui/pages/access-decisions.ts": {
@@ -4028,7 +4044,7 @@
       "executable": false
     },
     "src/ui/pages/move-in.ts": {
-      "sha256": "a966a82bf58fa8019ea9d375dda8fc8e4499cfb967a0daf6223000b58edb978c",
+      "sha256": "5c9caffbfabaa444f627ac0a9407ce91a47fc364aa73bdaef055d42c2172db0e",
       "executable": false
     },
     "src/ui/pages/notifications.ts": {
@@ -4284,7 +4300,7 @@
       "executable": false
     },
     "tests/auth/link/runtime.mjs": {
-      "sha256": "9e33fa0354d7074df487f200edc1f45111ddf9da59402412abdac83167396225",
+      "sha256": "a18684ebb9385574c5642bcd7dcfc43e97d960d31d786703d3b9c6713c948ed6",
       "executable": false
     },
     "tests/auth/link/schema.mjs": {
@@ -4304,7 +4320,7 @@
       "executable": false
     },
     "tests/auth/move-in-admission.test.mjs": {
-      "sha256": "73c86b7a0516fb11ddbec7c915db80244256035fc71e7ab472d276d8ee814a1c",
+      "sha256": "d15567c3e2f9f315296e4dbc18c19ceed373b81d34a5f7688a4809f0a95ce3ce",
       "executable": false
     },
     "tests/auth/move-in-helpers.mjs": {
@@ -4412,7 +4428,7 @@
       "executable": false
     },
     "tests/auth/runtime.mjs": {
-      "sha256": "4fbc419174a075e6ec6038441771785102a05ef8fe92054ccacaa4fa40270038",
+      "sha256": "11af2ca60e9d422fa622848448b2a4143180aaf1d2ab907ec66149974fbd89fd",
       "executable": false
     },
     "tests/auth/saml-helpers.mjs": {
@@ -4599,6 +4615,10 @@
       "sha256": "1d1f2bb480f2e4be458e2679b06dace0981f41e43512ffacf01b348e4974b5b8",
       "executable": false
     },
+    "tests/fixtures/move-in/okta-copperline-workforce.json": {
+      "sha256": "46b67e9e36c7658c19faab9c8b9367a9a4ae545bdc6d325d795df1a44bc66925",
+      "executable": false
+    },
     "tests/fixtures/move-in/okta-migration.json": {
       "sha256": "abd846519f009879ba4981149a3ae0d6e975699cd11bc70ebd41e2fadc44e741",
       "executable": false
@@ -4616,7 +4636,7 @@
       "executable": false
     },
     "tests/fixtures/move-in/README.md": {
-      "sha256": "3b289c136db52907389ddae67068c44aaa24ed454d19d52772195d47ab9cf00e",
+      "sha256": "d637e3523a5124e0d9ae040e134e52e73f1b89b5dc1da5104bd4fe0d9adcbbed",
       "executable": false
     },
     "tests/fixtures/move-in/sap-export-users.csv": {
@@ -4756,7 +4776,7 @@
       "executable": false
     },
     "tests/integration/move-in-browser.test.mjs": {
-      "sha256": "6c11440d69c4c0ec4d56523781ef0d811139653a355977acadc20aa8b6816156",
+      "sha256": "030b91ac5690a1dcf04c42101ca8b72a7b5868dc84409c447fe880aca51c6fbb",
       "executable": false
     },
     "tests/integration/onelogin-browser.test.mjs": {

@@ -12,6 +12,10 @@ const serialized=new Set(['record','detail','data','subject','params','effect','
 const staging=new Set(['rer_portability_jobs','rer_portability_parts','rer_portability_segments','rer_portability_owned']);
 const values=(stores,name)=>stores.get(name)?.rows||[];
 const text=v=>typeof v==='string'&&v.length>0;
+function mentionsOktaSubject(receipt,subject) {
+ if(!receipt?.entities||receipt.organization&&receipt.organization!==subject.organization)return false;
+ return ['users','memberships','appUserAssignments'].some(kind=>receipt.entities[kind]?.rows.some(r=>r.sourceId===subject.id));
+}
 export async function planErasure(ctx,kind,target,reference='erased:'+random()) {
  await assertAgentCustody(ctx);
  if(!['person','app','organization','installation'].includes(kind))fail('invalid_erasure_kind');
@@ -116,8 +120,29 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
  // person's rows so a copy of the remaining inventory cannot enter the journal.
  if(kind==='person') {
   const removedBatches=new Set(values(stores,'auth_import_rows').filter((_,index)=>removed.has(rowId('auth_import_rows',index))).map(row=>row.batch_id));
+  const workforceBatches=new Set(values(stores,'auth_import_batches').filter(b=>b.format==='okta-workforce').map(b=>b.id));
+  const binding=values(stores,'auth_person_sources').find(r=>r.person_id===target&&r.source==='directory')?.source_id;
+  const separator=binding?.lastIndexOf(':');
+  const okta=binding?.startsWith('okta:https://')?{organization:binding.slice(5,separator),id:binding.slice(separator+1)}:null;
   for(const [index,row] of values(stores,'auth_import_okta').entries()) {
-   if(removedBatches.has(row.batch_id))removed.add(rowId('auth_import_okta',index));
+   const key=rowId('auth_import_okta',index);
+   if(removedBatches.has(row.batch_id))removed.add(key);
+   // Later exports can mention the person only as an Okta assignment. Match
+   // that reference within its source tenant, even when no Auth ID was emitted.
+   if(!removed.has(key)&&okta&&workforceBatches.has(row.batch_id)){
+    if(mentionsOktaSubject(JSON.parse(row.snapshot),okta))removed.add(key);
+   }
+  }
+  if(okta){
+   // Pre-review receipts lived in portable Activity. A restored archive can
+   // still contain one after its local snapshot and batch have expired.
+   const events=new Set(values(stores,'auth_activity').filter(a=>a.event==='okta_workforce_imported').map(a=>a.id));
+   for(const [index,row] of values(stores,'auth_activity_details').entries()){
+    const key=rowId('auth_activity_details',index);
+    if(events.has(row.activity_id)&&!updates.has(key)&&mentionsOktaSubject(JSON.parse(row.detail),okta)){
+     updates.set(key,{detail:JSON.stringify({erasure:reference})});
+    }
+   }
   }
  }
  // Close actual foreign-key dependencies, including tables added after this
