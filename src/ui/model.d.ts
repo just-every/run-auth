@@ -114,6 +114,10 @@ export interface MoveInBatch {
   former_subjects?: number
 }
 
+export interface OktaWorkforceReceipt {
+  entities: Record<string, { in: number; carried: number; reportedNotCarried: number }>
+}
+
 export interface MoveInRow {
   idx: number
   sourceId: string | null
@@ -369,7 +373,7 @@ export interface AuthPageModel {
   csrf?: string
   unavailableActions?: string[]
   providers?: AuthProvider[]
-  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; oktaPreview?: OktaMoveInPreview | null; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
+  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; oktaReceipt?: OktaWorkforceReceipt | null; oktaPreview?: OktaMoveInPreview | null; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
   agents?: { apps?:Array<{id:string;name:string;protocol:string}>;people?:Array<{id:string;email:string}>;now?: number; keys: AgentKey[]; proposals: AgentProposal[]; proposal: AgentProposal | null }
   inlineHooks?: { points: string[]; hooks: { id: string; point: string; url: string; appId: string | null; clientId: string | null; allowedFields: string[]; timeoutMs: number; failClosed: boolean; status: string }[] }
   workforce?: WorkforceModel

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {emailSession,cookieOf} from './runtime.mjs';
 import {register,authenticate} from './webauthn.mjs';
 import {requestProof,finishProof,issueClient} from './policy-helpers.mjs';
-import {ownerInstall,stage,staged,review,byEmail,admit,count,table,post} from './move-in-helpers.mjs';
+import {ownerInstall,stage,staged,review,byEmail,admit,count,table,post,fixture} from './move-in-helpers.mjs';
 
 const ADA='ada@northwind.example.com',GRACE='grace@northwind.example.com',MOLLY='molly@northwind.example.com';
 const person=(r,email)=>r.db.prepare('SELECT * FROM oa_operators WHERE email=?').bind(email).first();
@@ -136,3 +136,74 @@ async function rejectFormerAuth0Authority(t) {
 
 
 test('an immutable-subject campaign enrolls twenty staged workers, counts down, reminds managers once and refuses MFA, window and administrator bypasses',campaignFlow);
+
+test('Okta API file import is exact, reconciled, immutable on replay and cannot grant proof or trust',async t=>{
+ const {r,cookie}=await ownerInstall(t),route='/api/auth/move-in/okta';
+ const fileName='okta-copperline-workforce.json',text=await fixture(fileName);
+ const data={fileName,text,exportDate:'2026-12-02',organization:'https://copperline.example.com'};
+ const call=(body=data,session=cookie)=>r.call(route,post(body,session));
+ const ledger=async()=>Object.fromEntries(await Promise.all([
+  'oa_operators','auth_person_sources','auth_person_fields','auth_people','auth_groups','auth_group_members','auth_apps',
+  'auth_import_batches','auth_activity','auth_activity_details','auth_emails','auth_sessions','auth_passkeys','auth_grants','auth_clients','auth_app_assignments',
+ ].map(async tableName=>[tableName,await table(r,tableName)])));
+ assert.equal((await call(data,'')).status,401);
+ const invalid=await call({...data,text:JSON.stringify({'/api/v1/users':[],'/api/v1/policies':[]})});
+ assert.equal(invalid.status,400);assert.equal((await invalid.json()).error,'unsupported_okta_response');
+ const initial=await ledger(),mail=(await r.mails()).length;
+ const rawText=JSON.stringify(JSON.parse(text)['/api/v1/users'].slice(0,1));
+ const raw=await (await call({...data,text:rawText})).json();
+ assert.deepEqual(raw.collections,[{path:'/api/v1/users',in:1}]);
+ assert.equal(raw.entities.users.carried,1);
+ assert.equal(raw.entities.groups.in,0);
+ const previewResponse=await call();assert.equal(previewResponse.status,200,await previewResponse.clone().text().then(body=>body.length<250?body:''));
+ const preview=await previewResponse.json();
+ assert.equal(preview.status,'preview');
+ assert.ok(preview.collections.some(c=>c.path.endsWith('00000000000003/users')&&c.in===0));
+ assert.deepEqual(await ledger(),initial,'preview writes nothing');
+ assert.deepEqual(Object.fromEntries(Object.entries(preview.entities).map(([key,e])=>[key,[e.in,e.carried,e.reportedNotCarried]])),{
+  users:[301,296,5],groups:[5,3,2],memberships:[468,159,309],apps:[4,0,4],appUserAssignments:[24,0,24],appGroupAssignments:[5,0,5],
+ });
+ assert.deepEqual(preview.entities.users.rows.filter(row=>row.reasons).map(row=>row.reasons[0]),
+  ['duplicate_user_id','duplicate_mailbox','duplicate_mailbox','existing_auth_mailbox','duplicate_user_id']);
+ assert.ok(preview.entities.memberships.rows.some(row=>row.reasons?.includes('duplicate_membership')));
+ assert.ok(preview.entities.memberships.rows.some(row=>row.reasons?.includes('user_inactive')));
+ assert.ok(preview.entities.users.rows[4].changes.some(x=>x.field==='profile.title'&&x.reason==='value_outside_auth_field_limits'));
+ assert.ok(preview.entities.users.rows[3].changes.some(x=>x.field==='profile.profileUrl'));
+ assert.equal((await call({...data,organization:'https://other.example.com',digest:preview.digest})).status,409);
+ assert.equal((await call({...data,text:text+' ',digest:preview.digest})).status,409);
+ assert.deepEqual(await ledger(),initial);
+
+ // A real competing directory write makes the reviewed plan stale.
+ await r.person('late','late@example.com','member');
+ const stale=await call({...data,digest:preview.digest});
+ assert.equal(stale.status,409);assert.equal((await stale.json()).error,'okta_import_preview_stale');
+ const reviewed=await (await call()).json();
+ const before=await ledger();
+ const responses=await Promise.all([call({...data,digest:reviewed.digest}),call({...data,digest:reviewed.digest})]);
+ assert.deepEqual(responses.map(response=>response.status).sort(),[200,201]);
+ const [first,second]=await Promise.all(responses.map(response=>response.json()));
+ assert.notEqual(first.replayed,second.replayed);
+ assert.deepEqual(first.entities,second.entities);
+ const after=await ledger();
+ assert.equal(after.oa_operators.length-before.oa_operators.length,296);
+ assert.equal(after.oa_operators.filter(p=>p.role==='member'&&p.status==='active').length-before.oa_operators.filter(p=>p.role==='member'&&p.status==='active').length,288);
+ assert.equal(after.oa_operators.filter(p=>p.status==='invited').length,before.oa_operators.filter(p=>p.status==='invited').length);
+ assert.equal(after.auth_people.length-before.auth_people.length,1);
+ const retired=first.entities.users.rows.find(row=>row.sourceStatus==='DEPROVISIONED');
+ assert.equal(retired.state,'terminated');
+ const sourceUser=JSON.parse(text)[retired.path][retired.row-1];
+ assert.equal(after.auth_people.find(person=>person.person_id===retired.authId).terminated_at,Date.parse(sourceUser.statusChanged));
+ assert.equal(after.oa_operators.find(person=>person.id===retired.authId).created_at,Date.parse(sourceUser.created));
+ assert.ok(first.entities.users.rows.filter(row=>['STAGED','PROVISIONED','RECOVERY','LOCKED_OUT','PASSWORD_EXPIRED'].includes(row.sourceStatus)).every(row=>row.state==='suspended'));
+ assert.equal(after.auth_groups.length-before.auth_groups.length,3);
+ assert.equal(after.auth_group_members.length-before.auth_group_members.length,159);
+ assert.equal(after.auth_import_batches.length-before.auth_import_batches.length,1);
+ for(const key of ['auth_apps','auth_app_assignments','auth_emails','auth_sessions','auth_passkeys','auth_grants','auth_clients'])assert.deepEqual(after[key],before[key],key);
+ assert.equal((await r.mails()).length,mail);
+ const again=await (await call()).json();
+ assert.equal(again.replayed,true);assert.equal(again.batchId,first.batchId);assert.deepEqual(again.entities,first.entities);
+ assert.deepEqual(await ledger(),after,'replay changes no people, groups, proof, activity or batches');
+ for(const action of ['invite','undo','admit'])assert.equal((await r.call('/api/auth/move-in/'+action,post({batchId:again.batchId},cookie))).status,404);
+ const model=await (await r.call('/api/auth/move-in?batch='+again.batchId,{cookie})).json();
+ assert.deepEqual(model.oktaReceipt.entities,again.entities);
+});

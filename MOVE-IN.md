@@ -15,7 +15,7 @@ Plan a replacement before switching providers if you rely on any of these capabi
 
 If any of those matter, keep your provider. You can still use it to sign in to RER apps (see step 1 below).
 
-## What an export carries
+## What an invitation import carries
 
 Auth reads the user list your provider exports, stages it for your review, and lets you admit people as ordinary invitations. From each row it keeps only:
 
@@ -73,7 +73,37 @@ Use the inventory to plan manual group setup and work with app owners on SAML an
 
 Each file is limited to 1 MB, up to 2,000 people, 2,000 groups and apps combined, and 2,000 assignment records. If you split a bundle, include the referenced users, groups and apps in each part.
 
-## The order that keeps you safe
+## Move an Okta workforce in from saved API responses
+
+For a one-time Okta Workforce Identity cutover, the company's agent can call `POST /api/auth/move-in/okta` with a file. Authenticate through Auth's usual administrator passkey and confirm email in that browser within ten minutes. Use the same browser session and exact Auth `Origin` for preview and apply. A Base bootstrap cookie, a preparer key, and a Business agent token confer no import authority.
+
+Use the raw JSON array from `GET /api/v1/users` for a people-only move. For a workforce file, put the API response arrays in one JSON object keyed by their endpoint paths. The keys associate returned rows with their groups or applications. Each array contains the original Okta records.
+
+| Endpoint | Array contents |
+|---|---|
+| `/api/v1/users` | User records. Required. The unfiltered list omits deprovisioned users. Include them with a supported filter such as `lastUpdated gt "1970-01-01T00:00:00.000Z"`. |
+| `/api/v1/groups` | Group records. |
+| `/api/v1/groups/{groupId}/users` | User records for each group's membership, including an empty array for an empty group. |
+| `/api/v1/apps` | Application records, including inactive applications. |
+| `/api/v1/apps/{appId}/users` and `/api/v1/apps/{appId}/groups` | Application user and group assignment records. |
+
+Follow each response's `Link` header through the last page and concatenate the arrays for that endpoint. Keep IDs and rows as received. The receipt covers the collections supplied. A missing collection gives Auth no evidence about its contents. The upload limit is 1 MiB and 2,000 total records. Use an export without credentials, and keep it private. Auth never calls Okta or follows any URL from the file. [Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/user) · [Groups API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/group) · [Applications API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/application) · [Application Users API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/applicationusers) · [Application Groups API](https://developer.okta.com/docs/api/openapi/okta-management/management/tags/applicationgroups) · [Pagination](https://developer.okta.com/docs/api/#pagination)
+
+1. POST same-origin JSON with `{fileName, exportDate, organization, text}`. Use the file's base name, the UTC export date as `YYYY-MM-DD`, the tenant's canonical HTTPS origin as `organization`, and the file contents as `text`. The preview returns a digest, counts and a result for each source ID and row number. Preview changes nothing.
+2. Review the reasons and mapping. Take a restore point before applying to an existing installation. [Backup and restore](docs/backup-and-restore.md)
+3. Repeat the POST with the same fields and the preview's `digest`. A changed file, session or directory can make a preview stale. Take a new preview if Auth returns `okta_import_preview_stale`. The apply creates the people and groups and records the receipt in one transaction.
+4. Read the receipt under **People → Move people in** or at `GET /api/auth/move-in?batch=<batchId>`. Every entity count satisfies `in = carried + reportedNotCarried`. Each skipped row has a reason and each carried row identifies its native record. Re-uploading the same bytes for the same tenant returns the original receipt without applying again. A different file cannot overwrite a person or a group already imported. This workforce route is a one-time import, with no invitation or undo action. Use the restore point to roll back.
+
+| Okta data | Auth result |
+|---|---|
+| `ACTIVE` | Active member immediately. No invitation, enrollment reminder, email proof, role grant or session is created by the import. An ordinary first sign-in still proves identity to Auth. |
+| `SUSPENDED`, `DEPROVISIONED` | Suspended, or terminated when deprovisioning has a valid `statusChanged` timestamp. Other known Okta statuses are held inactive with a receipt reason. Unknown statuses are skipped. |
+| Person ID, email and display name | Tenant-scoped source ID, normalized email and native name. Missing display names use the record's first and last names. Existing accounts and ambiguous duplicate mailboxes are skipped. An active `user_import` hook requires the existing reviewed invitation flow for user rows. |
+| Job title, department, city and account creation | Directory-owned title, department and location, and account creation time. Unsupported fields or values are listed by name in the receipt. Auth sign-in history starts with activity on Auth. |
+| `OKTA_GROUP` and eligible memberships | New static groups and memberships between carried active users and newly created groups. Okta's managed groups, missing or ambiguous references, and inactive memberships are reported. Group descriptions, rules, ownership and application permissions have no mapping in this file. |
+| Apps, assignments, credentials, provider links and logos | App trust and assignments need explicit setup in Auth with the app owner. Okta credentials, sessions and factors stay issuer-bound. The receipt identifies app and assignment rows and fields such as provider links. Auth never opens provider URLs or imports logos. [Company Apps](COMPANY-APPS.md) |
+
+## The invitation import workflow
 
 1. **Link one RER app and keep your provider as the directory.** Auth can send sign-in to Google, Microsoft or Okta through its upstream presets (the private `AUTH_UPSTREAM_PROVIDERS` setting described in [AUTH-COMMANDS.md](AUTH-COMMANDS.md)). You can also require that provider for your company's email domain, so offboarding at the provider still ends access. For Auth0 and JumpCloud there is no upstream sign-in route in Auth today; Auth has no generic OpenID upstream either. With those providers, step 1 is simply running Auth beside them for one app.
 2. **Rehearse suspension and recovery while the old provider still works.** Suspend a test person on the People page and check the app refuses them. Run the local recovery token (`pnpm recovery --local`) and the delayed passkey recovery on My account, so you know how to get back in before anyone depends on Auth.

@@ -13,13 +13,14 @@ import {parseExport,MoveInError,MAX_FILE_BYTES,OKTA_BUNDLE_FORMAT} from './parse
 import {classify,stagedShape} from './review.mjs';
 import {oktaReview} from './okta-review.mjs';
 import {campaignModel} from '../migration/campaign-routes.mjs';
+import {OKTA_WORKFORCE_FORMAT,oktaWorkforceReceipt} from './okta.mjs';
 
 const ADMIN=['owner','admin'];
 async function administrator(ctx,request) {
  const s=await requireSession(ctx,request,true);requireLocalEmail(ctx,s);
  return {s,guard:authority(ctx,s,ADMIN)};
 }
-const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL',String(id||''))||fail('batch_unavailable',404);
+const openBatch=async(ctx,id)=>await one(ctx,'SELECT * FROM auth_import_batches WHERE id=? AND undone_at IS NULL AND format!=?',String(id||''),OKTA_WORKFORCE_FORMAT)||fail('batch_unavailable',404);
 const people=ctx=>all(ctx,'SELECT id,email,role FROM oa_operators');
 const subjectSources=new Set(['okta','onelogin','sap']);
 const admittedSubjectsQuery=`SELECT r.source_id FROM auth_import_rows r JOIN auth_import_batches b ON b.id=r.batch_id
@@ -184,10 +185,17 @@ export async function moveInModel(ctx,request) {
  const owner=await requireSession(ctx,request,true);
  const federation=owner.role==='owner'?await(await federationRead(ctx,new Request(new URL(FEDERATION_READ+new URL(request.url).search,ctx.origin),{headers:request.headers}))).json():null;
  Object.assign(campaigns,{directorySources,federation});
- const batches=await all(ctx,"SELECT b.id,b.source_system,b.format,b.file_name,b.export_date,b.row_count,b.created_at,b.undone_at,p.email AS created_by_email,(SELECT count(*) FROM auth_import_rows r WHERE r.batch_id=b.id AND r.status='admitted') AS admitted FROM auth_import_batches b LEFT JOIN oa_operators p ON p.id=b.created_by ORDER BY b.created_at DESC");
+ const batches=await all(ctx,`SELECT b.id,b.source_system,b.format,b.file_name,b.export_date,b.row_count,b.created_at,b.undone_at,p.email AS created_by_email,COALESCE(
+   (SELECT json_extract(d.detail,'$.entities.users.carried') FROM auth_activity a JOIN auth_activity_details d ON d.activity_id=a.id WHERE a.event='okta_workforce_imported' AND a.subject_id=b.id),
+   (SELECT count(*) FROM auth_import_rows r WHERE r.batch_id=b.id AND r.status='admitted')
+  ) AS admitted FROM auth_import_batches b LEFT JOIN oa_operators p ON p.id=b.created_by ORDER BY b.created_at DESC`);
  const id=new URL(request.url).searchParams.get('batch');
  const batch=id?await one(ctx,'SELECT * FROM auth_import_batches WHERE id=?',id):null;
  if(!batch)return {moveIn:{batches,batch:null,rows:[],...campaigns}};
+ if(batch.format===OKTA_WORKFORCE_FORMAT){
+  const {id,source_system,format,file_name,export_date,created_at}=batch;
+  return {moveIn:{batches,batch:{id,source_system,format,file_name,export_date,created_at},rows:[],oktaReceipt:await oktaWorkforceReceipt(ctx,id),...campaigns}};
+ }
  const rows=await classifyRows(ctx,(await all(ctx,'SELECT * FROM auth_import_rows WHERE batch_id=? ORDER BY idx',batch.id)).map(stagedShape),batch.source_system,batch.format);
  const histories=await all(ctx,'SELECT idx,history FROM auth_import_history WHERE batch_id=?',batch.id);
  for(const row of rows){const history=histories.find(item=>item.idx===row.idx);if(history)row.profileHistory=JSON.parse(history.history);}
