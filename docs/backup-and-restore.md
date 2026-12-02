@@ -1,13 +1,24 @@
-Everything Auth knows lives in the folder you cloned: people, passkeys (their public halves), apps and history. Back it up by exporting it, and restore by importing into a fresh copy.
+Back up a local Auth installation with an archive, the company source it ran and the private settings held separately.
 
 ## Export
 
-Stop Auth, then export:
+Use the checkout's pinned Node, pnpm and installed dependencies. Commit any company source changes used by the installation, including changes to `src/branding.json`. If you ran preview, stop it first with `pnpm exec rer preview --stop`. From the Auth checkout, choose a new absolute `BACKUP_ARCHIVE` path in its private `exports/` directory or in private storage outside the checkout. Stop dev and export:
 
 ```sh
-rer dev --stop
-rer export --output exports/auth.rer
+(
+  set -eu
+  changes=$(git status --porcelain)
+  if [ -n "$changes" ]; then
+    printf '%s\n' 'Save the running company source in a clean Git checkout before exporting.' >&2
+    exit 1
+  fi
+  pnpm exec rer dev --stop
+  pnpm exec rer export --output "$BACKUP_ARCHIVE"
+  git rev-parse HEAD
+)
 ```
+
+Record the printed source commit, issuer address and owner email alongside the backup. Keep the company commit reachable in a retained repository. Keep any private configuration required for this installation, such as upstream provider settings, under its existing custody.
 
 The archive holds people and their emails, passkey public keys, linked apps, the identifiers each app knows people by, and history, with a signed map of which app may sign in whom. It leaves out sessions, private keys and secrets, so keep it private but know that it cannot sign anyone in by itself. The `exports/` folder is never published or served.
 
@@ -15,16 +26,31 @@ SCIM offboarding plans and their verified results travel with the installation a
 
 ## Restore
 
-Import into a fresh, empty copy of Auth, then start it on the same address (host and port) the old copy used:
+For a full recovery, restore into a fresh, empty checkout at the recorded backup commit. If the old installation still has later work, keep it stopped, export its damaged state to a new archive and rehearse in scratch. Repair only the affected records where possible. For a restore that needs to respect later erasures, stage the later archive privately as well, pass its staged path with `--journal` and include that file in the cleanup trap. Verify later changes and access revocations before switching traffic. Record any metadata created by the repair, such as new membership timestamps or audit entries.
+
+Set `BACKUP_SOURCE` to the company repository or retained checkout, `BACKUP_COMMIT` to the recorded commit and `BACKUP_ARCHIVE` to the absolute archive path. Use the Node and pnpm versions pinned by that commit. Set `OWNER_EMAIL`, `AUTH_HOST` and `AUTH_PORT` from the recorded owner and issuer. Keep the original runtime stopped when reusing its address. From a directory with no `auth-restored` checkout, run:
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-auth --dir auth-restored
-cd auth-restored
-rer import --input ../run-auth/exports/auth.rer --yes
-rer dev
+(
+  set -eu
+  git clone "$BACKUP_SOURCE" auth-restored
+  cd auth-restored
+  git switch --detach "$BACKUP_COMMIT"
+  pnpm install --frozen-lockfile
+  install -d -m 700 .rer/recovery
+  (
+    trap 'rm -f .rer/recovery/auth.rer' EXIT
+    install -m 600 "$BACKUP_ARCHIVE" .rer/recovery/auth.rer
+    pnpm exec rer import --input .rer/recovery/auth.rer --yes
+  )
+  pnpm exec rer setup --non-interactive --owner-email "$OWNER_EMAIL" --host "$AUTH_HOST" --port "$AUTH_PORT"
+  pnpm exec rer dev
+)
 ```
 
-Import checks the archive and restores it in one step, and refuses app addresses the new copy cannot serve. On the same address every linked app carries on with its existing link, and people keep signing in with their passkeys. The new copy makes new signing keys, which apps pick up by themselves.
+Import verifies the archive and refuses app addresses the new copy cannot serve. The staged file is removed when the import finishes, including on failure. Keep the original archive private. If a step fails, resolve the error before retrying. Use an empty checkout for another import.
+
+Setup prepares the new checkout's private settings and signing keys. Reapply any required private provider configuration from its secure custody before returning the installation to use. Verify that the owner and a member can sign in with their existing passkeys and that the restored records open at their original links. Follow [Export and import in the linking guide](https://github.com/just-every/run-auth/blob/main/LINKING.md#export-and-import) to re-link apps with their existing keys and verify their sign-ins. Take a fresh export from the restored installation before switching traffic.
 
 ## Start over
 

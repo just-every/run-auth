@@ -143,6 +143,10 @@
       "sha256": "a0e27aeeac42d6102f4ff2bce40d8fb011c07e5cb28eff3c9d77e68df29e5dd6",
       "executable": false
     },
+    ".publish-check/config.json": {
+      "sha256": "d531558a714946ae0592939aeb962877f10ec8f998561d015130946a1c516c37",
+      "executable": false
+    },
     "ACCEPTANCE.md": {
       "sha256": "647c636e087525b2bbc7ad6c812cb4a08d404adfb15ba5a7803e856618aea0d6",
       "executable": false
@@ -284,7 +288,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "e85d1d282d638bff66e978167f3b221c9f282398ff5739d0e036e4fee22a804a",
+      "sha256": "3c0c5558405318d11e39358d4b6e131fcb368f37142a50cc2019707212cc11bd",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -4783,8 +4787,12 @@
       "sha256": "d672aa5ca5f2f3979dfa38c23fdc59a8694d5b0ac6ae6c87bbc4ab7526c9f523",
       "executable": false
     },
+    "tests/site/backup-guide.mjs": {
+      "sha256": "19c5dc76b76f3b9e39916b5a2cf3f8d436f9f8520c51d204892a4ce9b8e30d48",
+      "executable": false
+    },
     "tests/site/run-site.test.mjs": {
-      "sha256": "8161478afd7b3a5e9c9522c37f2a9c3b1b8695b1317f295aea5d5e609016c2cf",
+      "sha256": "32c9c6bcd15780944f1512464c928cdd3dfa36bc0a6d448d4bc3104b81107185",
       "executable": false
     },
     "tsconfig.json": {

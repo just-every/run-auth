@@ -3,6 +3,7 @@ const __rerTestEntry = __rerTestEntryPath(import.meta.resolve('@runeditrun/rer/i
 const __rerTestEntryArgs = args => args[1] === 'dev' && !args.some(arg => ['--foreground', '--detach', '--stop', '--help'].includes(arg)) ? [...args, '--foreground'] : args;
 import {test} from 'node:test';
 import {agentDocsFlow} from '../agent-door/docs-flow.mjs';
+import './backup-guide.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
