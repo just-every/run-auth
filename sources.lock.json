@@ -1784,7 +1784,7 @@
       "executable": false
     },
     "src/auth/erasure/plan.mjs": {
-      "sha256": "144f480d938315b8b1ea7949fa26b6e6483a4e6b4bd148ff30bea630bdea4b3f",
+      "sha256": "6ffc6b3dff4bbdbd95e5404f88fc06a92b54391d9c39931d8a4e6d60c58f1ea2",
       "executable": false
     },
     "src/auth/erasure/portability.mjs": {
@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "tests/auth/move-in-admission.test.mjs": {
-      "sha256": "6cb83401b87cae5c222e81ffcf305c74cfabb793759e2c4b7cf848ef1275e049",
+      "sha256": "38f60292623438618fa92b64783dc38c8752fc3037394efaf6bd52568da2a960",
       "executable": false
     },
     "tests/auth/move-in-helpers.mjs": {

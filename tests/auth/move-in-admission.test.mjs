@@ -376,6 +376,10 @@ test('Okta workforce erasure clears later receipts that reference a bound subjec
  const original=await importWorkforce(r,cookie,JSON.stringify([user]));
  const text=JSON.stringify({'/api/v1/users':[],'/api/v1/apps/00a1/users':[{id:user.id}]});
  const later=await importWorkforce(r,cookie,text);
+ // Pre-review installations kept this assignment-only receipt in portable
+ // Activity details. An archive restore can omit the local row snapshot.
+ const legacy={...later};delete legacy.organization;
+ await r.db.prepare("INSERT INTO auth_activity_details(activity_id,detail) SELECT id,? FROM auth_activity WHERE event='okta_workforce_imported' AND subject_id=?").bind(JSON.stringify(legacy),later.batchId).run();
  const otherData={...workforceData(text),organization:'https://other.example.com'};
  const other=async digest=>r.call('/api/auth/move-in/okta',post({...otherData,digest},cookie));
  const separate=await (await other((await (await other()).json()).digest)).json();
@@ -392,6 +396,8 @@ test('Okta workforce erasure clears later receipts that reference a bound subjec
  assert.equal((await read(later.batchId)).oktaReceipt,null);
  assert.deepEqual((await read(separate.batchId)).oktaReceipt.entities,separate.entities);
  assert.equal((await workforceCall(r,cookie,text)).status,410);
+ const detail=await r.db.prepare('SELECT d.detail FROM auth_activity_details d JOIN auth_activity a ON a.id=d.activity_id WHERE a.subject_id=?').bind(later.batchId).first();
+ assert.ok(!detail.detail.includes(user.id),'archived legacy receipts also lose references to the erased subject');
 });
 
 test('Okta workforce preserves existing employer receipts when upgrading the candidate schema',async t=>{

@@ -12,6 +12,10 @@ const serialized=new Set(['record','detail','data','subject','params','effect','
 const staging=new Set(['rer_portability_jobs','rer_portability_parts','rer_portability_segments','rer_portability_owned']);
 const values=(stores,name)=>stores.get(name)?.rows||[];
 const text=v=>typeof v==='string'&&v.length>0;
+function mentionsOktaSubject(receipt,subject) {
+ if(!receipt?.entities||receipt.organization&&receipt.organization!==subject.organization)return false;
+ return ['users','memberships','appUserAssignments'].some(kind=>receipt.entities[kind]?.rows.some(r=>r.sourceId===subject.id));
+}
 export async function planErasure(ctx,kind,target,reference='erased:'+random()) {
  await assertAgentCustody(ctx);
  if(!['person','app','organization','installation'].includes(kind))fail('invalid_erasure_kind');
@@ -126,9 +130,18 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
    // Later exports can mention the person only as an Okta assignment. Match
    // that reference within its source tenant, even when no Auth ID was emitted.
    if(!removed.has(key)&&okta&&workforceBatches.has(row.batch_id)){
-    const receipt=JSON.parse(row.snapshot);
-    if(receipt.organization&&receipt.organization!==okta.organization)continue;
-    if(['users','memberships','appUserAssignments'].some(kind=>receipt.entities[kind].rows.some(r=>r.sourceId===okta.id)))removed.add(key);
+    if(mentionsOktaSubject(JSON.parse(row.snapshot),okta))removed.add(key);
+   }
+  }
+  if(okta){
+   // Pre-review receipts lived in portable Activity. A restored archive can
+   // still contain one after its local snapshot and batch have expired.
+   const events=new Set(values(stores,'auth_activity').filter(a=>a.event==='okta_workforce_imported').map(a=>a.id));
+   for(const [index,row] of values(stores,'auth_activity_details').entries()){
+    const key=rowId('auth_activity_details',index);
+    if(events.has(row.activity_id)&&!updates.has(key)&&mentionsOktaSubject(JSON.parse(row.detail),okta)){
+     updates.set(key,{detail:JSON.stringify({erasure:reference})});
+    }
    }
   }
  }
