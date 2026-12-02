@@ -4768,7 +4768,7 @@
       "executable": false
     },
     "tests/integration/runtime.mjs": {
-      "sha256": "5785e799a284b3739ec40450d8fef50bb956889bbb2881eb9128142e23f17f5b",
+      "sha256": "b60572381a896da76b5dfbd84c299d739991e9432ed8500c1530dc06903fa9ef",
       "executable": false
     },
     "tests/integration/security-settings-browser.test.mjs": {
