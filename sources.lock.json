@@ -2112,7 +2112,7 @@
       "executable": false
     },
     "src/auth/move-in/okta-export.mjs": {
-      "sha256": "2ecab2520c04b57d3d4a69247016c2558461ad8091ba5411f6cbd5200ec2c3cd",
+      "sha256": "5653e0ce545851a528a25121a54e73aedf70d8897a0192b7f88c4b550c2d09e3",
       "executable": false
     },
     "src/auth/move-in/okta-review.mjs": {
@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "tests/auth/move-in-admission.test.mjs": {
-      "sha256": "38f60292623438618fa92b64783dc38c8752fc3037394efaf6bd52568da2a960",
+      "sha256": "6e700fa720e4f1c32bc2aba5f0d1a3c6ea83d8ac5f6a4fb82198a0775028c278",
       "executable": false
     },
     "tests/auth/move-in-helpers.mjs": {

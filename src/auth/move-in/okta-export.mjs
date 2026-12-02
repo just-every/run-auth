@@ -91,6 +91,9 @@ function checkSource(row,organization) {
   const href=row?._links?.[rel]?.href;
   if(typeof href!=='string')continue;
   const link=URL.parse(href);
+  // Okta's published ListUsers sample spells its inert self link with HTTP.
+  // Compare that host at HTTPS; the declared tenant still requires HTTPS.
+  if(link?.protocol==='http:')link.protocol='https:';
   if(link?.pathname.startsWith('/api/v1/')&&link.origin!==organization)fail('okta_source_organization_mismatch',409);
  }
 }

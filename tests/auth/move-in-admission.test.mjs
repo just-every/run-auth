@@ -226,6 +226,12 @@ test('Okta workforce refuses ambiguous JSON collections and conflicting source t
   const payload='{"/api/v1/users":'+JSON.stringify([user])+',"/api/v1/us\\u0065rs":'+JSON.stringify([workforceUser('00u2','two@example.com')])+ '}';
   assert.equal((await workforceCall(r,cookie,payload)).status,400);
  });
+ await t.test('the HTTP self link in Okta’s published ListUsers example identifies its HTTPS tenant',async()=>{
+  const row={...user,_links:{self:{href:'http://workforce.example.com/api/v1/users/00u1'}}};
+  const response=await workforceCall(r,cookie,JSON.stringify([row]));
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).entities.users.carried,1);
+ });
  await t.test('membership records must belong to the declared source when they identify their issuer',async()=>{
   const member={...user,_links:{self:{href:'https://second.example.com/api/v1/users/00u1'}}};
   const text=JSON.stringify({'/api/v1/users':[user],'/api/v1/groups/00g1/users':[member]});
