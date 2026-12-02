@@ -15,6 +15,7 @@ import { displayCopy } from './ui/display-language'
 import { session } from './auth/core.mjs'
 import { FRAME_SOURCES, framedPage } from './auth/page-frame.mjs'
 import { mailOffOwnerSignIn, OWNER_SIGNIN_PATH } from './owner-signin.server'
+import { installationSignIn } from './first-run'
 
 const branding = brandingFor()
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -164,7 +165,8 @@ export async function authResponse(request: Request, original: Bindings, executi
   const notice = desktopUnavailable ? 'Company desktop sign-in could not be completed. Try another sign-in method.' : undefined
   const providers = countryStepUp || passkeyStepUp ? [] : (await auth.upstreamProviders()).filter(provider => provider.visible)
   const passwordEnabled = reproof === undefined && (stepup === undefined || stepup === '1' && passwordEntry.enabled) && await auth.passwordSignInEnabled()
-  const response = html(renderSignInPage({ issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo, reproof, stepup, reauthenticate, providers, notice, desktopSso: Boolean(desktopOrigin), passkeyStepUp, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, [...providers.flatMap(provider => provider.authorizationOrigins), ...(desktopOrigin ? [desktopOrigin] : [])])
+  const installation = await installationSignIn(env)
+  const response = html(renderSignInPage({ installation, issuer: env.AUTH_ORIGIN, organizationId: env.AUTH_ORGANIZATION_ID, returnTo: returnTo ?? (installation ? '/app' : undefined), reproof, stepup, reauthenticate, providers, notice, desktopSso: Boolean(desktopOrigin), passkeyStepUp, language: selected, passkeyOnly: countryStepUp, passwordEnabled, passwordRecovery, passwordRecoveryEnabled: passwordEntry.enabled, passwordEmailConfirmed: passwordEntry.emailConfirmed, branding: await auth.signInBranding(request) }), request.method, [...providers.flatMap(provider => provider.authorizationOrigins), ...(desktopOrigin ? [desktopOrigin] : [])])
   if (isDisplayLanguage(requested) && request.method === 'GET') response.headers.append('set-cookie', previewLanguageCookie(auth.context, requested))
   return response
  }
@@ -181,8 +183,11 @@ export async function authResponse(request: Request, original: Bindings, executi
  // It deliberately permits first email enrollment: administrative actions still
  // require a passkey independently in every Auth API handler.
  const accounts = { getSession: async () => ({ operator: { id: model.user.id, role: model.user.role, displayName: model.user.name, email: model.user.email } }) }
- const setup = env.AUTH_ORGANIZATION_ID ? null : await firstRunResponse(request, env, accounts, { theme })
+ const installation = await installationSignIn(env)
+ if (installation && path === '/setup' && request.method !== 'POST') return redirect('/app')
+ const setup = env.AUTH_ORGANIZATION_ID || (installation && path !== '/setup') ? null : await firstRunResponse(request, env, accounts, { theme })
  if (setup) return setup
+ model.installation = installation
  if (path === '/') return redirect('/app')
  const withStatus = (status: number | undefined, body: string) => { const response = html(body, request.method); return status ? new Response(response.body, { status, headers: response.headers }) : response }
  if (!known) return withStatus(404, renderNotFoundPage(model))

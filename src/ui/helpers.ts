@@ -4,6 +4,9 @@ export const escape = (input: unknown): string => String(input ?? '').replace(/[
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]!))
 
+export const signInSupport = (email: string): string =>
+  `Need help signing in? <a href="mailto:${escape(encodeURIComponent(email).replace('%40', '@'))}">${escape(email)}</a>`
+
 export const icon = (name: string, label?: string): string =>
   `<svg${label ? ` role="img" aria-label="${escape(label)}"` : ' aria-hidden="true"'} viewBox="0 0 24 24"><use href="#${escape(name)}"></use></svg>`
 

@@ -15,12 +15,13 @@ const foundation = operatorInstaller({
  async prepare({ root, input, store }) {
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
-  await store.step('Saving application branding');
   const path = join(root, 'src/branding.json');
-  const branding = JSON.parse(await readFile(path, 'utf8'));
-  branding.name = input.APP_NAME ?? branding.name;
-  branding.primaryColor = input.PRIMARY_COLOR ?? branding.primaryColor;
-  await writeFile(path, JSON.stringify(branding, null, 2) + '\n');
+  const previous = await readFile(path, 'utf8');
+  const branding = JSON.parse(previous);
+  const next = JSON.stringify({ ...branding, name: input.APP_NAME ?? branding.name, primaryColor: input.PRIMARY_COLOR ?? branding.primaryColor }, null, 2) + '\n';
+  if (next === previous) return;
+  await store.step('Saving application branding');
+  await writeFile(path, next);
  },
 });
 // Auth claims the owner through the emitted Worker during setup. The managed

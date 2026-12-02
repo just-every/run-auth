@@ -79,7 +79,7 @@ const themeToggle = `<button class="icon-button" type="button" data-theme-toggle
 
 // The active organization: plain text, or a link to the switcher when there is more than one to choose.
 const tenantName = (model: AuthPageModel, host: string): string => {
-  const name = escape(model.organizations?.current.name ?? host)
+  const name = escape(model.installation?.name ?? model.organizations?.current.name ?? host)
   return (model.organizations?.memberships.length ?? 0) > 1 ? `<a class="tenant" href="/app/organizations">${name}</a>` : `<span class="tenant-name">${name}</span>`
 }
 
