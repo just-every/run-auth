@@ -107,7 +107,7 @@ export interface MoveInBatch {
   file_name: string
   export_date: string
   row_count?: number
-  admitted?: number
+  admitted?: number | null
   created_at?: number | null
   undone_at?: number | null
   undo_report?: { removed: string[]; kept: { email: string; reasons: string[] }[] } | null

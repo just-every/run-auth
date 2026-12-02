@@ -106,7 +106,7 @@ ${assignments ? `<div class="table-scroll" tabindex="0" role="region" aria-label
 }
 
 const batchRows = (batches: MoveInBatch[], current?: string): string => batches.length
-  ? batches.map(batch => `<tr${batch.id === current ? ' aria-current="true"' : ''}><td><a href="/app/move-in?batch=${encodeURIComponent(batch.id)}">${escape(batch.file_name)}</a></td><td>${escape(sourceName(batch.source_system))}</td><td>${escape(batch.export_date)}</td><td>${batch.row_count}</td><td>${batch.admitted}</td><td>${batch.format === 'okta-workforce' ? 'Applied' : batch.undone_at ? 'Undone' : 'Open'}</td></tr>`).join('')
+  ? batches.map(batch => `<tr${batch.id === current ? ' aria-current="true"' : ''}><td><a href="/app/move-in?batch=${encodeURIComponent(batch.id)}">${escape(batch.file_name)}</a></td><td>${escape(sourceName(batch.source_system))}</td><td>${escape(batch.export_date)}</td><td>${batch.row_count}</td><td>${batch.admitted ?? 'Unavailable'}</td><td>${batch.format === 'okta-workforce' ? 'Applied' : batch.undone_at ? 'Undone' : 'Open'}</td></tr>`).join('')
   : '<tr><td colspan="6">No exports have been staged.</td></tr>'
 
 const undoReport = (batch: MoveInBatch): string => {

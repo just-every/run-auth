@@ -4,7 +4,7 @@ import {hookServer} from '../auth/hooks-server.mjs';
 import {migrationJourney} from './helpers/migration-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium,expect} from '@playwright/test';
@@ -224,11 +224,7 @@ async function reviewOktaBundleBrowser(t) {
 
 test('Okta Copperline rehearsal on the emitted Worker reconciles the file and five owner and employee records',async t=>{
  const setupStarted=performance.now(),app=await openApp();t.after(()=>app.close());await app.claim();
- const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});
- t.after(()=>browser.close());
- const owner=await browser.newContext(),page=await owner.newPage(),cdp=await owner.newCDPSession(page);
- await cdp.send('WebAuthn.enable');
- await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ const {browser,context:owner,page}=await ownerBrowser(t);
  const signIn=async(browserPage,address,returnTo)=>{
   await browserPage.goto(app.origin+'/signin?returnTo='+encodeURIComponent(returnTo));
   await browserPage.getByLabel('Email address',{exact:true}).fill(address);
@@ -239,14 +235,7 @@ test('Okta Copperline rehearsal on the emitted Worker reconciles the file and fi
   await browserPage.getByRole('button',{name:'Continue to Auth'}).click();
   await expect(browserPage).toHaveURL(app.origin+returnTo);
  };
- await signIn(page,app.vars.OWNER_EMAIL,'/setup');
- await page.getByRole('checkbox').check();
- await page.getByRole('button',{name:'Finish setup'}).click();
- await expect(page).toHaveURL(app.origin+'/app');
- await page.goto(app.origin+'/app/methods');
- const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();
- assert.equal((await registered).status(),200);
+ await enrollOwner(app,page);
  const ownerReady=performance.now();
  const fileName='okta-copperline-workforce.json',text=await readFile(new URL('../fixtures/move-in/'+fileName,import.meta.url),'utf8');
  const source=JSON.parse(text),organization='https://copperline.example.com',route='/api/auth/move-in/okta';
@@ -258,10 +247,10 @@ test('Okta Copperline rehearsal on the emitted Worker reconciles the file and fi
  const read=async(path,session=owner.request)=>{
   const response=await session.get(app.origin+path);assert.equal(response.status(),200,path);return response.json();
  };
- const outbox=async()=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
-
- const mailBefore=await outbox();
- assert.equal((await read('/api/auth/directory')).total,1);
+ const mailBefore=await outbox(app);
+ assert.ok(mailBefore>0,'owner setup delivered to the measured local outbox');
+ const beforeImport=await read('/api/auth/directory');
+ assert.equal(beforeImport.total,1);
  const previewStarted=performance.now(),preview=await submit(undefined,200),previewed=performance.now();
  assert.equal(preview.status,'preview');
  assert.equal((await read('/api/auth/directory')).total,1);
@@ -274,7 +263,7 @@ test('Okta Copperline rehearsal on the emitted Worker reconciles the file and fi
  const replayStarted=performance.now(),replay=await submit(preview.digest,200),replayed=performance.now();
  assert.equal(replay.replayed,true);
  assert.deepEqual(replay.entities,receipt.entities);
- assert.equal(await outbox(),mailBefore,'preview, apply and replay enqueue no mail');
+ assert.equal(await outbox(app),mailBefore,'preview, apply and replay enqueue no mail');
  const seconds=(from,to)=>((to-from)/1000).toFixed(2);
  t.diagnostic(`Owner ready ${seconds(setupStarted,ownerReady)}s. Dry run ${seconds(previewStarted,previewed)}s. Restore point and restart ${seconds(backupStarted,applyStarted)}s. Apply ${seconds(applyStarted,applied)}s. Replay ${seconds(replayStarted,replayed)}s.`);
 
@@ -346,4 +335,15 @@ test('Okta Copperline rehearsal on the emitted Worker reconciles the file and fi
   }finally{await employee.close();}
  }
  t.diagnostic(`Five owner and employee spot checks completed in ${seconds(replayed,performance.now())}s.`);
+ await app.pause();
+ const state=join(app.directory,'.wrangler/state');
+ await rename(state,join(app.directory,'post-okta-state'));
+ await rename(join(app.directory,'pre-okta-state'),state);
+ await app.resume();
+ const restored=await read('/api/auth/directory');
+ assert.equal(restored.total,1);
+ assert.deepEqual(restored.people.map(p=>[p.id,p.email]),beforeImport.people.map(p=>[p.id,p.email]));
+ assert.equal((await read('/api/auth/move-in?batch='+receipt.batchId)).batch,null);
+ assert.equal(await outbox(app),mailBefore);
+ assert.equal((await submit(undefined,200)).status,'preview');
 });

@@ -116,8 +116,20 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
  // person's rows so a copy of the remaining inventory cannot enter the journal.
  if(kind==='person') {
   const removedBatches=new Set(values(stores,'auth_import_rows').filter((_,index)=>removed.has(rowId('auth_import_rows',index))).map(row=>row.batch_id));
+  const workforceBatches=new Set(values(stores,'auth_import_batches').filter(b=>b.format==='okta-workforce').map(b=>b.id));
+  const binding=values(stores,'auth_person_sources').find(r=>r.person_id===target&&r.source==='directory')?.source_id;
+  const separator=binding?.lastIndexOf(':');
+  const okta=binding?.startsWith('okta:https://')?{organization:binding.slice(5,separator),id:binding.slice(separator+1)}:null;
   for(const [index,row] of values(stores,'auth_import_okta').entries()) {
-   if(removedBatches.has(row.batch_id))removed.add(rowId('auth_import_okta',index));
+   const key=rowId('auth_import_okta',index);
+   if(removedBatches.has(row.batch_id))removed.add(key);
+   // Later exports can mention the person only as an Okta assignment. Match
+   // that reference within its source tenant, even when no Auth ID was emitted.
+   if(!removed.has(key)&&okta&&workforceBatches.has(row.batch_id)){
+    const receipt=JSON.parse(row.snapshot);
+    if(receipt.organization&&receipt.organization!==okta.organization)continue;
+    if(['users','memberships','appUserAssignments'].some(kind=>receipt.entities[kind].rows.some(r=>r.sourceId===okta.id)))removed.add(key);
+   }
   }
  }
  // Close actual foreign-key dependencies, including tables added after this

@@ -1,3 +1,6 @@
+import {admittedSubjectsQuery} from './subjects.mjs';
+import {matches} from '../workforce/people/groups.mjs';
+import {STANDARD} from '../workforce/people/fields.mjs';
 import {all,fail,hash,json,one,random,requireSession,utf8} from '../core.mjs';
 import {epoch} from '../admin-api/concurrency.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
@@ -43,19 +46,22 @@ async function upload(ctx,request) {
 
 const sourceKey=(organization,sourceId)=>'okta:'+organization+':'+sourceId;
 async function planImport(ctx,organization,records) {
- const [existingPeople,bindings,existingGroups,hook]=await Promise.all([
+ const [existingPeople,bindings,existingGroups,hook,admissions]=await Promise.all([
   all(ctx,'SELECT email FROM oa_operators'),
   all(ctx,"SELECT source_id FROM auth_person_sources WHERE source='directory' AND substr(source_id,1,?)=?",sourceKey(organization,'').length,sourceKey(organization,'')),
-  all(ctx,'SELECT id,name FROM auth_groups'),
+  all(ctx,'SELECT id,name,rule FROM auth_groups'),
   one(ctx,"SELECT 1 FROM auth_hooks WHERE point='user_import' AND disabled_at IS NULL LIMIT 1"),
+  all(ctx,admittedSubjectsQuery,'okta'),
  ]);
- const existingMailboxes=new Set(existingPeople.map(p=>mailboxOf(p.email)));
+ const existingMailboxes=new Set(existingPeople.map(p=>mailboxOf(p.email.trim().toLowerCase())));
  const boundUsers=new Set(bindings.map(p=>p.source_id));
+ const legacySubjects=new Set(admissions.map(r=>r.source_id));
+ const rules=existingGroups.filter(g=>g.rule).map(g=>JSON.parse(g.rule));
  const boundGroups=new Set(existingGroups.map(g=>g.id));
  const groupNames=new Set(existingGroups.map(g=>asciiFold(g.name)));
  const users=new Map(),groups=new Map(),userIds=new Map(),groupIds=new Map(),mailboxes=new Map(),names=new Map(),edges=new Set();
- for(const row of records.users)if(row.reference.sourceId){
-  increment(userIds,row.reference.sourceId);
+ for(const row of records.users){
+  if(row.reference.sourceId)increment(userIds,row.reference.sourceId);
   if(row.mailbox){const ids=mailboxes.get(row.mailbox)??new Set();ids.add(row.reference.sourceId);mailboxes.set(row.mailbox,ids);}
  }
  for(const row of records.groups)if(row.reference.sourceId){
@@ -68,8 +74,10 @@ async function planImport(ctx,organization,records) {
   row.sourceKey=sourceKey(organization,id);
   if(userIds.get(id)>1)row.reasons.push('duplicate_user_id');
   if(mailboxes.get(row.mailbox)?.size>1)row.reasons.push('duplicate_mailbox');
-  if(boundUsers.has(row.sourceKey))row.reasons.push('okta_user_already_imported');
+  if(row.sourceKey.length>128)row.reasons.push('source_binding_too_long');
+  if(boundUsers.has(row.sourceKey)||legacySubjects.has(id))row.reasons.push('okta_user_already_imported');
   else if(existingMailboxes.has(row.mailbox))row.reasons.push('existing_auth_mailbox');
+  if(row.status==='active'&&rules.some(rule=>matches(rule,{kind:STANDARD.kind.default,...row.fields})))row.reasons.push('destination_group_rule_requires_review');
   if(hook)row.reasons.push('user_import_hook_requires_reviewed_invitation');
   if(!row.reasons.length)users.set(id,row);
  }
@@ -109,31 +117,32 @@ function tally(records,native=false) {
 }
 
 export async function oktaWorkforceReceipt(ctx,batchId) {
- const detail=await one(ctx,'SELECT d.detail FROM auth_activity a JOIN auth_activity_details d ON d.activity_id=a.id WHERE a.event=? AND a.subject_id=?',event,batchId);
- if(!detail)return null;
- const receipt=JSON.parse(detail.detail);
- return receipt.batchId===batchId?receipt:null;
+ const row=await one(ctx,'SELECT snapshot FROM auth_import_okta WHERE batch_id=?',batchId);
+ return row?JSON.parse(row.snapshot):null;
 }
 
-async function apply(ctx,s,data,records,{fileHash,digest,version,plan,collections}) {
- const id=random(),now=ctx.now();
- const people=[...plan.users.values()];
+function prepareReceipt(records,plan,collections,digest,organization) {
+ const id=random(),people=[...plan.users.values()],groups=[...plan.groups.values()];
  for(const row of people)row.personId=random();
- const groups=[...plan.groups.values()];
- const fields=people.flatMap(row=>Object.entries(row.fields).map(([field,value])=>({personId:row.personId,field,value})));
  const members=records.memberships.filter(row=>!row.reasons.length);
  for(const row of members){
   row.groupId=plan.groups.get(row.group).groupId;
   row.memberId=plan.users.get(row.reference.sourceId).personId;
  }
- const receipt={batchId:id,digest,collections,entities:tally(records,true)};
+ const receipt={batchId:id,digest,organization,collections,entities:tally(records,true)};
  const serialized=JSON.stringify(receipt);
  if(utf8.encode(serialized).length>MAX_FILE_BYTES)fail('okta_receipt_too_large',413);
+ return {receipt,serialized,id,people,groups,members};
+}
+
+async function apply(ctx,s,data,fileHash,version,{receipt,serialized,id,people,groups,members}) {
+ const now=ctx.now();
+ const fields=people.flatMap(row=>Object.entries(row.fields).map(([field,value])=>({personId:row.personId,field,value})));
  const guard=authority(ctx,s,roles);
  const hookGuard=people.length?"AND NOT EXISTS(SELECT 1 FROM auth_hooks WHERE point='user_import' AND disabled_at IS NULL)":'';
  const statements=[ctx.db.prepare(`INSERT INTO auth_import_batches(id,source_system,format,file_name,file_hash,export_date,row_count,created_by,created_at)
   SELECT ?,'okta',?,?,?,?,?,?,? WHERE ${guard.clause} AND EXISTS(SELECT 1 FROM auth_admin_api_epoch WHERE id=1 AND version=?) ${hookGuard}
-  ON CONFLICT DO NOTHING`).bind(id,OKTA_WORKFORCE_FORMAT,data.fileName,fileHash,data.exportDate,records.users.length,s.person_id,now,...guard.args,version)];
+  AND NOT EXISTS(SELECT 1 FROM auth_okta_import_commits WHERE file_hash=?) ON CONFLICT DO NOTHING`).bind(id,OKTA_WORKFORCE_FORMAT,data.fileName,fileHash,data.exportDate,receipt.entities.users.in,s.person_id,now,...guard.args,version,fileHash)];
  // D1 commits this batch atomically. The inserted batch is the write guard
  // for its own rows, even after their triggers advance the directory epoch.
  const inserted='EXISTS(SELECT 1 FROM auth_import_batches WHERE id=?)';
@@ -153,7 +162,8 @@ async function apply(ctx,s,data,records,{fileHash,digest,version,plan,collection
  insertRows('auth_group_members','group_id,person_id,added_by,added_at',"value->>'groupId',value->>'memberId',?,?",members,s.person_id,now);
  statements.push(
   ctx.db.prepare(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,?,?,? WHERE ${inserted}`).bind(s.person_id,event,id,now,id),
-  ctx.db.prepare(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${inserted}`).bind(serialized,id),
+  ctx.db.prepare(`INSERT INTO auth_import_okta(batch_id,snapshot) SELECT ?,? WHERE ${inserted}`).bind(id,serialized,id),
+  ctx.db.prepare(`INSERT INTO auth_okta_import_commits(file_hash,batch_id,carried_users) SELECT ?,?,? WHERE ${inserted}`).bind(fileHash,id,people.length,id),
  );
  const [committed]=await ctx.db.batch(statements);
  return committed.meta.changes?receipt:null;
@@ -163,24 +173,25 @@ export async function oktaWorkforceImport(ctx,request) {
  const s=await requireSession(ctx,request,true);requireLocalEmail(ctx,s);
  const data=await upload(ctx,request),fileHash=await hash(JSON.stringify([OKTA_WORKFORCE_FORMAT,data.organization,data.text]));
  const replay=async()=>{
-  const batch=await one(ctx,'SELECT id FROM auth_import_batches WHERE file_hash=? AND format=?',fileHash,OKTA_WORKFORCE_FORMAT);
+  const batch=await one(ctx,'SELECT batch_id AS id FROM auth_okta_import_commits WHERE file_hash=?',fileHash);
   if(!batch)return null;
   const receipt=await oktaWorkforceReceipt(ctx,batch.id);
-  if(!receipt)fail('okta_import_receipt_unavailable',409);
+  if(!receipt)return json({error:'okta_import_receipt_unavailable',status:'applied',replayed:true,batchId:batch.id},410);
   return json({status:'applied',replayed:true,...receipt});
  };
  const previous=await replay();
  if(previous)return previous;
- const {collections,records}=readOktaExport(data.text,ctx.local);
+ const {collections,records}=readOktaExport(data.text,ctx.local,data.organization);
  const version=await epoch(ctx),plan=await planImport(ctx,data.organization,records);
  const entities=tally(records),digest=await hash(JSON.stringify([fileHash,data.fileName,data.exportDate,version,s.id,entities]));
- if(data.digest===undefined)return json({status:'preview',digest,collections,entities});
- if(data.digest!==digest){
+ if(data.digest!==undefined&&data.digest!==digest){
   const raced=await replay();
   if(raced)return raced;
   fail('okta_import_preview_stale',409);
  }
- const receipt=await apply(ctx,s,data,records,{fileHash,digest,version,plan,collections});
+ const prepared=prepareReceipt(records,plan,collections,digest,data.organization);
+ if(data.digest===undefined)return json({status:'preview',digest,collections,entities});
+ const receipt=await apply(ctx,s,data,fileHash,version,prepared);
  if(receipt)return json({status:'applied',replayed:false,...receipt},201);
  await requireAuthority(ctx,s,authority(ctx,s,roles));
  const raced=await replay();

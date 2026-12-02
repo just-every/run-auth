@@ -1,3 +1,4 @@
+import {parseJson} from '../../modules/business-settings/json.ts';
 // The collection bodies are Okta's Management API JSON. The bundle only
 // labels each saved response with the endpoint it came from.
 import {fail} from '../core.mjs';
@@ -15,7 +16,11 @@ const endpoints={
 };
 const categories=['users','groups','memberships','apps','appUserAssignments','appGroupAssignments'];
 const profileFields={title:'title',department:'department',city:'location'};
-const isoTime=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
+function isoTime(value) {
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value))return null;
+ const day=value.slice(0,10),calendar=new Date(day+'T00:00:00Z'),instant=Date.parse(value);
+ return Number.isFinite(instant)&&Number.isFinite(+calendar)&&calendar.toISOString().startsWith(day)?instant:null;
+}
 const label=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max&&!/[\x00-\x1f\x7f]/.test(value)?value:null;
 const asciiFold=value=>value.replace(/[A-Z]/g,ch=>ch.toLowerCase());
 const issue=(field,reason)=>({field,reason});
@@ -25,20 +30,25 @@ function userOf(row,local) {
  const address=present(profile.email)?profile.email:profile.login;
  const {email,problem}=addressOf(address);
  const reasons=[];
- if(typeof address!=='string'||address.trim().length>254||problem||!email)reasons.push(problem||'invalid_email');
+ if(typeof address!=='string'||address.trim().length>254||/[\x00-\x1f\x7f]/.test(address)||problem||!email)reasons.push(problem||'invalid_email');
  else if(!local&&/\.(localhost|test|invalid)$/.test(email))reasons.push('refused_domain');
  if(!object(row.profile))reasons.push('missing_okta_profile');
  if(!userStates.has(row.status))reasons.push('unknown_okta_user_status');
- const status=row.status==='ACTIVE'?'active':'inactive';
+ const transitioning=present(row.transitioningToStatus);
+ const status=row.status==='ACTIVE'&&!transitioning?'active':'inactive';
  const terminatedAt=row.status==='DEPROVISIONED'?isoTime(row.statusChanged):null;
  const state=status==='active'?'active':terminatedAt!==null?'terminated':'suspended';
  const changes=[];
+ if(transitioning)changes.push(issue('transitioningToStatus','okta_status_held_inactive'));
  if(!['ACTIVE','SUSPENDED'].includes(row.status)&&state!=='terminated')changes.push(issue('status','okta_status_held_inactive'));
  if(present(address)&&email!==address)changes.push(issue('profile.email','normalized_address'));
  if(!present(profile.email)&&present(profile.login))changes.push(issue('profile.login','used_as_email'));
  if(!present(profile.displayName)&&(present(profile.firstName)||present(profile.lastName)))changes.push(issue('profile.firstName/profile.lastName','combined_as_display_name'));
  const parts=[profile.firstName,profile.lastName].filter(value=>typeof value==='string'&&value.trim()).join(' ');
- const name=label(profile.displayName,STANDARD.name.max)||label(parts,STANDARD.name.max)||email;
+ // A shortened fallback must end on a complete Unicode character.
+ const fallback=email?.slice(0,STANDARD.name.max).replace(/[\uD800-\uDBFF]$/u,'')??null;
+ const name=label(profile.displayName,STANDARD.name.max)||label(parts,STANDARD.name.max)||fallback;
+ if(name===fallback&&fallback!==email)changes.push(issue('profile.displayName','derived_display_name_shortened'));
  if(present(profile.displayName)&&name!==profile.displayName)changes.push(issue('profile.displayName','invalid_display_name_used_fallback'));
  if(!present(profile.displayName)&&parts&&name!==parts)changes.push(issue('profile.firstName/profile.lastName','invalid_display_name_used_fallback'));
  if(!present(profile.displayName)&&!parts)changes.push(issue('profile.displayName','email_used_as_display_name'));
@@ -57,7 +67,7 @@ function userOf(row,local) {
  const createdAt=isoTime(row.created);
  if(createdAt===null)changes.push(issue('created','auth_import_time_used'));
  for(const key of Object.keys(row).sort()) {
-  if(!present(row[key])||['id','profile','status','created'].includes(key)||key==='statusChanged'&&terminatedAt!==null)continue;
+  if(!present(row[key])||['id','profile','status','created','transitioningToStatus'].includes(key)||key==='statusChanged'&&terminatedAt!==null)continue;
   changes.push(issue(key,key==='credentials'?'issuer_bound_credentials':key==='_links'?'provider_links':'no_native_user_mapping'));
  }
  return {email,name,status,state,createdAt,terminatedAt,fields,mailbox:email&&!problem?mailboxOf(email):null,reasons,changes};
@@ -74,9 +84,20 @@ function groupOf(row) {
  return {name,nameKey:name?asciiFold(name):null,reasons,changes};
 }
 
-export function readOktaExport(text,local) {
+// Management resource links can identify the source even on a membership or
+// assignment row. Never fetch them or interpret app redirects and logo URLs.
+function checkSource(row,organization) {
+ for(const rel of ['self','user','group','app','users','apps','groups']){
+  const href=row?._links?.[rel]?.href;
+  if(typeof href!=='string')continue;
+  const link=URL.parse(href);
+  if(link?.pathname.startsWith('/api/v1/')&&link.origin!==organization)fail('okta_source_organization_mismatch',409);
+ }
+}
+
+export function readOktaExport(text,local,organization) {
  let body;
- try {body=JSON.parse(text.replace(/^\uFEFF/,''));}catch {fail('invalid_okta_json');}
+ try {body=parseJson(text.replace(/^\uFEFF/,''));}catch {fail('invalid_okta_json');}
  const responses=Array.isArray(body)?{'/api/v1/users':body}:body;
  if(!object(responses)||!Array.isArray(responses['/api/v1/users']))fail('okta_users_response_required');
  const records=Object.fromEntries(categories.map(key=>[key,[]])),collections=[];
@@ -90,14 +111,22 @@ export function readOktaExport(text,local) {
   total+=rows.length;
   if(total>MAX_ROWS)fail('too_many_okta_records',413);
   for(const [index,row] of rows.entries()) {
+   checkSource(row,organization);
    const id=object(row)&&typeof row.id==='string'&&idPattern.test(row.id)?row.id:null;
    const reference={path,row:index+1,sourceId:id};
-   if(!id){records[kind].push({reference,reasons:['invalid_okta_id']});continue;}
+   if(!id){
+    const profile=row?.profile,{email,problem}=addressOf(present(profile?.email)?profile.email:profile?.login);
+    records[kind].push({reference,mailbox:kind==='users'&&!problem?mailboxOf(email):null,reasons:['invalid_okta_id']});
+    continue;
+   }
    if(kind==='users')records.users.push({reference,sourceStatus:userStates.has(row.status)?row.status:null,...userOf(row,local)});
    else if(kind==='groups')records.groups.push({reference,...groupOf(row)});
    else if(kind==='memberships')records.memberships.push({reference,group:members[1],reasons:[]});
    else records[kind].push({reference,reasons:[kind==='apps'?'application_requires_new_trust':'assignment_requires_verified_application_mapping']});
   }
+ }
+ for(const row of records.groups)if(!row.reasons.length&&!Object.hasOwn(responses,'/api/v1/groups/'+row.reference.sourceId+'/users')){
+  row.changes.push(issue('memberships','membership_collection_not_supplied'));
  }
  if(!total)fail('empty_okta_export');
  return {collections,records};

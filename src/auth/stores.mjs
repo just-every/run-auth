@@ -18,7 +18,7 @@ const groups = {
   'auth_emails', 'auth_erasure_holds', 'auth_erasure_journal', 'auth_erasure_policy',
   'auth_erasure_receipts', 'auth_events', 'auth_former_subjects', 'auth_grant_maps',
   'auth_grants', 'auth_group_exclusions', 'auth_group_members', 'auth_group_owners',
-  'auth_groups', 'auth_import_batches', 'auth_mapping_versions', 'auth_oidc_clients',
+  'auth_groups', 'auth_import_batches', 'auth_okta_import_commits', 'auth_mapping_versions', 'auth_oidc_clients',
   'auth_oidc_device_policies',
   'auth_org_invitations', 'auth_organizations', 'auth_origins_seen', 'auth_passkeys',
   'auth_password_policy_versions',
@@ -108,8 +108,8 @@ const groups = {
 };
 const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
 // Active isolated employers cannot travel in installation archives. Older
-// erased namespaces may never have installed this policy store.
-const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';
+// erased namespaces may never have installed these stores.
+const portableInNamespace = store => store.scoped && !['auth_password_policy_versions','auth_okta_import_commits'].includes(store.name);
 export const STORE_REGISTRY = Object.freeze(Object.fromEntries(Object.entries(groups).flatMap(([classification, names]) =>
  names.map(name => [name, Object.freeze({name, classification, portable: classification === 'portable', scoped: !globalOnly.has(name)})]))));
 
