@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {decodeJwt} from 'jose';
 import {openLink} from './link/runtime.mjs';
 import {AUTH_ORIGIN,APP_ORIGIN} from './link/origins.mjs';
-import {emailSession} from './runtime.mjs';
-import {register} from './webauthn.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
+import {authenticate,register} from './webauthn.mjs';
 import {scriptedApps} from './link/scripted-app.mjs';
 import {mint,file,approve,proposal,passkeyPerson} from './agents-helpers.mjs';
+import {nativeGrant} from './notifications-flow.mjs';
 
 const INTERFACE='oidc-provider@1',APP_SETUP='app-setup-token-0123456789abcdef';
 
@@ -53,6 +55,78 @@ test('an app links with a one-use token, signs a person in through Auth, and Sig
  assert.equal((await everywhere.json()).apps,1);
  assert.equal((await r.send(APP_ORIGIN+'/auth/session')).status,401,'the app session ended with the back-channel logout');
  assert.equal((await r.call('/api/auth/me',{cookie:owner.cookie})).status,401);
+});
+
+test('scoped help desk ends Auth sessions, refresh grants and a linked app session while preserving passkey sign-in',async t=>{
+ const nativeLogouts=[];
+ const r=await openLink({scripted:{async handle(request){
+  assert.equal(request.url,'https://native.example.com/logout');
+  nativeLogouts.push(decodeJwt((await request.formData()).get('logout_token')));
+  return new Response(null,{status:204});
+ }}});t.after(()=>r.close());
+ const owner=await passkeyPerson(r,'owner','owner@example.com','owner');
+ const desk=await passkeyPerson(r,'help-desk','support@example.com','member');
+ const employee=await passkeyPerson(r,'worker','worker@example.com','member');
+ const outside=await passkeyPerson(r,'outside','outside@example.com','member');
+ const peer=await passkeyPerson(r,'peer','peer@example.com','member');
+ const post=async(path,data,status=200,cookie=owner.cookie)=>{
+  const response=await r.call('/api/auth'+path,{method:'POST',data,cookie});
+  assert.equal(response.status,status,path+' '+await response.clone().text());
+  return response.json();
+ };
+ const changeRole=async data=>{
+  const preview=await post('/roles/preview',data);
+  return (await post('/roles/apply',{previewId:preview.previewId})).plan;
+ };
+ await changeRole({kind:'grant',personId:'peer',roleId:'help-desk',resources:{view:{people:['outside']},edit:{people:['outside']}}});
+ await changeRole({kind:'grant',personId:'help-desk',roleId:'help-desk',resources:{view:{people:['worker','outside','peer']},edit:{people:['worker','peer']}}});
+ const unrelated=await changeRole({kind:'role',role:{name:'Senior directory viewer',rank:30,permissions:['roles.view','people.view']}});
+ await changeRole({kind:'grant',personId:'help-desk',roleId:unrelated.role.id,resources:{view:{people:['outside']}}});
+ const grant=await nativeGrant(r,post,'worker',employee.cookie);
+ assert.ok((await grant.sdk.refresh()).refresh_token);
+ const enrollment=await post('/apps/link-token',{origin:APP_ORIGIN},201);
+ assert.equal((await r.send(APP_ORIGIN+'/auth/dependencies/setup',{method:'POST',json:{issuer:AUTH_ORIGIN,interface:INTERFACE,token:APP_SETUP}})).status,200);
+ assert.equal((await r.send(APP_ORIGIN+'/auth/bootstrap',{method:'POST',json:{token:APP_SETUP,displayName:'Owner'}})).status,303);
+ assert.equal((await r.send(APP_ORIGIN+'/auth/invite',{method:'POST',json:{email:'worker@example.com',displayName:'Worker'}})).status,202);
+ assert.equal((await r.send(AUTH_ORIGIN+'/oidc/link/initiate',{method:'POST',json:{origin:APP_ORIGIN,interface:INTERFACE,token:enrollment.token},cookies:false})).status,200);
+ r.jar[APP_ORIGIN].clear();r.jar[AUTH_ORIGIN].set(...employee.cookie.split('='));
+ const signedInToApp=await r.follow(APP_ORIGIN+'/auth/oidc/auth/start',{method:'POST',json:{returnTo:'/'}});
+ assert.ok(signedInToApp.status<400,`linked app sign-in returned ${signedInToApp.status}`);
+ const appSession=()=>r.send(APP_ORIGIN+'/auth/session');
+ assert.equal((await (await appSession()).json()).operator.email,'worker@example.com');
+ const another=await authenticate(r,employee.key);
+ assert.equal(another.response.status,200);
+ const me=cookie=>r.call('/api/auth/me',{cookie});
+ const secondCookie=cookieOf(another.response);
+ assert.notEqual(secondCookie,employee.cookie);
+ assert.equal((await me(secondCookie)).status,200);
+
+ const reset=(personId,status)=>post('/roles/end-sessions',{personId},status,desk.cookie);
+ assert.equal((await reset('outside',403)).error,'role_permission_required');
+ assert.equal((await me(outside.cookie)).status,200);
+ assert.equal((await appSession()).status,200);
+ assert.equal((await reset('owner',403)).error,'role_permission_required');
+ assert.equal((await reset('peer',403)).error,'role_permission_required');
+ assert.equal((await me(peer.cookie)).status,200);
+ const result=await reset('worker',200);
+ assert.ok(result.sessions>=2);assert.equal(result.linkedApps,1);assert.equal(result.refreshGrants,1);
+ for(const cookie of [employee.cookie,secondCookie])assert.equal((await me(cookie)).status,401);
+ assert.equal((await appSession()).status,401);
+ await assert.rejects(grant.sdk.refresh(),/invalid_grant/);
+ const inventory=await (await r.call('/api/auth/refresh?refreshAdmin=1',{cookie:owner.cookie})).json();
+ assert.equal(inventory.grants.find(item=>item.id===grant.tokens.grant_id).reason,'administrator_ended_sessions');
+ assert.ok(nativeLogouts.some(logout=>logout.sid===grant.tokens.grant_id));
+ assert.equal((await me(desk.cookie)).status,200);
+ assert.equal((await me(outside.cookie)).status,200);
+ const activity=await (await r.call('/api/auth/audit?event=roles.sessions.end',{cookie:owner.cookie})).json();
+ assert.equal(activity.events.length,1);
+ assert.equal(activity.events[0].actor_id,'help-desk');
+ assert.equal(activity.events[0].subject_id,'worker');
+
+ const signedIn=await authenticate(r,employee.key);
+ assert.equal(signedIn.response.status,200);
+ const account=await (await me(cookieOf(signedIn.response))).json();
+ assert.equal(account.user.id,'worker');assert.ok(account.user.amr.includes('hwk'));
 });
 
 // An install with an owner and scripted apps; links by token as `rer setup` does.

@@ -70,6 +70,11 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
  for(const table of stores.values())for(const [index,row] of table.rows.entries()) {
   const key=rowId(table.name,index),name=table.name;
   if(erasureTable(name)||['rer_portability_state','rer_portability_journal','rer_portability_epochs'].includes(name))continue;
+  if(name==='auth_signin_branding'&&kind==='person') {
+   const copies=['draft','published','previous'].filter(column=>contains(row[column],evidenceIdentifiers));
+   if(copies.length)updates.set(key,{revision:random(),...Object.fromEntries(copies.map(column=>[column,null]))});
+   continue;
+  }
   // Immutable task effects are authority, not editable provenance. Preserve
   // their anonymous decision before removing the exact grant and its bindings.
   if(['auth_delegated_tasks','auth_external_tasks'].includes(name)&&(reset||identifiers.has(row.id)||contains(row,identifiers))) {
@@ -105,6 +110,15 @@ export async function planErasure(ctx,kind,target,reference='erased:'+random()) 
    if(fk&&!changed[column]&&table.columns.find(c=>c.name===column)?.notnull)fail('erasure_custody_transfer_required',409);
   }
   if(Object.keys(changed).length)updates.set(key,changed);
+ }
+ // An Okta snapshot copies source IDs from its staged people into membership
+ // and app relationships. Discard the affected snapshot atomically with the
+ // person's rows so a copy of the remaining inventory cannot enter the journal.
+ if(kind==='person') {
+  const removedBatches=new Set(values(stores,'auth_import_rows').filter((_,index)=>removed.has(rowId('auth_import_rows',index))).map(row=>row.batch_id));
+  for(const [index,row] of values(stores,'auth_import_okta').entries()) {
+   if(removedBatches.has(row.batch_id))removed.add(rowId('auth_import_okta',index));
+  }
  }
  // Close actual foreign-key dependencies, including tables added after this
  // edition. Nullable provenance references can be anonymized without deleting

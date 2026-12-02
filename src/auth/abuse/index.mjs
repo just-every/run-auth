@@ -1,3 +1,4 @@
+import {DESKTOP_PATH} from '../federation/desktop-protocol.mjs';
 import {all,auditDetail,bindingName,cookie,hash,json,limitState,one,random,requireSession,run,session,fail} from '../core.mjs';
 import {authority,requireAuthority,requireLocalEmail} from '../local-email.mjs';
 
@@ -33,9 +34,12 @@ export async function configureAbuse(ctx,request,data) {
  return json({policy});
 }
 function door(path) {
+ if(path==='/auth/identity/password/options'||path==='/auth/identity/password/verify')return 'password-recovery';
+ if(path===DESKTOP_PATH+'/start'||path===DESKTOP_PATH+'/complete')return 'desktop-sso';
  if(path.startsWith('/api/auth/factors/totp/')||path==='/api/auth/factors/recovery/redeem')return 'recovery';
  if(path==='/api/auth/migration/bridge/login')return 'migration-enrollment';
  if(path==='/auth/identity/email/request')return 'email-request';
+ if(path==='/auth/identity/password'||path==='/auth/identity/password/sign-in')return 'password';
  if(path==='/auth/identity/temporary-pass')return 'recovery';
  if(path==='/auth/identity/email/confirm')return 'email-confirm';
  if(/^\/auth\/(?:identity\/)?passkeys\/(?:register|authenticate)\/(?:options|verify)$/.test(path))return 'webauthn';
@@ -63,8 +67,9 @@ export async function enforceAbuse(ctx,request,path) {
  const policy=await abusePolicy(ctx);
  // Recovery has its own authenticated budget: anonymous traffic cannot spend
  // a proved person's recovery allowance, including emergency recovery.
- const person=kind==='recovery'?await session(ctx,request):null;
- const identity=kind==='token'?await clientIdentity(ctx,request):kind==='recovery'?person?.id??'anonymous':'public';
+ const recovery=kind==='recovery'||kind==='password-recovery';
+ const person=recovery?await session(ctx,request):null;
+ const identity=kind==='token'?await clientIdentity(ctx,request):recovery?person?.id??'anonymous':'public';
  const scope=await hash(JSON.stringify([kind,identity]));
  const source=await hash(ctx.abuseSource??'unavailable');
  const duration=policy.cooldownSeconds*1000;

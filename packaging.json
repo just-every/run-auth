@@ -49,6 +49,7 @@
       ],
       "optionalSecretNames": [
         "AUTH_UPSTREAM_PROVIDERS",
+        "AUTH_DESKTOP_SSO",
         "MAIL_API_KEY"
       ],
       "healthPath": "/health",

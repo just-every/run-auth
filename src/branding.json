@@ -1,4 +1,6 @@
 {
   "name": "Auth",
-  "primaryColor": "#14536E"
+  "primaryColor": "#14536E",
+  "tagline": "Identity for your business",
+  "signInDescription": ""
 }

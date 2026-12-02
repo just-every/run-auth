@@ -1,9 +1,26 @@
+import type {DevicesModel} from './pages/devices.js'
 import type {FactorsModel} from './pages/factors.js'
 import type { AccessRequestsModel } from './pages/access-requests.js'
 import type { RetentionModel } from './pages/retention.js'
 import type { AccessDecisionsModel } from './pages/access-decisions.js'
 import type { AccessReviewsModel } from './pages/access-reviews.js'
-export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure'
+export type AuthPage = 'people' | 'move-in' | 'agents' | 'apps' | 'methods' | 'activity' | 'account' | 'organizations' | 'roles' | 'permissions' | 'erasure' | 'ssh'
+
+interface SshTarget {
+  id: string
+  name: string
+  groupName: string
+}
+
+export interface SshModel {
+  canIssue: boolean
+  canManage: boolean
+  caReady: boolean
+  assigned: Array<SshTarget & { principal: string }>
+  managed?: Array<SshTarget & { people: Array<{ email: string; principal: string }> }>
+  groups?: Array<{ id: string; name: string }>
+  caPublicKey?: string
+}
 
 export interface AuthUser {
   id: string
@@ -21,6 +38,7 @@ export interface AuthPerson {
   email: string
   role?: string
   status?: string
+  canEndSessions?: boolean
   created_at?: number | string | null
   createdAt?: number | string | null
 }
@@ -108,6 +126,27 @@ export interface MoveInRow {
   reasons: string[]
   admittable: boolean
   selected: boolean
+}
+
+export interface OktaPreviewReference {
+  id: string
+  label?: string | null
+  rowIndex?: number
+  reasons: string[]
+}
+
+export interface OktaMoveInPreview {
+  groups: Array<OktaPreviewReference & { type: string }>
+  apps: Array<OktaPreviewReference & { mode: string }>
+  omittedFields: Partial<Record<'bundle' | 'users' | 'groups' | 'apps' | 'groupMembers' | 'appUsers' | 'appGroups', number>> | null
+  assignments: Array<{
+    kind: 'group_member' | 'app_user' | 'app_group'
+    from: OktaPreviewReference
+    to: OktaPreviewReference
+    scope: string | null
+    priority?: number
+    reasons: string[]
+  }>
 }
 
 export interface EnrollmentCampaign {
@@ -223,6 +262,10 @@ export interface DirectoryPerson {
   conflicts: { field: string }[]
   groups: { id: string; name: string; via: 'manual' | 'rule'; why?: string[] }[]
   apps: { appId: string; app: string; role: string | null }[]
+  offboarding?: {
+    localDeniedAt: number
+    apps: { appId: string; name: string; status: 'pending' | 'needs_attention' | 'verified'; dispatchedAt: number | null; verifiedAt: number | null; operation: 'deactivate' | 'delete' | 'none' | null }[]
+  } | null
 }
 export interface DirectoryAttribute { key: string; label: string; type: string; choices: string[] | null; visibility: string; employeeEditable: boolean; standard: boolean }
 export interface DirectoryGroup {
@@ -263,6 +306,11 @@ export interface FollowupModel {
 
 export interface AuthPageModel {
   factors?: FactorsModel
+  devices?: DevicesModel
+  deviceTrustRequired?: boolean
+  deviceTrustContinue?: string
+  password?: { configured: boolean; lockedUntil: number | null; canSet: boolean; minLength: number; maxLength: number } | null
+  passwordGroups?: Array<{ id: string; name: string; enabled: 0 | 1 }>
   onboarding?: Array<{person_id:string; start_local:string; time_zone:string; lead_days:number; personal_verified_at:number|null; rescinded_at:number|null; contact_authority:string|null; recovery_notices_enabled:number; temporaryPassRequired:boolean}>
   automations?: import('./pages/automations.js').AutomationsModel
   retention?: RetentionModel
@@ -295,6 +343,9 @@ export interface AuthPageModel {
   me?: AuthUser | null
   isAdmin: boolean
   localEmailConfirmed?: boolean
+  canManagePeopleSessions?: boolean
+  ssh?: SshModel
+  signInBranding?: { revision: string; draft: SignInBranding | null; published: SignInBranding | null; canRollback: boolean }
   people?: AuthPerson[]
   domains?: AuthDomain[]
   abuse?: {policy:{sourceLimit:number;aggregateLimit:number;cooldownSeconds:number};refusals:Array<{created_at:number;detail:string}>}
@@ -318,32 +369,29 @@ export interface AuthPageModel {
   csrf?: string
   unavailableActions?: string[]
   providers?: AuthProvider[]
-  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
+  moveIn?: { batches: MoveInBatch[]; batch: MoveInBatch | null; rows: MoveInRow[]; oktaPreview?: OktaMoveInPreview | null; directorySources?: DirectorySourceModel; federation?: FederationModel | null; campaigns?: EnrollmentCampaign[]; campaignProviders?: Array<{id: string; label: string; preset: string}>; campaignManagers?: Array<{id: string; email: string; display_name: string}> }
   agents?: { apps?:Array<{id:string;name:string;protocol:string}>;people?:Array<{id:string;email:string}>;now?: number; keys: AgentKey[]; proposals: AgentProposal[]; proposal: AgentProposal | null }
   inlineHooks?: { points: string[]; hooks: { id: string; point: string; url: string; appId: string | null; clientId: string | null; allowedFields: string[]; timeoutMs: number; failClosed: boolean; status: string }[] }
   workforce?: WorkforceModel
   events?: { types: string[]; subscriptions: Array<{ id: string; url: string; types: string[]; createdAt: number; status: string; deliveries: Record<string, number> }> }
+  displayLanguage?: import('../auth/display-language.mjs').DisplayLanguage
   launcher?: LauncherApp[]
 }
 
-export interface LauncherApp { id: string; name: string; launch: string | null; kind: string; state: string; role?: string | null; icon?: string; availableFrom?: number | null; favorite: boolean; lastUsedAt: number | null; requestable?: boolean }
+export interface LauncherApp { id: string; name: string; launch: string | null; kind: string; state: string; role?: string | null; icon?: string; availableFrom?: number | null; favorite: boolean; lastUsedAt: number | null; requestable?: boolean; credentialSaved?: boolean }
 export interface CompanyAppObligation {
   subject_type: string; subject_id: string; label?: string | null; reason: string; operation?: string | null; state: string
   event_at: number; dispatched_at?: number | null; verified_at?: number | null; attempts: number; last_status?: number | null; last_error?: string | null; overdue?: boolean
 }
 export interface CompanyApp {
+  networkZone: { ranges: string[]; revision: string | null }
   mapping: { version: number; versions: { version: number; program: string; created_at: number }[] }
-  id: string; name: string; protocol: string; recipe?: string | null
-  oidc: { clientId: string; authMethod: string; redirectUris: string[]; postLogoutRedirectUris: string[]; requirePkce: boolean; subjectType: string; legacyFlows: boolean; frontchannelLogoutUri?: string | null; backchannelLogoutUri?: string | null; idTokenAlg: string; liveSecrets: number; previousSecretUntil?: number | null } | null; entityId: string; acs: Array<{ url: string; binding: string }>; slo?: { url: string; binding: string } | null
+  id: string; name: string; protocol: string; recipe?: string | null; launchUrl?: string | null
+  oidc: { clientId: string; authMethod: string; redirectUris: string[]; postLogoutRedirectUris: string[]; requirePkce: boolean; subjectType: string; legacyFlows: boolean; frontchannelLogoutUri?: string | null; backchannelLogoutUri?: string | null; idTokenAlg: string; deviceMaxAgeSeconds?: number | null; liveSecrets: number; previousSecretUntil?: number | null } | null; entityId: string; acs: Array<{ url: string; binding: string }>; slo?: { url: string; binding: string } | null
   nameIdFormat: string; sign: string; digest: string; encryption?: string | null; idpInitiated: boolean; version: number; status: string
   assignments: Array<{ type: string; id: string; label?: string | null; role?: string | null }>
   provisioning: { baseUrl: string; deprovision: string; groups: boolean; lastSuccessAt?: number | null; lastError?: string | null; lastReconciledAt?: number | null } | null
   obligations: CompanyAppObligation[]
-}
-export interface CatalogRecipe {
-  id: string; name: string; protocols: string[]; inputs: Array<{ name: string; label: string; example?: string; kind?: string }>
-  provisioning: { kind: string; api: string; credential?: string | null; groups: boolean; status?: string | null }
-  edition: string; permissions: string; roles: string; attributes: string; testUser: string; rotation: string; limits: string; verifiedAt: number | null; verification: string
 }
 export interface WorkforceModel {
   bookmarks?: Array<{id:string;name:string;url:string;icon:string;group_name:string}>
@@ -351,17 +399,33 @@ export interface WorkforceModel {
   samlKeys: Array<{ kid: string; state: string; createdAt: number; activatedAt?: number | null }>
   companyApps: CompanyApp[]
   groups: Array<{ id: string; name: string; members: Array<{ id: string; email: string }> }>
-  catalog: CatalogRecipe[]
+  catalog: import('../auth/catalog/recipes.mjs').CatalogRecipe[]
   nameIdFormats: string[]
   oidcMethods: string[]
 }
 
+type SignInBranding = import('../auth/index.mjs').SignInBranding
+
 export interface SignInPageModel {
+  passkeyOnly?: boolean
+  language?: import('../auth/display-language.mjs').DisplayLanguage
+  reproof?: string
+  stepup?: string
+  passwordRecoveryEnabled?: boolean
+  passwordRecovery?: boolean
+  passwordEmailConfirmed?: boolean
+  organizationId?: string
   issuer?: string
+  passwordEnabled?: boolean
   returnTo?: string
   notice?: string | null
   csrf?: string
   providers?: AuthProvider[]
+  branding?: SignInBranding | null
+  passwordEnabled?: boolean
+  desktopSso?: boolean
+  passkeyStepUp?: boolean
+  reauthenticate?: boolean
 }
 
 export interface AdminService { id:string;clientId:string;name:string;purpose:string;ownerId:string;ownerEmail:string|null;ownerName:string|null;jwks:{keys:Array<{kid?:string;alg?:string;kty:string}>};scopes:string[];resources:Record<'people'|'groups'|'apps',string[]>;allowedIps:string[];revision:number;createdAt:number;expiresAt:number;revokedAt:number|null;suspendedAt:number|null;lastUsedAt:number|null;suspensionReason:string|null;status:'active'|'suspended'|'expired'|'revoked' }

@@ -1,6 +1,9 @@
+import {devicePolicyPanel} from './devices.js'
 import {inlineHooksPanel} from './inline-hooks.js'
 import {mappingPanel} from './mapping.js'
-import type { AuthPageModel, CompanyApp, WorkforceModel } from '../model.js'
+import type { AuthPageModel, CompanyApp, LauncherApp, WorkforceModel } from '../model.js'
+import type { CatalogRecipe } from '../../auth/catalog/recipes.mjs'
+import { actionCopy, clientCopy, displayCopy, languageAttributes } from '../display-language.js'
 import { asArray, csrfField, emptyState, escape, timeElement } from '../helpers.js'
 
 const post = (action: string, fields: Record<string, string>, label: string, csrf?: string, options: { confirm?: string; danger?: boolean; reload?: boolean } = {}): string =>
@@ -22,6 +25,19 @@ const provisioningPanel = (app: CompanyApp, model: AuthPageModel): string => {
   return `<p class="data-meta">${escape(p.baseUrl)} · ${p.deprovision === 'delete' ? 'deletes' : 'deactivates'} accounts when access ends${p.groups ? ' · pushes groups' : ''} · last success ${p.lastSuccessAt ? timeElement(p.lastSuccessAt) : 'never'}${p.lastError ? ` · last error ${escape(p.lastError)}` : ''}</p><div class="button-row">${post('/api/auth/provisioning/test', id, 'Test connection', model.csrf, { reload: false })}${post('/api/auth/provisioning/preview', id, 'Preview changes', model.csrf, { reload: false })}${post('/api/auth/provisioning/sync', id, 'Reconcile now', model.csrf)}${post('/api/auth/provisioning/retry', id, 'Retry failed', model.csrf)}${post('/api/auth/provisioning/disconnect', id, 'Disconnect', model.csrf, { confirm: 'Stop provisioning this app? Accounts already made there stay as they are.', danger: true })}</div><form class="inline-form" method="post" action="/api/auth/provisioning/rotate" data-auth-action data-reload="true"><input type="hidden" name="appId" value="${escape(app.id)}">${csrfField(model.csrf)}${field(`scim-rotate-${app.id}`, 'New bearer token', `<input id="scim-rotate-${app.id}" name="token" type="password" autocomplete="off" required>`)}<button class="secondary-button" type="submit">Replace token</button></form>${rows ? `<div class="table-scroll" tabindex="0" role="region" aria-label="Provisioning for ${escape(app.name)}"><table><thead><tr><th scope="col">Person or group</th><th scope="col">State</th><th scope="col">Change</th><th scope="col">Event</th><th scope="col">Sent</th><th scope="col">Verified</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`
 }
 
+const networkZonePanel = (app: CompanyApp, model: AuthPageModel): string => {
+  const id = escape(app.id), ranges = app.networkZone.ranges
+  return `<details class="stacked"><summary>Network zone · ${ranges.length ? `${ranges.length} allowed ${ranges.length === 1 ? 'range' : 'ranges'}` : 'Unrestricted'}</summary>
+    <form method="post" action="/api/auth/company-apps/network-zone/preview" class="stacked" data-network-zone>
+      <input type="hidden" name="appId" value="${id}">${csrfField(model.csrf)}
+      ${field(`network-ranges-${id}`, 'Allowed IPv4 or IPv6 ranges (one per line)', `<textarea id="network-ranges-${id}" name="ranges" rows="3" aria-describedby="network-help-${id}">${escape(ranges.join('\n'))}</textarea>`)}
+      <p id="network-help-${id}" class="data-meta">Use CIDR ranges or individual addresses. Leave blank to remove the restriction. Restricted apps require an address verified by the hosting edge.</p>
+      ${field(`network-sample-${id}`, 'Sample IP address (optional)', `<input id="network-sample-${id}" name="sampleIp" maxlength="45" placeholder="192.0.2.10">`)}
+      <div class="button-row"><button class="secondary-button" type="submit" data-zone-preview>Preview network zone</button><button type="button" data-zone-publish disabled>Publish network zone</button></div>
+      <p role="status" data-zone-result></p>
+    </form></details>`
+}
+
 const appPanel = (app: CompanyApp, workforce: WorkforceModel, model: AuthPageModel): string => {
   const people = asArray(model.people).filter(p => p.status !== 'inactive')
   const assignments = asArray(app.assignments).map(a => `<div class="data-row"><div><strong>${escape(a.label ?? a.id)}</strong><p>${a.type === 'group' ? 'Group' : 'Person'}${a.role ? ` · role ${escape(a.role)}` : ''}</p></div>${post('/api/auth/company-apps/unassign', { appId: app.id, principalType: a.type, principalId: a.id }, 'Remove access', model.csrf, { confirm: `Remove ${a.label ?? 'this'} from ${app.name}?`, danger: true })}</div>`).join('')
@@ -29,14 +45,14 @@ const appPanel = (app: CompanyApp, workforce: WorkforceModel, model: AuthPageMod
   const assign = principals.length ? `<form class="inline-form" method="post" action="/api/auth/company-apps/assign" data-auth-action data-reload="true" data-assign><input type="hidden" name="appId" value="${escape(app.id)}">${csrfField(model.csrf)}${field(`assign-${app.id}`, 'Give access to', select(`assign-${app.id}`, 'principal', principals))}${field(`role-${app.id}`, 'App role (optional)', `<input id="role-${app.id}" name="role" maxlength="80">`)}<button type="submit">Assign</button></form>` : ''
   const sign = `${app.sign === 'both' ? 'Response and assertion' : app.sign === 'assertion' ? 'Assertion' : 'Response'} signed, ${escape(app.digest.toUpperCase())}${app.encryption ? `, encrypted ${escape(app.encryption)}` : ''}`
   const o = app.oidc
-  const summary = o
+  const summary = app.protocol === 'swa' ? 'Password sign-in · Individual credentials' : o
     ? `OpenID Connect · client ID ${escape(o.clientId)} · ${escape(o.authMethod)}${o.requirePkce ? ' with PKCE' : ''} · ${escape(o.subjectType)} subjects · ID tokens ${escape(o.idTokenAlg)}${o.legacyFlows ? ' · implicit and hybrid allowed' : ''}`
     : `SAML · ${escape(app.entityId)} · NameID ${escape(app.nameIdFormat)} · ${sign}${app.idpInitiated ? ' · opens from Auth' : ''}`
-  const detail = o
+  const detail = app.protocol === 'swa' ? escape(app.launchUrl) : o
     ? `Redirects ${o.redirectUris.map(u => escape(u)).join(', ')}${o.postLogoutRedirectUris.length ? ` · after sign-out ${o.postLogoutRedirectUris.map(u => escape(u)).join(', ')}` : ''}${o.frontchannelLogoutUri ? ` · front-channel logout ${escape(o.frontchannelLogoutUri)}` : ''}${o.backchannelLogoutUri ? ` · back-channel logout ${escape(o.backchannelLogoutUri)}` : ''}${o.previousSecretUntil ? ` · previous secret works until ${timeElement(o.previousSecretUntil)}` : ''}`
     : `Consumer ${asArray(app.acs).map(a => escape(`${a.url} (${a.binding})`)).join(', ')} · ${app.slo ? `single logout ${escape(app.slo.url)}` : 'no single logout'} · <a href="/api/auth/company-apps/metadata?id=${encodeURIComponent(app.id)}">Export its metadata</a>`
   const rotate = o && o.authMethod.startsWith('client_secret') ? `<form class="inline-form" method="post" action="/api/auth/oidc-apps/rotate-secret" data-auth-action data-confirm="Make a new client secret? The current one keeps working for the overlap you choose."><input type="hidden" name="appId" value="${escape(app.id)}">${csrfField(model.csrf)}${field(`overlap-${app.id}`, 'Previous secret keeps working for (hours)', `<input id="overlap-${app.id}" name="overlapHours" type="number" min="0" max="168" value="24">`)}<button class="secondary-button" type="submit">Make a new secret</button></form>` : ''
-  return `<section class="panel row-panel" aria-labelledby="company-app-${escape(app.id)}"><div class="panel-header"><div><h2 id="company-app-${escape(app.id)}">${escape(app.name)}</h2><p>${summary}${app.recipe ? ` · catalog: ${escape(app.recipe)}` : ''}</p></div>${post('/api/auth/company-apps/remove', { id: app.id }, 'Remove app', model.csrf, { confirm: `Remove ${app.name}? People lose access and provisioned accounts are deactivated.`, danger: true })}</div><p class="data-meta">${detail}</p>${rotate}${mappingPanel(app, model)}<h3>Access</h3>${assignments ? `<div class="data-list">${assignments}</div>` : emptyState('Nobody is assigned yet.')}${assign}<h3>Provisioning</h3>${provisioningPanel(app, model)}</section>`
+  return `<section class="panel row-panel" aria-labelledby="company-app-${escape(app.id)}"><div class="panel-header"><div><h2 id="company-app-${escape(app.id)}">${escape(app.name)}</h2><p>${summary}${app.recipe ? ` · catalog: ${escape(app.recipe)}` : ''}</p></div>${post('/api/auth/company-apps/remove', { id: app.id }, 'Remove app', model.csrf, { confirm: app.protocol === 'swa' ? `Remove ${app.name}? People lose access through Auth.` : `Remove ${app.name}? People lose access and provisioned accounts are deactivated.`, danger: true })}</div><p class="data-meta">${detail}</p>${rotate}${app.protocol === 'swa' ? '' : mappingPanel(app, model)}<h3>Access</h3>${assignments ? `<div class="data-list">${assignments}</div>` : emptyState('Nobody is assigned yet.')}${assign}${networkZonePanel(app, model)}${devicePolicyPanel(app, model)}${app.protocol === 'swa' ? '' : `<h3>Provisioning</h3>${provisioningPanel(app, model)}`}</section>`
 }
 
 const recipeInputs = (workforce: WorkforceModel): string => {
@@ -45,10 +61,24 @@ const recipeInputs = (workforce: WorkforceModel): string => {
   return [...inputs].map(([name, input]) => field(`catalog-${name}`, `${escape(input.label)} (if the app asks)`, input.kind === 'textarea' ? `<textarea id="catalog-${name}" name="${name}" rows="3"></textarea>` : `<input id="catalog-${name}" name="${name}"${input.example ? ` placeholder="${escape(input.example)}"` : ''}>`)).join('')
 }
 
+const verificationExpiry = (recipe: CatalogRecipe): string => recipe.verificationStatus === 'Verified'
+  ? ` data-verification-expires-at="${recipe.verificationExpiresAt}"`
+  : ''
+
 const catalogPanel = (workforce: WorkforceModel, model: AuthPageModel): string => {
   const recipes = asArray(workforce.catalog)
-  const list = recipes.map(r => `<div class="data-row"><div><strong>${escape(r.name)}</strong><p>${escape(r.protocols.join(' and '))}${r.provisioning.kind === 'scim' ? ' provisioning' : `; provisioning ${escape(r.provisioning.status ?? r.provisioning.api)}`}. ${escape(r.verification)}</p><details><summary>What it needs</summary><p>${escape(r.edition)}</p><p>${escape(r.permissions)}</p><p>${escape(r.attributes)}</p><p>Test: ${escape(r.testUser)}</p><p>Certificates: ${escape(r.rotation)}</p><p>Limits: ${escape(r.limits)}</p>${r.provisioning.credential ? `<p>Provisioning credential: ${escape(r.provisioning.credential)}</p>` : ''}</details></div></div>`).join('')
-  return `<section class="panel row-panel" aria-labelledby="catalog-heading"><div class="panel-header"><div><h2 id="catalog-heading">Add from the catalog</h2><p>A recipe fills the app's SAML settings and, where the app offers SCIM, its provisioning connector. Configure the app's side as its recipe says.</p></div></div><div class="data-list">${list}</div><form class="inline-form" method="post" action="/api/auth/catalog/add" data-auth-action data-reload="true">${csrfField(model.csrf)}${field('catalog-recipe', 'App', select('catalog-recipe', 'recipe', recipes.map(r => [r.id, r.name])))}${recipeInputs(workforce)}${field('catalog-token', 'SCIM bearer token (optional)', '<input id="catalog-token" name="token" type="password" autocomplete="off">')}<button type="submit">Add app</button></form></section>`
+  const list = recipes.map(r => {
+    const date = r.verifiedAt === null ? null : new Date(r.verifiedAt).toISOString().slice(0, 10)
+    return `<div class="data-row" data-catalog-recipe="${escape(r.id)}"><div><strong>${escape(r.name)}</strong><p>${escape(r.protocols.join(' and '))}${r.provisioning.kind === 'scim' ? ' provisioning' : `; provisioning ${escape(r.provisioning.status ?? r.provisioning.api)}`}.</p><p><span class="status-pill"${verificationExpiry(r)}>${escape(r.verificationStatus)}</span>${date === null ? '' : ` · Last verified <time datetime="${date}">${date}</time>`}</p><details><summary>What it needs</summary><p>${escape(r.edition)}</p><p>${escape(r.permissions)}</p><p>${escape(r.attributes)}</p><p>Test: ${escape(r.testUser)}</p><p>Certificates: ${escape(r.rotation)}</p><p>Limits: ${escape(r.limits)}</p>${r.provisioning.credential ? `<p>Provisioning credential: ${escape(r.provisioning.credential)}</p>` : ''}</details></div></div>`
+  }).join('')
+  const options = recipes.map(r => {
+    const name = escape(r.name)
+    const expiry = verificationExpiry(r)
+    return `<option value="${escape(r.id)}"${expiry}${expiry ? ` data-verification-name="${name}"` : ''}>${name} · ${escape(r.verificationStatus)}</option>`
+  }).join('')
+  const picker = `<select id="catalog-recipe" name="recipe">${options}</select>`
+  const script = recipes.some(r => r.verificationStatus === 'Verified') ? '<script src="/auth-assets/catalog-status.js" defer></script>' : ''
+  return `<section class="panel row-panel" aria-labelledby="catalog-heading"><div class="panel-header"><div><h2 id="catalog-heading">Add from the catalog</h2><p>A recipe fills the app's SAML settings and, where the app offers SCIM, its provisioning connector. Configure the app's side as its recipe says.</p></div></div><div class="data-list">${list}</div><form class="inline-form" method="post" action="/api/auth/catalog/add" data-auth-action data-reload="true">${csrfField(model.csrf)}${field('catalog-recipe', 'App', picker)}${recipeInputs(workforce)}${field('catalog-token', 'SCIM bearer token (optional)', '<input id="catalog-token" name="token" type="password" autocomplete="off">')}<button type="submit">Add app</button></form>${script}</section>`
 }
 
 const addPanel = (workforce: WorkforceModel, model: AuthPageModel): string =>
@@ -69,6 +99,14 @@ const groupsPanel = (workforce: WorkforceModel, model: AuthPageModel): string =>
 const oidcPanel = (workforce: WorkforceModel, model: AuthPageModel): string =>
   `<section class="panel stacked" aria-labelledby="add-oidc-app-heading"><div class="panel-header"><div><h2 id="add-oidc-app-heading">Add an OpenID Connect app</h2><p>For SaaS, web and native apps that sign in with OpenID Connect. A client secret is shown once.</p></div></div><form class="inline-form" method="post" action="/api/auth/oidc-apps/create" data-auth-action>${csrfField(model.csrf)}${field('oidc-name', 'App name', '<input id="oidc-name" name="name" maxlength="120" required>')}${field('oidc-redirects', 'Redirect URIs (one per line)', '<textarea id="oidc-redirects" name="redirectUris" rows="2" required></textarea>')}${field('oidc-launch', 'App sign-in URL (optional)', '<input id="oidc-launch" name="launchUrl" type="url">')}${field('oidc-method', 'Client authentication', select('oidc-method', 'authMethod', asArray(workforce.oidcMethods).map(m => [m, m === 'none' ? 'none (public app, PKCE required)' : m])))}${field('oidc-jwks', 'Public keys (JWKS, for private_key_jwt)', '<textarea id="oidc-jwks" name="jwks" rows="2"></textarea>')}${field('oidc-subject', 'Subject', select('oidc-subject', 'subjectType', [['pairwise', 'Pairwise (different for each app)'], ['public', 'Public (the person ID)']]))}${field('oidc-logout', 'After sign-out redirect URIs (optional)', '<textarea id="oidc-logout" name="postLogoutRedirectUris" rows="2"></textarea>')}${field('oidc-front', 'Front-channel logout URI (optional)', '<input id="oidc-front" name="frontchannelLogoutUri" type="url">')}${field('oidc-back', 'Back-channel logout URI (optional)', '<input id="oidc-back" name="backchannelLogoutUri" type="url">')}${field('oidc-attributes', 'Extra claims (name=source; one per line)', '<textarea id="oidc-attributes" name="attributes" rows="2"></textarea>')}<label class="checkbox"><input type="checkbox" name="requirePkce" value="true"> Require PKCE</label><label class="checkbox"><input type="checkbox" name="legacyFlows" value="true"> Allow the implicit and hybrid flows (legacy apps only)</label><button type="submit">Add app</button></form></section>`
 
+const swaPanel = (model: AuthPageModel): string =>
+  `<section class="panel stacked" aria-labelledby="add-swa-app-heading"><div class="panel-header"><div><h2 id="add-swa-app-heading">Add a password-only app</h2><p>Enter the exact sign-in URL and CSS selectors for the username and password fields in the app’s sign-in form.</p></div></div><form class="inline-form" method="post" action="/api/auth/company-apps/swa/create" data-auth-action data-reload="true">${csrfField(model.csrf)}
+  ${field('swa-app-name', 'App name', '<input id="swa-app-name" name="name" maxlength="120" required>')}
+  ${field('swa-app-url', 'Exact sign-in URL', '<input id="swa-app-url" name="launchUrl" type="url" maxlength="2048" required>')}
+  ${field('swa-user-selector', 'Username field selector', '<input id="swa-user-selector" name="usernameSelector" maxlength="256" placeholder="#username" required>')}
+  ${field('swa-pass-selector', 'Password field selector', '<input id="swa-pass-selector" name="passwordSelector" maxlength="256" placeholder="#password" required>')}
+  <button type="submit">Add password-only app</button></form></section>`
+
 const eventsPanel = (model: AuthPageModel): string => {
   const events = model.events
   if (!events) return ''
@@ -85,12 +123,49 @@ export function renderCompanyApps(model: AuthPageModel): string {
   const workforce = model.workforce
   if (!workforce) return ''
   const apps = asArray(workforce.companyApps).filter(a => a.status === 'active')
-  return `<h2>Company apps</h2>${apps.length ? apps.map(app => appPanel(app, workforce, model)).join('') : emptyState('No company apps yet. Add one from the catalog, from its SAML metadata or as an OpenID Connect app.')}<div class="section-grid">${catalogPanel(workforce, model)}${addPanel(workforce, model)}</div><div class="section-grid">${oidcPanel(workforce, model)}${eventsPanel(model)}</div>${inlineHooksPanel(model)}<div class="section-grid">${groupsPanel(workforce, model)}${bookmarksPanel(workforce, model)}${providerPanel(workforce, model)}</div>`
+  return `<h2>Company apps</h2>${apps.length ? apps.map(app => appPanel(app, workforce, model)).join('') : emptyState('No company apps yet. Add an app below.')}<div class="section-grid">${catalogPanel(workforce, model)}${addPanel(workforce, model)}</div><div class="section-grid">${oidcPanel(workforce, model)}${eventsPanel(model)}</div>${swaPanel(model)}${inlineHooksPanel(model)}<div class="section-grid">${groupsPanel(workforce, model)}${bookmarksPanel(workforce, model)}${providerPanel(workforce, model)}</div>`
+}
+
+const swaCredentialForm = (app: LauncherApp, model: AuthPageModel): string => {
+  const id = escape(app.id)
+  return `<details><summary>${app.credentialSaved ? 'Replace saved sign-in' : 'Save app sign-in'}</summary>
+  <form class="stacked" method="post" action="/api/auth/launcher/swa/save" data-auth-action data-reload="true"><input type="hidden" name="appId" value="${id}">${csrfField(model.csrf)}
+  ${field(`swa-user-${id}`, 'App username', `<input id="swa-user-${id}" name="username" autocomplete="off" maxlength="1024" required>`)}
+  ${field(`swa-pass-${id}`, 'App password', `<input id="swa-pass-${id}" name="password" type="password" autocomplete="off" maxlength="4096" required>`)}
+  <button type="submit">Save sign-in</button></form></details>`
 }
 
 // Employees keep their own preferences; every open rechecks current access.
 export function renderLauncher(model: AuthPageModel): string {
   const apps = asArray(model.launcher)
-  const explanations: Record<string,string> = {'before-start':'Available from your authorized start time',ready:'Access ready',unassigned:'Not assigned. Request access below.',denied:'Access denied. Ask your administrator or request a review.',expired:'Temporary access expired. Request access again.',unprovisioned:'Your app account is not provisioned yet.', 'connector-blocked':'The provisioning connector needs administrator attention.'}
-  return `<section class="panel row-panel" aria-labelledby="launcher-heading" data-launcher><div class="panel-header"><div><h2 id="launcher-heading">Your apps</h2><p>Company apps and group bookmarks.</p></div></div><div class="field-grid">${field('launcher-search','Search your apps','<input id="launcher-search" type="search" data-launcher-search>')}${field('launcher-filter','Show apps','<select id="launcher-filter" data-launcher-filter><option value="all">All apps</option><option value="favorites">Favorites</option><option value="recent">Recently used</option></select>')}</div><div class="data-list">${apps.map(a => `<div class="data-row" data-launcher-tile data-name="${escape(a.name.toLowerCase())}" data-favorite="${a.favorite}" data-recent="${a.lastUsedAt??0}"><div><strong>${a.icon?`${escape(a.icon)} `:''}${escape(a.name)}</strong><p>${a.kind==='bookmark'?'Group bookmark · No credentials':`${escape(explanations[a.state]??a.state)}${a.role?` · Role: ${escape(a.role)}`:''}`}${a.availableFrom?` · Available from ${escape(new Date(a.availableFrom).toISOString())}`:''}${a.lastUsedAt?' · Recently opened':''}</p></div><div class="button-row">${a.state==='ready'||a.favorite?post('/api/auth/launcher/favorite',{id:a.id,favorite:String(!a.favorite)},a.favorite?'Remove favorite':'Add favorite',model.csrf):''}${a.launch?`<a class="secondary-button" href="/api/auth/launcher/open?id=${escape(a.id)}">Open</a>`:a.state==='ready'?'<span class="muted">Sign in from the app</span>':''}${a.requestable&&a.state!=='ready'?`<a href="#request-app-access" data-launcher-request="${escape(a.id)}">Request access</a>`:''}</div></div>`).join('')}</div><p data-launcher-empty${apps.length?' hidden':''}>No matching apps.</p>${model.requests?.policies.length ? '<a href="#request-app-access">Request another app</a>' : ''}</section>`
+  const language = model.displayLanguage ?? 'en'
+  const copy = displayCopy(language)
+  const states: Record<string, string> = {
+    'before-start': copy['before-start'], ready: copy.ready, unassigned: copy.unassigned,
+    denied: copy.denied, expired: copy.expired, unprovisioned: copy.unprovisioned,
+    'connector-blocked': copy['connector-blocked'],
+  }
+  const formatDate = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' })
+  const tiles = apps.map(app => {
+    const passwordApp = app.kind === 'swa'
+    const ready = app.state === 'ready'
+    const status = passwordApp && ready ? (app.credentialSaved ? copy.swaSaved : copy.swaNeedsPassword) : states[app.state] ?? app.state
+    const role = app.role ? copy.appRole.replace('{role}', () => `<bdi>${escape(app.role)}</bdi>`) : ''
+    const date = app.availableFrom ? new Date(app.availableFrom) : null
+    const availability = date ? copy.availableFrom.replace('{date}', () =>
+      `<time datetime="${date.toISOString()}"><bdi>${escape(formatDate.format(date))}</bdi></time>`) : ''
+    const details = app.kind === 'bookmark' ? copy.bookmark : [escape(status), role].filter(Boolean).join(' · ')
+    const description = [details, availability, app.lastUsedAt ? copy.recentlyOpened : ''].filter(Boolean).join(' · ')
+    const favorite = app.state === 'ready' || app.favorite
+      ? post('/api/auth/launcher/favorite', { id: app.id, favorite: String(!app.favorite) }, app.favorite ? copy.favoriteRemove : copy.favoriteAdd, model.csrf) : ''
+    const open = app.launch && (!passwordApp || app.credentialSaved) ? `<a class="secondary-button" href="/api/auth/launcher/open?id=${escape(app.id)}"${passwordApp ? ' target="_blank" rel="noopener noreferrer"' : ''}>${copy.open}</a>`
+      : ready && !passwordApp ? `<span class="muted">${copy.signInFromApp}</span>` : ''
+    const request = app.requestable && app.state !== 'ready'
+      ? `<a href="#request-app-access" data-launcher-request="${escape(app.id)}">${copy.requestAccess}</a>` : ''
+    return `<div class="data-row" data-launcher-tile data-name="${escape(app.name.toLowerCase())}" data-favorite="${app.favorite}" data-recent="${app.lastUsedAt ?? 0}"><div><strong><bdi>${app.icon ? `${escape(app.icon)} ` : ''}${escape(app.name)}</bdi></strong><p>${description}</p></div><div class="button-row">${passwordApp && ready ? swaCredentialForm(app, model) : ''}${favorite}${open}${request}</div></div>`
+  }).join('')
+  const chrome = apps.some(a => a.kind === 'swa' && a.state === 'ready') ? '<details><summary>Set up Chrome sign-in</summary><p>In Chrome, open <code>chrome://extensions</code>, enable Developer mode, choose Load unpacked, and select <code>extensions/chrome</code> from your Auth checkout. Select Auth sign-in in the toolbar and connect your Auth site. Keep this tab open. On the app’s sign-in page, select Fill and sign in in the extension.</p></details>' : ''
+  const filters = [['all', copy.allApps], ['favorites', copy.favorites], ['recent', copy.recent]]
+    .map(([value, label]) => `<option value="${value}">${label}</option>`).join('')
+  return `<section class="panel row-panel" ${languageAttributes(language)} aria-labelledby="launcher-heading" data-launcher data-action-copy="${clientCopy(language, [...actionCopy, 'launcher_access_unavailable'])}"><div class="panel-header"><div><h2 id="launcher-heading">${copy.launcherTitle}</h2><p>${copy.launcherDescription}</p></div></div>${chrome}<div class="field-grid">${field('launcher-search', copy.searchApps, '<input id="launcher-search" type="search" dir="auto" data-launcher-search>')}${field('launcher-filter', copy.showApps, `<select id="launcher-filter" data-launcher-filter>${filters}</select>`)}</div><div class="notice-panel" data-localized-status role="status" aria-live="polite"></div><div class="data-list">${tiles}</div><p data-launcher-empty${apps.length ? ' hidden' : ''}>${copy.noApps}</p>${model.requests?.policies.length ? `<a href="#request-app-access">${copy.requestAnother}</a>` : ''}</section>`
 }

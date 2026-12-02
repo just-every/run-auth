@@ -49,7 +49,7 @@ export function planChange(state,s,data,{newId=random()}={}) {
   const grant=state.grants.find(g=>g.id===data.grantId)??fail('role_grant_not_found',404);
   if(grant.revoked_at!==null)fail('role_grant_revoked',409);
   editableTarget(state,grant.person_id);
-  const role=state.roles.get(grant.role_id)??fail('role_not_found',404),scope=JSON.parse(grant.resources);
+  const role=state.activeGrants.find(g=>g.id===grant.id)?.role??state.roles.get(grant.role_id)??fail('role_not_found',404),scope=JSON.parse(grant.resources);
   if(!sponsorFor(state,role,scope))fail('role_grant_wider_than_holder',403);
   return {kind,grantId:grant.id,before:grant};
  }

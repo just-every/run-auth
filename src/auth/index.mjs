@@ -1,4 +1,12 @@
+import {trustedCountry} from './factors/country.mjs';
+import {clientNetworkAddress,networkZoneAction,NETWORK_ZONE_PATH} from './factors/network-zones.mjs';
+import {DEVICES,deviceAction,devicesRead} from './devices/routes.mjs';
+import {desktopConfiguration,desktopStart,desktopReturn,desktopComplete} from './federation/desktop.mjs';
+import {DESKTOP_PATH} from './federation/desktop-protocol.mjs';
 import {factorsRead,factorsAction} from './factors/routes.mjs';
+import {isSignInBrandingAction,publishedSignInBranding,signInBrandingAction} from './signin-branding.mjs';
+import {passwordSignInEnabled,passwordSignIn} from './factors/password.mjs';
+import {passwordRecovery,passwordRecoveryEmailConfirmed,passwordRecoveryEnabled} from './factors/passwords.mjs';
 import {requestPass,issuePass,revokePass,redeemPass,temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction,activationPage,activationError,activate} from './onboarding/index.mjs';
 import {AUTOMATIONS_READ,isAutomationAction,automationsRead,automationAction} from './automations/routes.mjs';
@@ -38,7 +46,7 @@ import {adminToken,isAdminServiceAction,adminServiceAction} from './admin-api/cr
 import {adminApi} from './admin-api/routes.mjs';
 import {isHookAction,hookAction,hookModel} from './hooks/index.mjs';
 import {isMappingAction,mappingAction} from './mapping/routes.mjs';
-import {AuthError,input,json,fail,requireSession,validateClientOrigin} from './core.mjs';
+import {AuthError,input,json,fail,requireSession,session,validateClientOrigin} from './core.mjs';
 import {requestEmail,confirmEmail,confirmationPage,confirmationError} from './email.mjs';
 import {registrationOptions,registrationVerify,authenticationOptions,authenticationVerify} from './passkeys.mjs';
 import {startRecovery,changeRecovery,redeemRecoveryToken} from './recovery.mjs';
@@ -59,9 +67,11 @@ import {rememberIssuer} from './links/grant-map.mjs';
 import {isTrustAction,trustAction} from './links/rer-trust.mjs';
 import {samlRoute,isSamlPath} from './saml/routes.mjs';
 import {isWorkforceAction,workforceAction,workforceRead,WORKFORCE_READS} from './workforce/routes.mjs';
+import {saveDisplayLanguage,signInLanguage} from './display-language.mjs';
 import {isProfileAction,profileAction,profileRead,PROFILE_READS} from './profiles/routes.mjs';
 import {isDirectoryAction,directoryAction,directoryRead,DIRECTORY_READS} from './workforce/people/routes.mjs';
 import {isEventsAction,eventsAction,eventsRead,EVENTS_READ} from './events/routes.mjs';
+import {isSshAction,sshAction,sshModel,SSH_READ} from './ssh/routes.mjs';
 export {stageSigningKey,retireSigningKey,ensureSigningKey} from './keys.mjs';
 export {maintainAuth} from './maintenance.mjs';
 export {installRecoveryToken} from './recovery.mjs';
@@ -93,11 +103,13 @@ function scopedRuntime(options) {
    if(path.startsWith('/api/auth/admin/v1'))return await adminApi(ctx,request);
    if(path==='/api/auth/preparer')return await preparer(ctx,request);
    if(request.method==='GET') {
+    if(path===DESKTOP_PATH+'/return')return desktopReturn(ctx);
     if(path==='/api/auth/temporary-passes')return json(await temporaryPassesModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/onboarding'){await requireSession(ctx,request,true);return json(await onboardingModel(ctx));}
     if(path===AUTOMATIONS_READ)return await automationsRead(ctx,request);
     if(path==='/api/auth/abuse')return await abuseRead(ctx,request);
     if(path==='/api/auth/audit')return json(await auditPage(ctx,await requireSession(ctx,request),request));
+    if(path===SSH_READ)return json(await sshModel(ctx,await requireSession(ctx,request)));
     if(path==='/api/auth/audit/export')return json(await auditPage(ctx,await requireSession(ctx,request),request,{exporting:true}),200,{'content-disposition':'attachment; filename="auth-activity.json"'});
     if(path===DIRECTORY_SOURCES)return await directorySourceRead(ctx,request);
     if(path===FEDERATION_READ)return await federationRead(ctx,request);
@@ -120,6 +132,7 @@ function scopedRuntime(options) {
     if(path===FOLLOWUP_READ)return await followupRead(ctx,request);
     if(ERASURE_READS.includes(path))return await erasureRead(ctx,request,path);
     if(ROLE_READS.includes(path))return await roleRead(ctx,request,path);
+    if(path===DEVICES)return await devicesRead(ctx,request);
     if(path==='/api/auth/factors')return await factorsRead(ctx,request);
     if(path==='/api/auth/refresh')return json(await refreshInventory(ctx,request));
     if(path==='/api/auth/resource-apis')return await grantRead(ctx,request,path);
@@ -153,6 +166,13 @@ function scopedRuntime(options) {
     }
     if(['/receipt','/receipt-key','/receipt-revoke'].some(suffix=>path===PAIRS_PREFIX+suffix)&&url.search)fail('receipt_body_required',400);
     const data=await input(ctx,request);
+    if(path===NETWORK_ZONE_PATH+'/preview'||path===NETWORK_ZONE_PATH+'/publish')return await networkZoneAction(ctx,request,data,path.endsWith('/publish'));
+    if(path.startsWith(DEVICES+'/'))return await deviceAction(ctx,request,path.slice(DEVICES.length),data);
+    if(path==='/auth/identity/password/sign-in')return await passwordSignIn(ctx,request,data);
+    if(path==='/auth/identity/password/options')return await passwordRecovery(ctx,request,'options',data);
+    if(path==='/auth/identity/password/verify')return await passwordRecovery(ctx,request,'verify',data);
+    if(path===DESKTOP_PATH+'/start')return await desktopStart(ctx,request,data);
+    if(path===DESKTOP_PATH+'/complete')return await desktopComplete(ctx,request,data);
     if(path.startsWith('/api/auth/factors/'))return await factorsAction(ctx,request,path.slice('/api/auth/factors'.length),data);
     if(path==='/api/auth/abuse/configure')return await configureAbuse(ctx,request,data);
     if(isDirectorySourceAction(path.slice('/api/auth'.length)))return await directorySourceAction(ctx,request,path.slice('/api/auth'.length),data);
@@ -173,6 +193,7 @@ function scopedRuntime(options) {
     if(path==='/api/auth/temporary-passes/issue')return await issuePass(ctx,request,data);
     if(path==='/api/auth/temporary-passes/revoke')return await revokePass(ctx,request,data);
     if(path==='/auth/identity/email/request')return await requestEmail(ctx,request,data);
+    if(path==='/auth/identity/password')return await passwordSignIn(ctx,request,data);
     if(path==='/auth/identity/email/confirm')return await confirmEmail(ctx,request,{...data,token:data.token||url.searchParams.get('token')});
     const passkeyPath=path.replace('/auth/identity/passkeys/','/auth/passkeys/');
     if(passkeyPath==='/auth/passkeys/register/options')return await registrationOptions(ctx,request);
@@ -181,6 +202,7 @@ function scopedRuntime(options) {
     if(passkeyPath==='/auth/passkeys/authenticate/verify')return await authenticationVerify(ctx,request,data);
     if(path.startsWith('/api/auth/')) {
      const action=path.slice('/api/auth'.length);
+     if(isSshAction(action))return await sshAction(ctx,request,action,data);
      if(action.startsWith('/onboarding/'))return await onboardingAction(ctx,request,action,data);
      if(isRefreshAction(action))return await refreshAction(ctx,request,action,data);
      if(isDecisionAction(action))return await decisionAction(ctx,request,action,data);
@@ -193,6 +215,7 @@ function scopedRuntime(options) {
      if(isRoleAction(action))return await roleAction(ctx,request,action,data);
      if(isGrantAction(action))return await grantAction(ctx,request,action,data);
      if(isTenancyAction(action)){const response=await tenancyAction(ctx,request,action,data);if(['/organizations/invite','/organizations/cancel-invitation'].includes(action))await syncObligations(ctx);return response;}
+     if(isSignInBrandingAction(action))return await signInBrandingAction(ctx,request,action,data);
      if(['/recovery/start','/recovery/request'].includes(action))return await startRecovery(ctx,request);
      if(['/recovery/cancel','/recovery/approve','/recovery/complete'].includes(action))return await changeRecovery(ctx,request,data,action.split('/').at(-1));
      if(action==='/recovery/case-attest')return await attestCase(ctx,request,data);
@@ -205,6 +228,7 @@ function scopedRuntime(options) {
      if(action==='/signout-everywhere')return await signOutEverywhere(ctx,request);
      if(isAppAction(action))return await appAction(ctx,request,action,data);
      if(isTrustAction(action))return await trustAction(ctx,request,action,data);
+     if(action==='/profile/display-language')return await saveDisplayLanguage(ctx,request,data);
      if(isProfileAction(action))return await profileAction(ctx,request,action,data,{upstreams});
      if(isHrFeedAction(action))return await hrFeedAction(ctx,request,action,data);
      if(isDirectoryAction(action))return await directoryAction(ctx,request,action,data,{notify:sendInvitation});
@@ -220,7 +244,7 @@ function scopedRuntime(options) {
   } catch(error) {
    if(!(error instanceof AuthError))throw error;
    if(path==='/auth/identity/onboarding'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return activationError(error);
-   if(path==='/auth/identity/email/confirm'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return confirmationError(ctx,error);
+   if(path==='/auth/identity/email/confirm'&&(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return await confirmationError(ctx,request,error);
    if(error.message==='email_rate_limited')return json({error:error.message,retryAfter:error.retryAfter,message:`Too many email confirmation requests. Try again in ${Math.ceil(error.retryAfter/60)} minute${error.retryAfter<=60?'':'s'}. Your current email confirmation is not extended.`},429,{'retry-after':String(error.retryAfter)});
    if(error.message==='email_delivery_failed')return json({error:error.message,message:'Auth could not send your confirmation email. Try again later or contact your administrator. Your current email confirmation is not extended.'},503);
    if(path==='/oidc/authorize'||path==='/oidc/authorize/resume'||path===END_SESSION)return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Auth request could not continue</title><h1>Auth request could not continue</h1><p>${error.message==='hook_timeout'?'An inline sign-in hook timed out. Try signing in again.':error.message==='hook_refused'?'Your employer’s inline hook refused sign-in.':'Check the app and its sign-in address.'}</p></html>`,{status:error.status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
@@ -238,10 +262,18 @@ export function createAuthRuntime(options) {
  if(options.mail&&options.mailProvider!=='none')root.mail=(message,store)=>sendDelivery({...root,db:store?.db??root.db},message,prepared=>options.mail(prepared,store));
  const select=async request=>{
   const selected=organizationRequest(request),id=options.organizationId??selected.id;
-  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request)}};
+  return {request:selected.request,ctx:{...await organizationContext(root,id),abuseSource:trustedSource(root,request),requestCountry:trustedCountry(root,request),clientNetworkAddress:clientNetworkAddress(root,request)}};
  };
  return {context:root,
+  async passwordSignInEnabled(){return passwordSignInEnabled(await organizationContext(root,options.organizationId??'root'));},
+  desktopConnectorOrigin(){return desktopConfiguration({...root,organizationId:options.organizationId??'root'})?.connectorOrigin??null;},
   async upstreamProviders(){return scopedRuntime(await organizationContext(root,options.organizationId??'root')).upstreamProviders();},
+  async signInBranding(request){return publishedSignInBranding((await select(request)).ctx);},
+  async signInLanguage(request){const selected=await select(request);return signInLanguage(await resolveProviders(selected.ctx),selected.request);},
+  async passwordEntry(request,recovery){
+   const selected=await select(request),enabled=await passwordRecoveryEnabled(selected.ctx);
+   return {enabled,emailConfirmed:enabled&&recovery&&passwordRecoveryEmailConfirmed(selected.ctx,await session(selected.ctx,selected.request))};
+  },
   async model(request,page){const selected=await select(request);return scopedRuntime(selected.ctx).model(selected.request,page);},
   async fetch(request){return organizationError(async()=>{if(new URL(request.url).origin!==root.origin)fail('wrong_issuer',400);const selected=await select(request);const response=await scopedRuntime(selected.ctx).fetch(selected.request);return organizationResponse(selected.ctx,await refreshCors(selected.ctx,selected.request,response));});},
  };

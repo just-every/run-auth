@@ -1,4 +1,9 @@
+import {devicesModel} from './devices/routes.mjs';
+import {brandingFor} from './branding.mjs';
+import {escapeHtml} from '../modules/operator-auth/http.mjs';
 import {factorsModel} from './factors/routes.mjs';
+import {signInBrandingModel} from './signin-branding.mjs';
+import {passwordAccountModel,passwordGroupsModel} from './factors/password-groups.mjs';
 import {temporaryPassesModel} from './temporary-passes/index.mjs';
 import {onboardingModel,onboardingAction} from './onboarding/index.mjs';
 import {automationsModel} from './automations/routes.mjs';
@@ -16,7 +21,7 @@ import {reviewsModel} from './reviews/routes.mjs';
 import {retentionRead} from './retention/index.mjs';
 import {syncObligations} from './obligations/sources.mjs';
 import {followupRead} from './obligations/routes.mjs';
-import {roleModel,roleRead} from './roles/index.mjs';
+import {roleModel,roleRead,sessionResetAccess} from './roles/index.mjs';
 import {delegationInventory,delegationConsentView} from './agents/delegation/index.mjs';
 import {requireAccountRank} from './ranks.mjs';
 import {ownerState,SCOPE_PERMISSIONS} from './admin-api/scoped-authority.mjs';
@@ -39,9 +44,11 @@ import {workforceModel} from './workforce/routes.mjs';
 import {directoryModel} from './workforce/people/model.mjs';
 import {profileModel} from './profiles/routes.mjs';
 import {launcher} from './workforce/directory.mjs';
+import {browserLanguage,savedDisplayLanguage} from './display-language.mjs';
 import {emit,personSubject} from './events/store.mjs';
 import {eventsModel} from './events/routes.mjs';
 import {rerTrustModel} from './links/rer-trust.mjs';
+import {sshModel} from './ssh/routes.mjs';
 export async function model(ctx,request,page='account') {
  const s=await session(ctx,request);if(!s)return {page,issuer:ctx.origin,user:null,me:null,isAdmin:false};
  const amr=JSON.parse(s.amr),isAdmin=['owner','admin'].includes(s.role)&&amr.includes('hwk');
@@ -51,7 +58,7 @@ export async function model(ctx,request,page='account') {
   all(ctx,'SELECT id,recovery_id,message,created_at FROM auth_notices WHERE session_id=? ORDER BY created_at DESC',s.id),
   all(ctx,isAdmin?'SELECT r.*,p.email FROM auth_recoveries r JOIN oa_operators p ON p.id=r.person_id WHERE r.cancelled_at IS NULL AND r.completed_at IS NULL':'SELECT * FROM auth_recoveries WHERE person_id=? AND cancelled_at IS NULL AND completed_at IS NULL',...(isAdmin?[]:[s.person_id])),
  ]);
- const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
+ const result={page,issuer:ctx.origin,user,me:{...user,admin:isAdmin,method:amr.includes('hwk')?'passkey':amr.includes('pwd')?'password':amr.includes('kerberos')?'kerberos':'email'},isAdmin,localEmailConfirmed:freshLocalEmail(ctx,s),csrf:'',methods,passkeys:methods,notices,recoveries,people:[],domains:[],domainRules:[],policyProviders:[],apps:[],activity:[],unavailableActions:[],notice:null};
  if(isAdmin) {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([
@@ -86,12 +93,35 @@ export async function model(ctx,request,page='account') {
  }
  if(page==='account'||page==='activity'&&isAdmin){result.decisions=await decisionsModel(ctx,s);result.reviews=await reviewsModel(ctx,s);result.requests={...await (await requestsRead(ctx,request)).json(),canManage:isAdmin,meId:s.person_id,people:isAdmin?result.people:[],adminApps:isAdmin?await all(ctx,'SELECT id,name FROM auth_apps WHERE disabled_at IS NULL'):[]};}
  if(page==='activity'&&isAdmin)result.retention=await (await retentionRead(ctx,request,'/api/auth/retention')).json();
- if(page==='methods')result.factors=await factorsModel(ctx,s);
- if(page==='methods'&&result.isAdmin){result.delivery=await deliveryModel(ctx);result.abuse=await abuseModel(ctx);}
+ if(page==='methods'){
+  result.factors=await factorsModel(ctx,s);
+  result.devices=await devicesModel(ctx,s);
+  const params=new URL(request.url).searchParams;
+  result.deviceTrustRequired=params.get('deviceTrust')==='required';
+  const next=params.get('continueApp');
+  if(result.deviceTrustRequired&&next&&/^\/oidc\/authorize\/resume\?transaction=[A-Za-z0-9_-]+$/.test(next))result.deviceTrustContinue=next;
+ }
+ if(page==='ssh')result.ssh=await sshModel(ctx,s);
+ if(page==='methods'&&result.isAdmin){
+  result.delivery=await deliveryModel(ctx);
+  result.abuse=await abuseModel(ctx);
+  result.passwordGroups=await passwordGroupsModel(ctx);
+  result.signInBranding=await signInBrandingModel(ctx);
+ }
  if(page==='account'||page==='activity')result.notifications=await notificationsModel(ctx,request);
  if(page==='account')result.followup=await (await followupRead(ctx,request)).json();
  if(page==='account'&&amr.includes('hwk'))result.temporaryPasses=await temporaryPassesModel(ctx,s);
  if(['account','people','roles'].includes(page))result.recoveryCases=await recoveryCasesModel(ctx,s);
+ if(page==='people'||!isAdmin&&/^\/app(?:\/|$)/.test(new URL(request.url).pathname)) {
+  const access=await sessionResetAccess(ctx,s,page==='people');
+  result.canManagePeopleSessions=Boolean(access);
+  if(page==='people'&&access) {
+   if(isAdmin) {
+    const eligible=new Set(access.people.filter(p=>p.canEndSessions).map(p=>p.id));
+    result.people=result.people.map(p=>({...p,canEndSessions:eligible.has(p.id)}));
+   } else result.people=access.people;
+  }
+ }
  if(page==='roles') {
   try { result.roles=await roleModel(ctx,s); }
   catch(error) {if(!(error instanceof AuthError)||error.status!==403)throw error;result.roleError=error.message;}
@@ -108,7 +138,11 @@ export async function model(ctx,request,page='account') {
  if(page==='erasure'&&s.role==='owner'&&isAdmin)result.erasure=await erasureModel(ctx,request);
  result.organizations=await tenancyModel(ctx,request,s);
  result.launcher=await launcher(ctx,s.person_id);
- if(page==='account'){result.profile=await profileModel(ctx,s);result.refresh=await refreshInventory(ctx,request,s);}
+ if(page==='account'){
+  result.displayLanguage=await savedDisplayLanguage(ctx,s.person_id)??browserLanguage(ctx,request);
+  result.password=await passwordAccountModel(ctx,s);
+  result.profile=await profileModel(ctx,s);result.refresh=await refreshInventory(ctx,request,s);
+ }
  if(page==='account'||page==='agents') {
   result.delegations=await (await delegationInventory(ctx,request)).json();
   const selected=new URL(request.url).searchParams.get('delegation');
@@ -120,7 +154,8 @@ export async function model(ctx,request,page='account') {
 // The one invitation message, from People and from move-in alike.
 export async function sendInvitation(ctx,address) {
  await syncObligations(ctx);
- if(ctx.mail)await ctx.mail({to:address,subject:'You are invited to Auth',text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:'<p>You are invited to Auth. Sign in with your email address to accept.</p>'});
+ const branding=brandingFor(ctx.organizationId);
+ if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
 const ADMIN_ACTIONS=['/people/invite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
 const OWNER_ACTIONS=['/people/role','/keys/stage','/keys/retire'];

@@ -46,7 +46,7 @@ function factorRace(db,sql) {
  }});
 }
 // Interrupt a real transaction boundary, rather than fabricating a queue row.
-function roleNoticeFault(db,point) {
+function batchFault(db,point) {
  let batches=0;
  return new Proxy(db,{get(target,key){
   if(key==='batch')return async statements=>{
@@ -54,6 +54,7 @@ function roleNoticeFault(db,point) {
    if(point==='after_delivery'&&batches===3)throw new Error('synthetic_notice_outcome_interrupted');
    const result=await target.batch(statements);
    if(point==='after_grant'&&batches===1)throw new Error('synthetic_role_commit_interrupted');
+   if(point==='after_termination'&&batches===1)throw new Error('synthetic_termination_commit_interrupted');
    return result;
   };
   const value=target[key];return typeof value==='function'?value.bind(target):value;
@@ -61,7 +62,7 @@ function roleNoticeFault(db,point) {
 }
 export default {async fetch(request,env,execution) {
  const envelope=await request.json(),background=[];
- const runtime=createAuthRuntime({trustedSource:envelope.sourceIdentity?()=>envelope.sourceIdentity:undefined,mailProvider:envelope.mailProvider,sendgridWebhookKey:envelope.sendgridWebhookKey,db:envelope.roleNoticeFault?roleNoticeFault(env.DB,envelope.roleNoticeFault):envelope.factorRace?factorRace(env.DB,envelope.factorRace):envelope.onboardingRace?onboardingRace(env.DB,envelope.onboardingRace):envelope.expireAbuseProof?expireAbuseProof(env.DB,envelope.expireAbuseProof):envelope.barrier?atBarrier(env.DB,envelope.barrier):env.DB,agentModelKey:envelope.agentModelEdge?'synthetic-auth-1':undefined,agentModelFetch:envelope.agentModelEdge?(_uri,init)=>fetch(envelope.agentModelEdge,init):undefined,notificationSlackWebhook:envelope.notificationSlackWebhook,notificationFetch:envelope.notificationEdge?(_uri,init)=>fetch(envelope.notificationEdge,init):undefined,dnsFetch:envelope.dnsEdge?(uri,init)=>fetch(envelope.dnsEdge+'?'+new URL(uri).searchParams,init):undefined,origin:envelope.origin||'https://auth.example.com',secret:'1a'.repeat(32),local:envelope.local||false,allowDevSession:envelope.allowDevSession===true?()=>true:undefined,now:()=>envelope.now,waitUntil:work=>{background.push(work);execution.waitUntil(work);},federationResolve:async()=>['93.184.216.34'],upstreamProviders:envelope.upstreamProviders,upstreamFetch:async uri=>{const u=new URL(uri),up=envelope.upstreams?.[u.origin]??envelope.upstream;return Response.json(u.pathname.endsWith('openid-configuration')?up.discovery:u.pathname.endsWith('/keys')?up.jwks:up.tokens);},
+ const runtime=createAuthRuntime({trustedSource:envelope.sourceIdentity?()=>envelope.sourceIdentity:undefined,mailProvider:envelope.mailProvider,sendgridWebhookKey:envelope.sendgridWebhookKey,db:envelope.offboardingFault?batchFault(env.DB,'after_termination'):envelope.roleNoticeFault?batchFault(env.DB,envelope.roleNoticeFault):envelope.factorRace?factorRace(env.DB,envelope.factorRace):envelope.onboardingRace?onboardingRace(env.DB,envelope.onboardingRace):envelope.expireAbuseProof?expireAbuseProof(env.DB,envelope.expireAbuseProof):envelope.barrier?atBarrier(env.DB,envelope.barrier):env.DB,agentModelKey:envelope.agentModelEdge?'synthetic-auth-1':undefined,agentModelFetch:envelope.agentModelEdge?(_uri,init)=>fetch(envelope.agentModelEdge,init):undefined,notificationSlackWebhook:envelope.notificationSlackWebhook,notificationFetch:envelope.notificationEdge?(_uri,init)=>fetch(envelope.notificationEdge,init):undefined,dnsFetch:envelope.dnsEdge?(uri,init)=>fetch(envelope.dnsEdge+'?'+new URL(uri).searchParams,init):undefined,origin:envelope.origin||'https://auth.example.com',secret:'1a'.repeat(32),local:envelope.local||false,allowDevSession:envelope.allowDevSession===true?()=>true:undefined,now:()=>envelope.now,waitUntil:work=>{background.push(work);execution.waitUntil(work);},federationResolve:async()=>['93.184.216.34'],desktopSso:envelope.desktopSso,upstreamProviders:envelope.upstreamProviders,upstreamFetch:async uri=>{const u=new URL(uri),up=envelope.upstreams?.[u.origin]??envelope.upstream;return Response.json(u.pathname.endsWith('openid-configuration')?up.discovery:u.pathname.endsWith('/keys')?up.jwks:up.tokens);},
   // Company apps are the network edge: their public hosts are served by the test's own servers.
   connectorFetch:async(uri,init)=>{
    const url=new URL(uri);
@@ -74,7 +75,7 @@ export default {async fetch(request,env,execution) {
  if(envelope.action==='retire'){await retireSigningKey(runtime.context,envelope.kid);return Response.json({ok:true});}
  if(envelope.action==='recovery-token'){await installRecoveryToken(env.DB,envelope.token,envelope.now);return Response.json({ok:true});}
  if(envelope.action==='signed-token')return Response.json({token:await signedToken(runtime.context,envelope.claims,envelope.options,envelope.tokenIssuer)});
- const response=await runtime.fetch(new Request(new URL(envelope.path,runtime.context.origin),{method:envelope.method,headers:envelope.headers,body:envelope.body})) || new Response(null,{status:404});
+ const response=await runtime.fetch(new Request(new URL(envelope.path,runtime.context.origin),{method:envelope.method,headers:envelope.headers,body:envelope.body,...(envelope.edgeCountry||envelope.edgeAddressVerified?{cf:{...(envelope.edgeCountry?{country:envelope.edgeCountry}:{}),...(envelope.edgeAddressVerified?{colo:'TEST'}:{})}}:{})})) || new Response(null,{status:404});
  // Tests observe finished deliveries unless one asks to time the response alone.
  if(!envelope.detached)await Promise.allSettled(background);
  return response;

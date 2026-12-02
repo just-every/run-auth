@@ -1,6 +1,7 @@
 import {deliveryBrowser} from './helpers/delivery-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import {mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -15,9 +16,8 @@ async function successfulAction(page,path,button,status=200) {
  const navigation=page.waitForNavigation({waitUntil:'domcontentloaded'});
  await button.click();
  const answer=await response;
- assert.equal(answer.status(),status,await answer.text());
+ if(answer.status()!==status)assert.equal(answer.status(),status,await answer.text());
  await navigation;
- return answer;
 }
 
 async function ownerSetup(app,page) {
@@ -108,8 +108,11 @@ test('security settings: prove and revoke employer ownership, preview affected w
  const invited=await context.request.post(app.origin+'/api/auth/people/invite',{headers:{origin:app.origin},data:{name:'Erin Park',email:employee}});
  assert.equal(invited.status(),201,await invited.text());
  await ownership().getByLabel('Employer domain',{exact:true}).fill(domain);
- const challenge=await successfulAction(page,'/api/auth/domains/challenge',ownership().getByRole('button',{name:'Start ownership challenge'}),201);
- const model=await challenge.json();
+ await successfulAction(page,'/api/auth/domains/challenge',ownership().getByRole('button',{name:'Start ownership challenge'}),201);
+ const response=await context.request.get(app.origin+'/api/auth/domains');
+ assert.equal(response.status(),200);
+ const model=(await response.json()).domains.find(entry=>entry.domain===domain);
+ assert.ok(model,'the ownership challenge is stored');
  await page.screenshot({path:join(directory,'security-challenge-created.png'),fullPage:true});
  assert.equal(await card().count(),1,await ownership().innerText());
  const label=await card().getByLabel('TXT name',{exact:true}).inputValue(),value=await card().getByLabel('TXT value',{exact:true}).inputValue();
@@ -295,4 +298,220 @@ test('attack protection settings persist, explain refusal and preserve proved re
 });
 
 import {factorsJourney} from './helpers/factors-journey.mjs';
-test('native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation',factorsJourney);
+test("Hosted sign-in settings verify factors, country step-up, branding and published password rules",async t=>{
+ t.diagnostic("native multifactor settings enroll TOTP, publish app assurance and end sessions on factor loss or code rotation");
+ await factorsJourney(t);
+ t.diagnostic("new-country settings persist and an unavailable country prompts for a passkey before the OIDC callback");
+ await checkCountryInBrowser(t);
+ t.diagnostic("employer sign-in branding stays private until published and rolls back within its employer");
+ await checkBrandingInBrowser(t);
+ t.diagnostic("password policies preview and publish from Sign-in methods and enable employee web sign-in");
+ await checkPasswordPolicyInBrowser(t);
+});
+
+async function checkCountryInBrowser(t) {
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:900}}),page=await context.newPage(),cdp=await context.newCDPSession(page);
+ await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await ownerSetup(app,page);
+ const settings=page.getByRole('region',{name:'New-country passkey check'});
+ await expect(settings.getByLabel('New country',{exact:true})).toHaveValue('off');
+ await settings.getByLabel('New country',{exact:true}).selectOption('passkey');
+ await settings.getByLabel('Country unavailable',{exact:true}).selectOption('passkey');
+ await successfulAction(page,'/api/auth/factors/country-policy',settings.getByRole('button',{name:'Save country rule'}));
+ await expect(settings.getByLabel('New country',{exact:true})).toHaveValue('passkey');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+
+ const rp=createServer((_request,response)=>{
+  response.writeHead(200,{'content-type':'text/html'});response.end('<!doctype html><title>Expenses</title><p>Signed in</p>');
+ });
+ await new Promise(resolve=>rp.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>rp.close(resolve)));
+ const redirect=`http://127.0.0.1:${rp.address().port}/callback`;
+ const post=(path,data)=>context.request.post(app.origin+'/api/auth/'+path,{headers:{origin:app.origin},data});
+ const registered=await post('oidc-apps/create',{name:'Expenses',authMethod:'client_secret_basic',redirectUris:redirect});assert.equal(registered.status(),201,await registered.text());
+ const client=await registered.json();
+ const people=await (await context.request.get(app.origin+'/api/auth/people')).json();
+ const owner=people.find(person=>person.email===app.vars.OWNER_EMAIL);
+ assert.equal((await post('company-apps/assign',{appId:client.id,principalType:'person',principalId:owner.id,role:'member'})).status(),200);
+ const authQuery=new URLSearchParams({client_id:client.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',state:'country-browser'});
+ await page.goto(app.origin+'/oidc/authorize?'+authQuery);
+ await expect(page.getByRole('heading',{name:'Confirm with a passkey'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Email me a sign-in link'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Continue with a passkey'}).click();
+ await page.waitForURL(redirect+'*');
+ const callback=new URL(page.url());assert.ok(callback.searchParams.get('code'));assert.equal(callback.searchParams.get('state'),'country-browser');
+ await page.goto(app.origin+'/app/activity?event=oidc_country_decision');
+ await expect(page.getByRole('region',{name:'Activity table'}).getByText(/passkey verified/i)).toBeVisible();
+}
+
+async function checkBrandingInBrowser(t) {
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ const admin=await browser.newContext(),page=await admin.newPage(),cdp=await admin.newCDPSession(page);
+ await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ await ownerSetup(app,page);
+
+ const publicBrowser=await browser.newContext();
+ const publicPage=await publicBrowser.newPage();
+ const post=(context,path,data)=>context.request.post(app.origin+path,{headers:{origin:app.origin},data});
+ const created=await post(admin,'/api/auth/organizations/create',{name:'Northwind employer'});
+ assert.equal(created.status(),201);
+ const {id}=await created.json(),prefix='/org/'+id;
+ const other=await post(admin,'/api/auth/organizations/create',{name:'Fabrikam employer'});
+ assert.equal(other.status(),201);
+ const otherPrefix='/org/'+(await other.json()).id;
+ const actionPath=(scope,action)=>scope+'/api/auth/signin-branding/'+action;
+ const panel=page.getByRole('region',{name:'Sign-in branding'});
+ const preview=panel.getByRole('region',{name:'Private preview'});
+ const showPreview=async(scope,name,welcome)=>{
+  await panel.getByLabel('Employer name',{exact:true}).fill(name);
+  await panel.getByLabel('Welcome message (optional)',{exact:true}).fill(welcome);
+  await successfulAction(page,actionPath(scope,'preview'),panel.getByRole('button',{name:'Preview changes'}));
+  await expect(preview).toContainText('Sign in to '+name);
+  await expect(preview).toContainText(welcome);
+ };
+ const publish=scope=>successfulAction(page,actionPath(scope,'publish'),preview.getByRole('button',{name:'Publish preview'}));
+ const signedOut=async(scope,name,welcome,hidden)=>{
+  await publicPage.goto(app.origin+scope+'/signin');
+  await expect(publicPage.getByRole('heading',{level:1})).toHaveText('Sign in to '+name);
+  if(welcome)await expect(publicPage.getByText(welcome,{exact:true})).toBeVisible();
+  else await expect(publicPage.locator('.signin-welcome')).toHaveCount(0);
+  if(hidden)assert.ok(!(await publicPage.content()).includes(hidden));
+  await expect(publicPage.getByRole('button',{name:'Email me a sign-in link'})).toBeEnabled();
+ };
+
+ await showPreview('','Contoso','Welcome to the Contoso team.');
+ await publish('');
+ assert.equal((await post(admin,actionPath(prefix,'preview'),{revision:'',name:'Contoso',welcome:'Foreign write'})).status(),401);
+ await signedOut(prefix,'Auth');
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+
+ await page.goto(app.origin+prefix+'/signin?returnTo=%2Fapp%2Fmethods');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);
+ const requested=page.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+ await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ assert.equal((await requested).status(),202);
+ await page.goto((await app.link(prefix)).href);
+ await page.getByRole('button',{name:'Continue to Auth'}).click();
+ await expect(page).toHaveURL(app.origin+prefix+'/app/methods');
+ await expect(panel).toHaveCount(0);
+ assert.equal((await post(admin,actionPath(prefix,'preview'),{revision:'',name:'Northwind',welcome:'Email only'})).status(),403);
+ await successfulAction(page,prefix+'/auth/identity/passkeys/register/verify',page.getByRole('button',{name:'Register a passkey'}));
+
+ await showPreview(prefix,'Northwind','Welcome to Northwind.');
+ await publish(prefix);
+ await signedOut(prefix,'Northwind','Welcome to Northwind.');
+ const reviewedRevision=await panel.locator('input[name="revision"]').first().inputValue();
+ const newName='Northwind & Partners';
+ const newWelcome='Welcome, <Northwind> colleagues.';
+ await showPreview(prefix,newName,newWelcome);
+ await signedOut(prefix,'Northwind','Welcome to Northwind.','Northwind &amp; Partners');
+ const privatePage=await publicBrowser.request.get(app.origin+prefix+'/app/methods',{maxRedirects:0});
+ assert.equal(privatePage.status(),303);
+ assert.ok(!(await privatePage.text()).includes(newName));
+ assert.equal((await post(publicBrowser,actionPath(prefix,'publish'),{revision:reviewedRevision})).status(),401);
+ assert.equal((await post(admin,actionPath(prefix,'publish'),{revision:reviewedRevision})).status(),409);
+ await publish(prefix);
+ await expect(preview).toHaveCount(0);
+ await publicPage.setViewportSize({width:390,height:850});
+ await signedOut(prefix,newName,newWelcome);
+ assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await signedOut(otherPrefix,'Auth');
+ const nested=await publicBrowser.request.get(app.origin+otherPrefix+prefix+'/signin');
+ assert.equal(nested.status(),404);
+ assert.ok(!(await nested.text()).includes(newName));
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+
+ page.once('dialog',dialog=>dialog.accept());
+ await successfulAction(page,actionPath(prefix,'rollback'),panel.getByRole('button',{name:'Roll back branding'}));
+ await signedOut(prefix,'Northwind','Welcome to Northwind.','Northwind &amp; Partners');
+ await signedOut('','Contoso','Welcome to the Contoso team.');
+}
+
+async function checkPasswordPolicyInBrowser(t) {
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic'],executablePath:process.env.AUTH_CHROMIUM||undefined});
+ t.after(()=>browser.close());
+ async function openBrowser(width) {
+  const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
+  const cdp=await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  return {context,page};
+ }
+ const owner=await openBrowser(390),worker=await openBrowser(390);
+ await worker.page.goto(app.origin+'/signin');
+ await expect(worker.page.getByText('Use a password',{exact:true})).toHaveCount(0);
+ await ownerSetup(app,owner.page);
+ const email='casey@example.test';
+ async function post(browser,path,data,status=200) {
+  const response=await browser.context.request.post(app.origin+path,{headers:{origin:app.origin},data});
+  assert.equal(response.status(),status,await response.text());
+  return response.json();
+ }
+ await post(owner,'/api/auth/people/invite',{name:'Casey Worker',email},201);
+ await post(worker,'/auth/identity/email/request',{email},202);
+ await post(worker,'/auth/identity/email/confirm',{token:(await app.link()).searchParams.get('token')});
+ await worker.page.goto(app.origin+'/app/methods');
+ await successfulAction(worker.page,'/auth/identity/passkeys/register/verify',worker.page.getByRole('button',{name:'Register a passkey'}));
+ for(const name of ['Engineering','Support']) {
+  const group=await post(owner,'/api/auth/groups/create',{name},201);
+  await post(owner,'/api/auth/groups/add',{groupId:group.id,email});
+ }
+ await owner.page.reload();
+ const panel=owner.page.getByRole('region',{name:'Password policies'});
+ const publish=panel.getByRole('button',{name:'Publish password policies'});
+ await expect(publish).toBeDisabled();
+ await panel.getByLabel('Enable employee password sign-in').check();
+ for(const [index,name] of ['Engineering','Support'].entries()) {
+  await panel.getByRole('button',{name:'Add group policy'}).click();
+  await panel.getByRole('group',{name:'Priority '+(index+1)}).getByLabel('Group',{exact:true}).selectOption({label:name});
+ }
+ const preview=panel.getByRole('button',{name:'Preview affected employees'});
+ await preview.click();
+ await expect(panel.getByText('Engineering (priority 1)',{exact:true})).toBeVisible();
+ await panel.getByRole('group',{name:'Priority 2'}).getByRole('button',{name:'Move up'}).click();
+ await expect(publish).toBeDisabled();
+ const first=panel.getByRole('group',{name:'Priority 1'});
+ await first.getByLabel('Minimum length').fill('16');
+ await first.getByLabel('Symbol required').check();
+ await first.getByLabel('Failed attempts before lockout').fill('1');
+ await preview.click();
+ await expect(panel.getByText('Support (priority 1)',{exact:true})).toBeVisible();
+ await expect(panel.getByText(email,{exact:true})).toBeVisible();
+ assert.ok(await owner.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'policy editor fits a 390px viewport');
+ await successfulAction(owner.page,'/api/auth/factors/password/publish',publish);
+ await panel.getByText('Published policy assignments',{exact:true}).click();
+ await expect(panel.getByText('Support (priority 1)',{exact:true})).toBeVisible();
+
+ await worker.page.reload();
+ const passwordPanel=worker.page.getByRole('region',{name:'Password',exact:true});
+ await expect(passwordPanel).toContainText('at least 16 characters');
+ const password='example-SyntheticLong!123';
+ await passwordPanel.getByLabel('New password').fill(password);
+ await successfulAction(worker.page,'/api/auth/factors/password/set',passwordPanel.getByRole('button',{name:'Set password'}));
+ await expect(passwordPanel.getByRole('button',{name:'Change password'})).toBeVisible();
+
+ await worker.context.clearCookies();
+ await worker.page.goto(app.origin+'/signin?returnTo=%2Fapp%2Fmethods');
+ await worker.page.getByText('Use a password',{exact:true}).click();
+ await worker.page.getByLabel('Work email address').fill(email);
+ await worker.page.getByLabel('Password',{exact:true}).fill(password);
+ await successfulAction(worker.page,'/auth/identity/password',worker.page.getByRole('button',{name:'Sign in with password'}));
+ await expect(worker.page).toHaveURL(app.origin+'/app/methods');
+ assert.deepEqual((await (await worker.context.request.get(app.origin+'/api/auth/me')).json()).user.amr,['dev','pwd']);
+
+ await worker.context.clearCookies();
+ await post(worker,'/auth/identity/password',{email,password:'WrongSynthetic'},403);
+ await worker.page.goto(app.origin+'/signin?returnTo=%2Fapp%2Fmethods');
+ await worker.page.getByText('Use a password',{exact:true}).click();
+ await worker.page.getByLabel('Work email address').fill(email);
+ await worker.page.getByLabel('Password',{exact:true}).fill(password);
+ await worker.page.getByRole('button',{name:'Sign in with password'}).click();
+ await expect(worker.page.getByRole('alert')).toHaveText(/Password sign-in failed/);
+ await successfulAction(worker.page,'/auth/identity/passkeys/authenticate/verify',worker.page.getByRole('button',{name:'Continue with a passkey'}));
+ await expect(worker.page.getByRole('region',{name:'Password',exact:true})).toContainText('Password sign-in is locked until');
+}

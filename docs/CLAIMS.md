@@ -2,7 +2,7 @@
 
 Generated from CONTRACT.md. Acceptance journeys remain in ACCEPTANCE.md.
 
-Done: 37; partial: 51; missing: 17; total: 105.
+Done: 37; partial: 61; missing: 7; total: 105.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -26,26 +26,26 @@ Done: 37; partial: 51; missing: 17; total: 105.
 | AUTH-DOMAINS-001 | Verified employer domains | done |
 | AUTH-PROFILE-001 | Profiles and safe identity linking | done |
 | AUTH-ENROLLMENT-001 | Managed enrollment and password compatibility | partial |
-| AUTH-PASSWORD-001 | Password policy per group | missing |
-| AUTH-PASSWORD-002 | Self-service password reset, unlock and propagation | missing |
+| AUTH-PASSWORD-001 | Password policy per group | partial |
+| AUTH-PASSWORD-002 | Self-service password reset, unlock and propagation | partial |
 | AUTH-ONBOARD-001 | New-hire activation before the start date | partial |
 | AUTH-TAP-001 | Temporary access pass | partial |
 | AUTH-EXPERIENCE-001 | Hosted and embedded identity journeys | partial |
-| AUTH-LOCALE-001 | End-user display languages | missing |
+| AUTH-LOCALE-001 | End-user display languages | partial |
 | AUTH-LAUNCHER-001 | Employee app launcher | partial |
-| AUTH-SWA-001 | Password-based app sign-in | missing |
+| AUTH-SWA-001 | Password-based app sign-in | partial |
 | AUTH-MFA-001 | Passkey-first multifactor policy | partial |
 | AUTH-AUTHENTICATOR-001 | Push authenticator in the Auth mobile app | missing |
 | AUTH-POLICY-001 | Conditional access and session policy | partial |
 | AUTH-ABUSE-001 | Automated attack protection | partial |
-| AUTH-RISK-001 | Named sign-in behavior signals | missing |
+| AUTH-RISK-001 | Named sign-in behavior signals | partial |
 | AUTH-NOTIFY-001 | Employee security notifications and suspicious-activity reports | partial |
 | AUTH-LOGOUT-002 | Universal logout from connected SaaS for a compromised account | partial |
 | AUTH-SAML-001 | SAML 2.0 workforce identity provider | done |
 | AUTH-OIDC-001 | General SaaS OIDC and OAuth profiles | done |
 | AUTH-MAPPING-001 | Attribute and NameID transform language | done |
 | AUTH-CATALOG-001 | Production SaaS application catalog | partial |
-| AUTH-CATALOG-002 | Catalog breadth and verification cadence | missing |
+| AUTH-CATALOG-002 | Catalog breadth and verification cadence | partial |
 | AUTH-M365-001 | Microsoft 365 domain federation and licensing | missing |
 | AUTH-SCIM-001 | Outbound provisioning and deprovisioning | done |
 | AUTH-SCIM-002 | Inbound directory synchronization | partial |
@@ -57,10 +57,10 @@ Done: 37; partial: 51; missing: 17; total: 105.
 | AUTH-FEDERATION-001 | Generic upstream federation | partial |
 | AUTH-SOCIAL-001 | Controlled external identity sign-in | partial |
 | AUTH-LEGACY-001 | LDAP, Active Directory and RADIUS access | missing |
-| AUTH-DEVICE-001 | Device identity and trust | missing |
-| AUTH-DESKTOP-001 | Sign in to the computer with company identity | missing |
-| AUTH-GATEWAY-001 | On-premises web apps through an access gateway | missing |
-| AUTH-PRIVILEGED-001 | Server and SSH access without standing keys | missing |
+| AUTH-DEVICE-001 | Device identity and trust | partial |
+| AUTH-DESKTOP-001 | Sign in to the computer with company identity | partial |
+| AUTH-GATEWAY-001 | On-premises web apps through an access gateway | partial |
+| AUTH-PRIVILEGED-001 | Server and SSH access without standing keys | partial |
 | AUTH-GRANTS-001 | App roles, APIs and service identities | done |
 | AUTH-TOKENS-001 | Refresh and delegated session lifecycle | done |
 | AUTH-HOOKS-001 | Inline hooks for custom sign-in logic | done |

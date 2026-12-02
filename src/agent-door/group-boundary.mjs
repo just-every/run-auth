@@ -12,3 +12,5 @@ export const mappedGroup = `EXISTS(
    (json_type(node.value,'$.args[0]')<>'text' OR json_extract(node.value,'$.args[0]')=bound_group.name))
  ) ELSE 0 END
 )`
+
+export const sshGroup = 'EXISTS(SELECT 1 FROM auth_ssh_targets WHERE group_id=?)'

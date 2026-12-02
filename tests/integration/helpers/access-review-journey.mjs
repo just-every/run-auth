@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from '../runtime.mjs';
+import {checkTooltips} from './capture-views.mjs';
 
 export async function accessReviewJourney(t) {
  const app=await openApp();let browser;t.after(async()=>{await browser?.close();await app.close();});await app.claim();
@@ -22,12 +23,9 @@ export async function accessReviewJourney(t) {
   await page.waitForURL(app.origin+'/app/methods');await page.waitForLoadState('load');
   const response=page.waitForResponse(r=>r.url().endsWith('/passkeys/register/verify')),loaded=page.waitForEvent('load');await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await response).status(),200);await loaded;
  };
- const shoot=async(name,page,panels,prepare=async()=>{})=>{for(const width of [1440,390]){
+ const shoot=async(name,page,panels,prepare=async()=>{})=>{await page.bringToFront();for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await page.reload();await prepare();await expect(page.locator('h1')).toBeVisible();
-  for(const control of await page.locator('[data-tooltip]:visible').all()){
-   await page.mouse.move(0,0);await control.blur();await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await page.mouse.move(0,0);await control.focus();assert.equal(await page.getByRole('tooltip').isVisible(),true);await page.keyboard.press('Escape');await control.blur();
-  }
-  await page.screenshot({path:join(directory,`access-${name}-${width}.png`),fullPage:true});
+  await checkTooltips(page);
   const layout=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,overflow:[...document.querySelectorAll('main *')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflowX==='visible').slice(-6).map(e=>({tag:e.tagName,classes:e.className,text:e.textContent.slice(0,100),width:e.clientWidth,scroll:e.scrollWidth}))}));
   assert.ok(layout.fits,name+' fits '+width+' '+JSON.stringify(layout));
   const axe=await new AxeBuilder({page}).analyze();assert.deepEqual(axe.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],name+' '+width);
@@ -55,12 +53,39 @@ export async function accessReviewJourney(t) {
  await post(root,'decisions/privilege',{kind:'app',targetId:appData.id,privileged:false});
  await owner.goto(app.origin+'/app/activity');await shoot('retention-default',owner,['[data-retention]']);const roleClassification=owner.locator('[data-access-classifications] [data-access-form=privilege]').filter({has:owner.locator(`[name=targetId][value="${appData.id}"]`)}).filter({has:owner.locator('[name=kind][value=app_role]')});
  await roleClassification.locator('xpath=..').getByText('Classify an individual app role',{exact:true}).click();await roleClassification.getByLabel('Exact app role').fill('administrator');await saved(owner,()=>roleClassification.getByRole('button',{name:'Save role classification'}).click());
- await shoot('app-role-classification',owner,['[data-access-classifications]'],async()=>{await owner.locator('[data-access-classifications]').getByText('Classify an individual app role',{exact:true}).first().click();});await post(root,'requests/policy',{appId:appData.id,deciderId:managerData.id,maxDurationMs:3600000});
+ await shoot('app-role-classification',owner,['[data-access-classifications]'],async()=>{await owner.locator('[data-access-classifications]').getByText('Classify an individual app role',{exact:true}).first().click();});
+ await post(root,'directory/edit',{personId:workerData.id,set:{manager:managerData.id}});
+ await owner.reload();
+ const ownerId=(await(await root.request.get(app.origin+'/api/auth/me')).json()).user.id;
+ const policy=owner.locator('[data-access-form="request-policy"]');
+ await policy.locator('[name=appId]').selectOption(appData.id);
+ await policy.locator('[name=deciderId]').selectOption(ownerId);
+ await policy.getByRole('checkbox',{name:'Require the requester’s manager to approve first'}).check();
+ await saved(owner,()=>policy.getByRole('button',{name:'Save request policy'}).click());
+ await policy.locator('[name=appId]').selectOption(appData.id);
+ await expect(policy.getByRole('checkbox',{name:'Require the requester’s manager to approve first'})).toBeChecked();
  const requestPage=await worker.goto(app.origin+'/app/account');assert.equal(requestPage.status(),200);const catalog=await(await workers.request.get(app.origin+'/api/auth/requests')).json();assert.ok(catalog.policies.some(p=>p.app_id===appData.id));const submission=worker.locator('[data-access-form=request-create]');await submission.locator('[name=appId]').selectOption(appData.id);await submission.getByLabel('App role, if needed').fill('reader');await submission.getByLabel('Purpose',{exact:true}).fill('Reconcile customer migration handover');await submission.getByLabel('Duration in minutes').fill('60');await saved(worker,()=>submission.getByRole('button',{name:'Request temporary access with passkey'}).click());
- const request=(await(await workers.request.get(app.origin+'/api/auth/requests')).json()).requests[0];assert.ok(request);await shoot('request-submitted',worker,['[data-access-request-create]','[data-access-requests]']);
+ const request=(await(await workers.request.get(app.origin+'/api/auth/requests')).json()).requests[0];assert.ok(request);
+ const requestSelector=`[data-access-request="${request.id}"]`;
+ await expect(worker.locator(requestSelector).locator('[data-request-next]')).toHaveText('Next approval · Manager · Morgan Ellis');
+ await shoot('request-submitted',worker,['[data-access-request-create]','[data-access-requests]']);
+ await owner.reload();
+ await expect(owner.locator(requestSelector).getByRole('button',{name:'Approve request with passkey'})).toHaveCount(0);
  await manager.reload();
- const requestForm=manager.locator('[data-access-decision="request"]');await requestForm.getByLabel('Decision reason').fill('Approved customer handover read access');
+ const requestForm=manager.locator('[data-access-decision="request"]');await requestForm.getByLabel('Decision reason').fill('Confirmed customer handover requires read access');
  await saved(manager,()=>requestForm.getByRole('button',{name:/Approve.*passkey/}).click());
+ await worker.reload();
+ await expect(worker.locator(requestSelector).locator('[data-request-next]')).toHaveText('Next approval · App approver · Owner');
+ await expect(worker.locator(requestSelector)).toContainText('Manager approval recorded by Morgan Ellis');
+ await expect(worker.locator(requestSelector)).toContainText('Pending decision');
+ await worker.setViewportSize({width:390,height:1000});
+ await expect(worker.locator(requestSelector).locator('[data-request-next]')).toHaveText('Next approval · App approver · Owner');
+ assert.ok(await worker.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await owner.reload();
+ const finalApproval=owner.locator(requestSelector).locator('[data-access-decision="request"]');
+ await finalApproval.getByLabel('Decision reason').fill('Approved read access for the customer handover');
+ await saved(owner,()=>finalApproval.getByRole('button',{name:'Approve request with passkey'}).click());
+ await manager.reload();
  await expect(manager.locator('[data-access-requests]')).toContainText('Approved temporary access');
  await shoot('request-approved',manager,['[data-access-requests]']);
  await post(root,'company-apps/assign',{appId:appData.id,principalType:'person',principalId:managerData.id,role:'reader'});
@@ -84,7 +109,6 @@ export async function accessReviewJourney(t) {
  assert.ok(item);
  // Keep all three source families unresolved in the real built Activity page.
  const followupApp=await post(root,'/company-apps/create',{name:'Weekend approval workspace',entityId:'https://followup.example.com',acsUrl:'https://followup.example.com/acs'},201);
- const ownerId=(await(await root.request.get(app.origin+'/api/auth/me')).json()).user.id;
  await post(root,'/requests/policy',{appId:followupApp.id,deciderId:ownerId,maxDurationMs:3600000});
  await manager.reload();const pendingRequest=manager.locator('[data-access-form=request-create]');
  await pendingRequest.locator('[name=appId]').selectOption(followupApp.id);await pendingRequest.getByLabel('Purpose',{exact:true}).fill('Weekend approval follow-up');await pendingRequest.getByLabel('Duration in minutes').fill('60');

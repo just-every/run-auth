@@ -33,7 +33,7 @@ resource sets as custom roles; their definitions are fixed.
 | `group-owner` | 0 | `roles.view`, `people.view`, `groups.view`, `groups.edit`, `groups.rules.edit` |
 | `manager` | 0 | `roles.view`, `people.view`, `groups.view` |
 | `app-owner` | 0 | `roles.view`, `apps.view`, `apps.assign` |
-| `help-desk` | 20 | `roles.view`, `people.view`, `people.factors.reset`, `groups.view`, `cases.view`, `cases.open`, `cases.verify`, `recovery.approve`, `people.suspend`, `people.restore` |
+| `help-desk` | 20 | `roles.view`, `people.view`, `people.factors.reset`, `people.sessions.end`, `groups.view`, `cases.view`, `cases.open`, `cases.verify`, `recovery.approve`, `people.suspend`, `people.restore` |
 | `auditor` | 10 | `roles.view`, `people.view`, `people.export`, `groups.view`, `apps.view`, `cases.view`, `audit.view`, `audit.export` |
 | `employee` | 0 | No administration permissions; ordinary employee profile doors continue to apply |
 
@@ -142,6 +142,7 @@ its ordinary bounded input before calling `roleAction`.
 | `POST /roles/preview` | One change below; returns `previewId`, exact `plan`, `epoch`, ten-minute `expiresAt` |
 | `POST /roles/apply` | `{ "previewId": "..." }`; commits the unchanged preview once, bound to its actor **and session** |
 | `POST /roles/reset-factors` | `{ "personId": "...", "reason": "...", "caseId": "optional" }` |
+| `POST /roles/end-sessions` | `{ "personId": "..." }`. Ends the active person's Auth sessions and refresh grants and queues back-channel logout for supported linked apps. The grant covering the reset must outrank the target. The person remains active and can sign in with their existing passkey. |
 | `POST /roles/profile` | `{ "personId": "...", "fields": { "title": "..." } }`; typed manual-source directory edits; null clears the manual value |
 | `POST /roles/group` | `{ "groupId": "...", "personId": "...", "action": "add" }` or `remove`; rule removals create exclusions |
 | `GET /api/auth/roles/audit` | Scoped role activity summaries; `audit.view` |

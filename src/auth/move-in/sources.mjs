@@ -1,6 +1,10 @@
+import {sapCsv} from './sap.mjs';
+
 // Each export is read only through column and field names its provider documents
 // (see tests/fixtures/move-in/README.md for the pages and read dates). A column
 // that could not be confirmed is not read: its value is treated as absent.
+import {oneLoginCsv} from './onelogin.mjs';
+
 const text=value=>typeof value==='string'?value.trim():typeof value==='number'?String(value):'';
 const joined=(...parts)=>parts.map(text).filter(Boolean).join(' ');
 const flag=value=>{const v=text(String(value??'')).toLowerCase();return v==='true'?true:v==='false'?false:null;};
@@ -24,11 +28,22 @@ export const CSV_SOURCES=[
   columns:['user_id','email','name','given_name','family_name','blocked'],
   unescape:value=>value.startsWith("'")?value.slice(1):value,
   map:row=>({sourceId:row.user_id,email:row.email,name:text(row.name)||joined(row.given_name,row.family_name),disabled:flag(row.blocked),groups:[]})},
+ {system:'okta',format:'csv',label:'Okta User Accounts report (CSV)',
+  normalizeHeader:header=>header.toLowerCase(),
+  detect:headers=>['user.id','user.email','user.fullname','user.status'].every(column=>headers.includes(column)),
+  columns:['user.id','user.email','user.login','user.fullname','user.status'],
+  map:row=>{
+   const status=text(row['user.status']).toLowerCase();
+   const disabled=['suspended','deprovisioned','deactivated'].includes(status)?true:status==='active'?false:null;
+   return {sourceId:row['user.id'],email:text(row['user.email'])||row['user.login'],name:row['user.fullname'],disabled,groups:[]};
+  }},
  {system:'jumpcloud',format:'csv',label:'JumpCloud user list (CSV)',
   // The portal page names no columns; these are JumpCloud's systemuser field names.
   detect:headers=>headers.includes('email')&&headers.includes('username')&&!headers.includes('user_id'),
   columns:['_id','id','email','displayname','firstname','lastname','suspended','state','department'],
   map:row=>jumpcloud(row)},
+ oneLoginCsv,
+ sapCsv,
 ];
 
 function jumpcloud(user) {
@@ -61,4 +76,4 @@ export const JSON_SOURCES=[
   map:user=>jumpcloud(user)},
 ];
 
-export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud'};
+export const SOURCE_NAMES={custom:'Custom directory',google:'Google Workspace',microsoft:'Microsoft Entra',auth0:'Auth0',okta:'Okta',jumpcloud:'JumpCloud',onelogin:'OneLogin',sap:'SAP Cloud Identity Services'};

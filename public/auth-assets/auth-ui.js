@@ -6,9 +6,10 @@
     return organizationPrefix + url.pathname + url.search + url.hash
   }
   const root = document.documentElement
-  const statuses = () => Array.from(document.querySelectorAll('[data-auth-status]'))
-  const showStatus = (message, kind = 'info') => {
-    for (const status of statuses()) {
+  const signInCopy = JSON.parse(document.querySelector('[data-signin-copy]')?.dataset.signinCopy || 'null')
+  const showStatus = (message, kind = 'info', scope) => {
+    const statuses = scope ? scope.querySelectorAll('[data-localized-status]') : document.querySelectorAll('[data-auth-status]')
+    for (const status of statuses) {
       status.textContent = message
       status.dataset.kind = kind
       status.hidden = false
@@ -17,6 +18,29 @@
   }
   const passRefused = 'That pass was refused. It may be wrong, already used or expired. Ask your administrator or manager for a new one.'
   const friendlyErrors = {
+    country_passkey_context_changed: 'Your sign-in country or account changed, or the request expired. Open the app again to restart sign-in.',
+    invalid_ssh_public_key: 'Paste the single line from your Ed25519 .pub file.',
+    invalid_ssh_key_proof: 'The signature did not match. Prepare a new verification command and run it with the private key that matches your public key.',
+    ssh_access_denied: 'Your account has no access to this server group.',
+    ssh_ca_exists: 'The certificate authority is already set up. Reload to get its public key.',
+    ssh_ca_unavailable: 'An administrator needs to set up the SSH certificate authority.',
+    ssh_passkey_required: 'Sign in with your passkey before requesting a certificate.',
+    ssh_rate_limited: 'Too many SSH requests. Try again in a minute.',
+    ssh_target_exists: 'Choose a different server group name.',
+    invalid_swa_url: 'Enter the app’s exact HTTPS sign-in URL. Local Auth also allows HTTP loopback addresses.',
+    invalid_swa_selectors: 'Enter distinct CSS selectors for the username and password inputs.',
+    invalid_swa_credential: 'Enter both the app username and password.',
+    swa_url_in_use: 'A password-only app already uses that sign-in URL.',
+    launcher_access_unavailable: 'You no longer have access to that app. Reload Your apps.',
+    password_signin_refused: 'Password sign-in was refused. Check your details or use a passkey or email link. After repeated attempts, wait 15 minutes.',
+    password_not_enabled: 'Web password sign-in is unavailable for this account.',
+    invalid_password_length: 'Enter a password of at least 12 characters and no more than 256.',
+    password_confirmation_mismatch: 'The two passwords do not match.',
+    password_sign_in_refused: 'Could not sign in with that password. Use your passkey, or reset or unlock your password.',
+    password_recovery_unavailable: 'Password recovery is unavailable for this sign-in. Ask your employer’s Auth administrator for help.',
+    password_not_set: 'Set a password with your passkey first.',
+    invalid_new_password: 'Use at least 12 characters for your new password.',
+    password_unchanged: 'Choose a password different from your current one.',
     temporary_pass_unavailable: passRefused,
     temporary_pass_target_refused: passRefused,
     temporary_pass_target_changed: passRefused,
@@ -66,8 +90,27 @@
     unknown_provider: 'Choose a provider configured for this Auth install.',
     upstream_proof_expired: 'Sign in with your provider again, then continue.',
     email_proof_required: 'Confirm your email in this browser first.',
+    invalid_password: 'Enter a password of up to 1,024 characters.',
+    weak_password: 'Choose a password that meets the length and character requirements shown above.',
+    invalid_password_sign_in: 'Password sign-in failed. Check your details or continue with a passkey.',
+    password_unavailable: 'Password sign-in is unavailable for this account.',
+    password_state_changed: 'Your password or policy changed during this request. Reload Sign-in methods and try again.',
+    invalid_password_policy: 'Check the length, character and lockout settings for each policy.',
+    invalid_password_group: 'Choose a different existing group for each group policy.',
+    password_policy_changed: 'Published policies or groups changed. Reload Sign-in methods and review the current policies.',
+    password_preview_required: 'Preview the current draft and employee assignments before publishing.',
     local_email_step_up_required: 'Open Sign-in methods, choose Confirm my email, and complete the email link in this browser. Then retry within ten minutes.',
+    invalid_signin_branding: 'Enter an employer name up to 100 characters and a welcome message up to 500 characters.',
+    signin_branding_changed: 'Sign-in branding changed. Reload to review the current version.',
+    signin_branding_no_preview: 'Preview your changes before publishing.',
+    signin_branding_no_rollback: 'There is no earlier sign-in branding to restore.',
     enrollment_session_changed: 'This passkey request belongs to another sign-in. Start the registration again.',
+    device_passkey_required: 'Confirm with your passkey in Sign-in methods, then try again within ten minutes.',
+    invalid_device_pairing: 'Enter a name and paste the pairing response from the Linux connector.',
+    device_pairing_expired: 'Start Linux enrollment again in this sign-in and run the new pairing command.',
+    device_unavailable: 'This connector key is already assigned to another person or its trust was revoked. Ask your administrator for help.',
+    device_not_found: 'This device is unavailable or its trust has already ended.',
+    invalid_device_policy: 'Choose a maximum check-in age from 5 to 900 seconds.',
     passkey_session_expired: 'Your passkey session has ended. Sign in with your passkey, then request a new email confirmation.',
     session_authority_changed: 'Your sign-in changed during this request. Sign in again, then request a new email confirmation.',
     invalid_domain: 'Enter a valid domain name.',
@@ -75,6 +118,8 @@
     person_already_exists: 'This person already exists. Review their People entry. If suspended, prepare a Restore person proposal on Agents before inviting again.',
     no_passkeys: 'Register a passkey before requesting recovery.',
     passkey_admin_required: 'Sign in with a passkey to use administrator actions.',
+    step_up_session_required: 'Sign in from your company desktop again, then continue with a passkey.',
+    step_up_passkey_unavailable: 'This app requires a registered passkey. Open Sign-in methods to set one up.',
     passkey_required: 'Sign in with a passkey before adding another passkey.',
     recovery_already_pending: 'A recovery request is already pending for this account.',
     recovery_unavailable: 'That recovery request is no longer available.',
@@ -87,16 +132,33 @@
     second_administrator_required: 'Another administrator must approve a change to your own account.',
     invalid_passkey: 'That passkey could not approve this proposal.',
     invalid_label: 'Enter a label of up to 80 characters.',
+    invalid_attribute: 'Enter a valid key, a label, and at least one value for a choice field.',
+    attribute_type_fixed: 'That key already has a different type or choices. Choose a new key.',
     invalid_admin_service_name: 'Enter a service app name of up to 80 characters.',
     invalid_admin_service_purpose: 'Describe the service app’s purpose in up to 1,000 characters.',
     invalid_admin_service_owner: 'Choose an active administrator or owner for this service app.',
     invalid_admin_service_scopes: 'Select at least one supported Admin API scope.',
     invalid_admin_service_jwks: 'Paste a public JWKS containing one to five RS256 or ES256 signing keys. Do not include private key material.',
     invalid_admin_service_resources: 'Enter resource limits as a JSON object with people, groups or apps arrays of IDs. Use ["*"] for all, or [] for none.',
+    invalid_network_zone_ranges: 'Enter up to 100 IPv4 or IPv6 addresses or CIDR ranges.',
+    invalid_network_zone_sample: 'Enter one IPv4 or IPv6 address to test.',
+    network_zone_preview_changed: 'The app or its network zone changed. Preview again before publishing.',
     invalid_admin_service_ips: 'Enter exact IPv4/IPv6 addresses or CIDR ranges, one per line.',
     invalid_admin_service_expiry: 'Choose an expiry in the future, within 365 days.',
     admin_service_conflict: 'This service app or your authority changed. Refresh the page before trying again.',
     admin_service_not_found: 'This service app is no longer available. Refresh the page.',
+  }
+  const localizedError = (copy, error) => {
+    if (!copy) return error instanceof Error ? error.message : 'Auth could not complete that request.'
+    if (Object.hasOwn(copy, error?.code)) {
+      const message = copy[error.code]
+      if (!message.includes('{wait}')) return message
+      if (!Number.isSafeInteger(error.retryAfter) || error.retryAfter <= 0) return copy.requestFailed
+      const wait = new Intl.NumberFormat(root.lang, { style: 'unit', unit: 'second', unitDisplay: 'long' }).format(error.retryAfter)
+      return message.replace('{wait}', wait)
+    }
+    if (['temporary_pass_unavailable', 'temporary_pass_target_refused', 'temporary_pass_target_changed', 'temporary_pass_authority_changed'].includes(error?.code)) return copy.temporaryPassRefused ?? copy.requestFailed
+    return copy.requestFailed
   }
   const requestJSON = async (path, payload, accept) => {
     const response = await fetch(organizationPath(path), {
@@ -110,9 +172,127 @@
     try { body = await response.json() } catch {}
     if (!response.ok) {
       const code = typeof body?.error === 'string' ? body.error : ''
-      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code })
+      throw Object.assign(new Error(friendlyErrors[code] || (typeof body?.message === 'string' ? body.message : 'Auth could not complete that request. Try again.')), { code, retryAfter: body?.retryAfter })
     }
     return body || {}
+  }
+  for (const form of document.querySelectorAll('[data-password-policies]')) {
+    const list = form.querySelector('[data-password-groups]')
+    const template = form.querySelector('[data-password-group-template]')
+    const add = form.querySelector('[data-password-add]')
+    const preview = form.querySelector('[data-password-preview]')
+    const publish = form.querySelector('[type=submit]')
+    const status = form.querySelector('[data-password-status]')
+    const details = form.querySelector('[data-password-preview-details]')
+    const summary = details.querySelector('summary')
+    const people = form.querySelector('[data-password-people]')
+    const publishedRows = [...people.childNodes]
+    const groupCount = template.content.querySelectorAll('option[value]:not([value=""])').length
+    let reviewed = null
+    const rules = () => [...list.querySelectorAll('[data-password-group]')]
+    const payload = () => {
+      const readRule = fieldset => ({
+        minLength: fieldset.querySelector('[name=minLength]').valueAsNumber,
+        required: [...fieldset.querySelectorAll('[name=required]:checked')].map(input => input.value),
+        lockoutAttempts: fieldset.querySelector('[name=lockoutAttempts]').valueAsNumber,
+        lockoutMinutes: fieldset.querySelector('[name=lockoutMinutes]').valueAsNumber || null,
+      })
+      return {
+        revision: form.elements.revision.value,
+        enabled: form.elements.enabled.checked,
+        defaultPolicy: readRule(form.querySelector('[data-password-default]')),
+        groupPolicies: rules().map(fieldset => ({groupId: fieldset.querySelector('select').value, ...readRule(fieldset)})),
+      }
+    }
+    const resetPreview = () => {
+      reviewed = null
+      publish.disabled = true
+      status.textContent = 'Preview affected employees before publishing.'
+      summary.textContent = 'Published policy assignments'
+      people.replaceChildren(...publishedRows)
+    }
+    const updateOrder = () => {
+      const rows = rules()
+      add.disabled = rows.length >= groupCount
+      rows.forEach((row, index) => {
+        row.querySelector('[data-password-priority]').textContent = 'Priority ' + (index + 1)
+        const groupId = 'password-group-' + index
+        row.querySelector('select').id = groupId
+        row.querySelector('label[for]').htmlFor = groupId
+        row.querySelector('[data-password-move="-1"]').disabled = index === 0
+        row.querySelector('[data-password-move="1"]').disabled = index === rows.length - 1
+      })
+    }
+    updateOrder()
+    form.addEventListener('input', resetPreview)
+    add.addEventListener('click', () => {
+      list.append(template.content.cloneNode(true))
+      updateOrder()
+      resetPreview()
+      list.lastElementChild.querySelector('select').focus()
+    })
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-password-remove],[data-password-move]')
+      if (!button) return
+      const row = button.closest('[data-password-group]')
+      if (button.hasAttribute('data-password-remove')) {
+        row.remove()
+        updateOrder()
+        const focus = add.disabled ? preview : add
+        focus.focus()
+      } else {
+        if (button.dataset.passwordMove === '-1') row.previousElementSibling.before(row)
+        else row.nextElementSibling.after(row)
+        updateOrder()
+        const focus = button.disabled ? row.querySelector('[data-password-move]:enabled') : button
+        focus.focus()
+      }
+      resetPreview()
+    })
+    preview.addEventListener('click', async () => {
+      if (!form.reportValidity()) return
+      resetPreview()
+      const draft = payload(), snapshot = JSON.stringify(draft)
+      preview.disabled = true
+      try {
+        const result = await requestJSON('/api/auth/factors/password/preview', draft)
+        if (JSON.stringify(payload()) !== snapshot) return
+        const labels = new Map(result.groups.map(([groupId, name], index) => [groupId, name + ' (priority ' + (index + 1) + ')']))
+        const rows = result.people.map(person => {
+          const row = Object.assign(document.createElement('div'), {className: 'data-row'})
+          row.append(
+            Object.assign(document.createElement('strong'), {textContent: person.name}),
+            Object.assign(document.createElement('span'), {textContent: person.email}),
+            Object.assign(document.createElement('span'), {textContent: labels.get(person.groupId) || 'Default policy'}),
+          )
+          return row
+        })
+        people.replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('p'), {textContent: 'No eligible employees.'})]))
+        summary.textContent = 'Draft policy assignments'
+        details.open = true
+        reviewed = {snapshot, proof: result.previewProof}
+        publish.disabled = false
+        status.textContent = 'Draft preview ready. Publishing requires a recent email confirmation.'
+      } catch (error) {
+        status.textContent = error.message
+      } finally {
+        preview.disabled = false
+      }
+    })
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      const draft = payload()
+      if (publish.disabled || JSON.stringify(draft) !== reviewed?.snapshot) return
+      publish.disabled = true
+      try {
+        await requestJSON(form.action, {...draft, previewProof: reviewed.proof})
+        window.location.reload()
+      } catch (error) {
+        if (error.code === 'password_preview_required') resetPreview()
+        status.textContent = error.message
+        publish.disabled = JSON.stringify(payload()) !== reviewed?.snapshot
+      }
+    })
   }
   for (const form of document.querySelectorAll('[data-abuse-autosave]')) {
     const status = form.querySelector('[data-abuse-save-status]')
@@ -185,9 +365,10 @@
     challenge: decodeBase64Url(options.challenge),
     allowCredentials: (options.allowCredentials || []).map(item => ({ ...item, id: decodeBase64Url(item.id) })),
   })
-  const passkeyError = error => {
-    if (error?.name === 'NotAllowedError') return 'The passkey request was canceled or no credential was selected.'
-    if (error?.name === 'NotSupportedError') return 'This browser does not support passkey sign-in.'
+  const passkeyError = (error, copy) => {
+    if (error?.name === 'NotAllowedError') return copy?.passkeyCanceled ?? 'The passkey request was canceled or no credential was selected.'
+    if (error?.name === 'NotSupportedError') return copy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.'
+    if (copy) return localizedError(copy, error)
     return error instanceof Error ? error.message : 'Auth could not complete the passkey request.'
   }
   const enrollPasskey = async button => {
@@ -214,14 +395,14 @@
   }
   const authenticatePasskey = async button => {
     if (!navigator.credentials?.get || !window.PublicKeyCredential) {
-      showStatus('This browser does not support passkey sign-in.', 'error')
+      showStatus(signInCopy?.passkeyUnsupported ?? 'This browser does not support passkey sign-in.', 'error')
       return
     }
     button.disabled = true
-    showStatus('Waiting for your passkey…')
+    showStatus(signInCopy?.waiting ?? 'Waiting for your passkey…')
     try {
       const returnTo = localPath(button.dataset.returnTo)
-      const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo })
+      const started = await requestJSON('/auth/identity/passkeys/authenticate/options', { returnTo, ...(button.hasAttribute('data-desktop-step-up') ? { desktopStepUp: true } : {}) })
       const credential = await navigator.credentials.get({ publicKey: requestOptions(started.options) })
       if (!credential) throw new Error('No passkey was selected.')
       const result = await requestJSON('/auth/identity/passkeys/authenticate/verify', {
@@ -229,13 +410,18 @@
         transaction: started.transaction,
       })
       if (result.reproof) {
-        showStatus('A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
+        showStatus(signInCopy?.reproof ?? 'A recent email confirmation is required. Check your email and open its link in this browser.', 'success')
         button.disabled = false
         return
       }
       window.location.assign(organizationPath(localPath(result.returnTo || returnTo)))
     } catch (error) {
-      showStatus(error?.code === 'invalid_passkey' ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.' : passkeyError(error), 'error')
+      const message = button.hasAttribute('data-country-passkey') && error?.code === 'invalid_passkey'
+        ? signInCopy?.invalidCountryPasskey ?? 'That passkey cannot sign in. Try another registered passkey.'
+        : !signInCopy && error?.code === 'invalid_passkey'
+          ? 'That passkey cannot sign in. Try another registered passkey, or request an email link.'
+          : passkeyError(error, signInCopy)
+      showStatus(message, 'error')
       button.disabled = false
     }
   }
@@ -357,6 +543,34 @@
   })
 
   document.addEventListener('submit', async event => {
+    const passwordForm = event.target.closest('form[data-password-sign-in],form[data-password-recovery]')
+    if (passwordForm) {
+      event.preventDefault()
+      const button = event.submitter || passwordForm.querySelector('button')
+      const payload = Object.fromEntries(new FormData(passwordForm))
+      const operation = passwordForm.dataset.passwordRecovery
+      button.disabled = true
+      try {
+        if (operation) {
+          if (!navigator.credentials?.get || !window.PublicKeyCredential) throw new Error('This browser does not support passkey verification.')
+          showStatus('Waiting for your passkey…')
+          const started = await requestJSON('/auth/identity/password/options', { operation })
+          const credential = await navigator.credentials.get({ publicKey: requestOptions(started.options) })
+          if (!credential) throw new Error('No passkey was selected.')
+          const result = await requestJSON(passwordForm.action, { ...payload, operation, transaction: started.transaction, response: credentialJSON(credential) })
+          passwordForm.reset()
+          showStatus(result.message, 'success')
+        } else {
+          const result = await requestJSON(passwordForm.action, payload)
+          window.location.assign(organizationPath(localPath(result.returnTo)))
+        }
+      } catch (error) {
+        showStatus(error?.code === 'invalid_passkey' ? 'Use a passkey registered to this account.' : passkeyError(error), 'error')
+      } finally {
+        button.disabled = false
+      }
+      return
+    }
     const federationTest = event.target.closest('form[data-federation-test]')
     if (federationTest) {
       event.preventDefault()
@@ -502,12 +716,55 @@
       } catch (error) { result.textContent = error.message }
       return
     }
+    const zone = event.target.closest('form[data-network-zone]')
+    if (zone) {
+      event.preventDefault()
+      const values = () => Object.fromEntries(new FormData(zone))
+      const payload = values(), previewButton = zone.querySelector('[data-zone-preview]')
+      const publish = zone.querySelector('[data-zone-publish]'), output = zone.querySelector('[data-zone-result]')
+      previewButton.disabled = publish.disabled = true
+      output.textContent = 'Checking the draft…'
+      try {
+        const preview = await requestJSON(zone.action, payload)
+        const current = values()
+        if (current.ranges !== payload.ranges || current.sampleIp !== payload.sampleIp) return
+        const describe = result => result.allowed ? `Allowed (${result.rule})` : `Denied (${result.reason})`
+        output.textContent = `${preview.addressEvidence}. Current: ${describe(preview.current)}. Draft: ${describe(preview.proposed)}.` +
+          (preview.invalidatesOidcCodes ? ' Publishing cancels outstanding OIDC authorization codes for this app.' : '') +
+          (preview.changed ? '' : ' There are no changes to publish.')
+        publish.disabled = !preview.changed
+        publish.onclick = async () => {
+          previewButton.disabled = publish.disabled = true
+          try {
+            await requestJSON('/api/auth/company-apps/network-zone/publish', { ...payload, digest: preview.digest })
+            window.location.reload()
+          } catch (error) {
+            output.textContent = error.message
+            previewButton.disabled = false
+          }
+        }
+      } catch (error) { output.textContent = error.message }
+      finally { previewButton.disabled = false }
+      return
+    }
     const form = event.target.closest('form[data-auth-action]')
     if (!form) return
     event.preventDefault()
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return
+    const scope = form.closest('[data-action-copy]')
+    const copy = scope ? JSON.parse(scope.dataset.actionCopy) : signInCopy
+    const status = (message, kind) => showStatus(message, kind, scope)
     const submitter = event.submitter
     if (submitter) submitter.disabled = true
+    if (form.hasAttribute('data-ssh-options')) {
+      const issue = document.querySelector('[data-ssh-issue]')
+      issue.hidden = true
+      const output = document.querySelector('[data-ssh-result]')
+      output.hidden = true
+      const download = output.querySelector('[data-ssh-download]')
+      if (download.hasAttribute('href')) URL.revokeObjectURL(download.href)
+      download.removeAttribute('href')
+    }
     // A repeated field, such as the selected move-in rows, is sent as a list.
     const payload = {}
     for (const [key, value] of new FormData(form).entries()) payload[key] = key in payload ? [payload[key], value].flat() : value
@@ -542,7 +799,7 @@
       payload.timeoutMs = Number(payload.timeoutMs)
       payload.failClosed = payload.failClosed !== 'false'
     }
-    showStatus('Sending request…')
+    status(copy?.sending ?? 'Sending request…')
     try {
       if (form.hasAttribute('data-admin-service-create')) {
         payload.scopes = new FormData(form).getAll('scopes')
@@ -574,6 +831,37 @@
         payload.deadlineBusinessDays = Number(payload.deadlineBusinessDays)
       }
       const result = await requestJSON(form.action, payload)
+      if (form.hasAttribute('data-ssh-options')) {
+        const current = new FormData(form)
+        if (current.get('targetId') !== payload.targetId || current.get('publicKey') !== payload.publicKey) {
+          showStatus('The server group or key changed. Prepare a new verification command.')
+          if (submitter) submitter.disabled = false
+          return
+        }
+        const issue = document.querySelector('[data-ssh-issue]')
+        issue.reset()
+        issue.elements.namedItem('transaction').value = result.transaction
+        const command = issue.querySelector('[data-ssh-command]')
+        command.value = `printf '%s' '${result.message}' | ssh-keygen -Y sign -f ~/.ssh/id_ed25519 -n auth-ssh`
+        issue.hidden = false
+        command.focus()
+        showStatus('Verification command ready.', 'success')
+        if (submitter) submitter.disabled = false
+        return
+      }
+      if (form.hasAttribute('data-ssh-issue')) {
+        const output = document.querySelector('[data-ssh-result]')
+        const download = output.querySelector('[data-ssh-download]')
+        download.href = URL.createObjectURL(new Blob([result.certificate], { type: 'text/plain' }))
+        form.reset()
+        form.hidden = true
+        output.hidden = false
+        download.focus()
+        showStatus(`Certificate issued. It expires at ${new Date(result.expiresAt).toLocaleTimeString()}.`, 'success')
+        if (submitter) submitter.disabled = false
+        return
+      }
+      if (form.hasAttribute('data-password-signin')) { window.location.assign(organizationPath(localPath(result.returnTo))); return }
       if (form.hasAttribute('data-diagnostic-form')) { window.location.assign(organizationPath(localPath(result.redirect))); return }
       if (form.hasAttribute('data-refresh-consent')) { window.location.assign(result.redirect); return }
       if (form.hasAttribute('data-organization-switch')) { window.location.assign(result.redirect); return }
@@ -581,6 +869,16 @@
         const output = form.querySelector('[data-organization-result]')
         output.replaceChildren(Object.assign(document.createElement('a'), { href: result.signInPath, textContent: `Sign in to ${result.name} and enroll its passkey` }))
         showStatus('Organization created. Confirm your email in its sign-in page to establish your membership.', 'success')
+        return
+      }
+      if (form.hasAttribute('data-device-pair-start')) {
+        form.querySelector('[data-device-command]').textContent = `node ./linux-device.mjs pair ${result.issuer} ${result.pairing}`
+        form.querySelector('[data-device-pair-command]').hidden = false
+        const finish = document.querySelector('[data-device-pair-finish]')
+        finish.querySelector('[name="pairing"]').value = result.pairing
+        finish.hidden = false
+        showStatus('Pairing started. Run the connector command and paste its response.', 'success')
+        if (submitter) submitter.disabled = false
         return
       }
       if (form.hasAttribute('data-factor-enroll')) {
@@ -602,7 +900,7 @@
       }
       const isEmailRequest = form.hasAttribute('data-email-request')
       if (isEmailRequest) {
-        showStatus(result.message || 'If this address can sign in, a link has been sent.', 'success')
+        status(copy?.emailSent ?? (result.message || 'If this address can sign in, a link has been sent.'), 'success')
         form.reset()
         if (submitter) submitter.disabled = false
         return
@@ -612,19 +910,36 @@
         return
       }
       if (form.dataset.reload === 'true') {
-        showStatus('Request completed. Refreshing current data…', 'success')
+        status(copy?.refreshing ?? 'Request completed. Refreshing current data…', 'success')
         window.setTimeout(() => window.location.reload(), 350)
         return
       }
       showStatus(typeof result.message === 'string' ? result.message : 'Request completed.', 'success')
     } catch (error) {
+      if (form.hasAttribute('data-ssh-issue') && ['invalid_ssh_key_proof', 'invalid_challenge', 'ssh_access_denied'].includes(error?.code)) {
+        form.reset()
+        form.hidden = true
+        document.querySelector('[data-ssh-options] button').focus()
+      }
       if (['local_email_step_up_required', 'person_already_exists'].includes(error?.code)) form.closest('dialog')?.close()
-      showStatus(error instanceof Error ? error.message : 'Auth could not complete that request.', 'error')
+      status(form.hasAttribute('data-ssh-issue') && error?.code === 'invalid_challenge' ? 'The verification command expired or was already used. Prepare a new command.' : localizedError(copy, error), 'error')
       if (submitter) submitter.disabled = false
     }
   })
 
+  document.querySelectorAll('[data-network-zone]').forEach(form => form.addEventListener('input', () => {
+    form.querySelector('[data-zone-publish]').disabled = true
+    form.querySelector('[data-zone-result]').textContent = 'Preview the draft before publishing.'
+  }))
   document.querySelectorAll('[data-mapping-form]').forEach(form => form.addEventListener('input', () => { form.querySelector('[data-mapping-save]').disabled = true }))
+  document.querySelector('[data-ssh-options]')?.addEventListener('input', () => {
+    const issue = document.querySelector('[data-ssh-issue]')
+    if (!issue.hidden) {
+      issue.reset()
+      issue.hidden = true
+      showStatus('The server group or key changed. Prepare a new verification command.')
+    }
+  })
 
   const countdowns = Array.from(document.querySelectorAll('[data-campaign-cutover]'))
   if (countdowns.length) {
@@ -638,6 +953,11 @@
 
   const launcher = document.querySelector('[data-launcher]')
   if (launcher) {
+    const dates = launcher.querySelectorAll('time[datetime] > bdi')
+    if (dates.length) {
+      const format = new Intl.DateTimeFormat(launcher.lang, { dateStyle: 'medium', timeStyle: 'long' })
+      for (const date of dates) date.textContent = format.format(new Date(date.parentElement.dateTime))
+    }
     const search = launcher.querySelector('[data-launcher-search]'), filter = launcher.querySelector('[data-launcher-filter]')
     const update = () => {
       const tiles = [...launcher.querySelectorAll('[data-launcher-tile]')]

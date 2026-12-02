@@ -27,6 +27,9 @@ importers:
       jose:
         specifier: 6.2.12
         version: 6.2.12
+      openid-client:
+        specifier: 6.8.8
+        version: 6.8.8
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -64,9 +67,6 @@ importers:
       marked:
         specifier: 18.0.14
         version: 18.0.14
-      openid-client:
-        specifier: 6.8.8
-        version: 6.8.8
       ssh2:
         specifier: 1.17.0
         version: 1.17.0

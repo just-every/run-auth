@@ -4,6 +4,7 @@ import {assertPermission, permitted, requireHardware, roleGuard} from '../roles/
 import {requireLocalEmail} from '../local-email.mjs';
 import {commit} from '../roles/commit.mjs';
 import {appsFor} from '../workforce/people/load.mjs';
+import {csvCell} from './csv.mjs';
 
 export const REPORTS = '/api/auth/reports';
 const COLUMNS = {
@@ -18,11 +19,6 @@ const PERSON_COLUMNS=['personId','email','name','workerType','department','statu
 const NAMES = ['mfa-enrollment', 'terminated-people', 'administrators', 'dormant-accounts', 'joiner-leaver-timeliness', 'connector-health'];
 const unknown = 'unknown';
 const iso = value => value === null || value === undefined ? unknown : new Date(value).toISOString();
-const csvCell = value => {
-  const raw = typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
-  const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
-  return '"' + safe.replaceAll('"', '""') + '"';
-};
 function csv(result) {
   const columns = result.columns;
   return [columns.map(csvCell).join(','), ...result.rows.map(row => columns.map(key => csvCell(key === 'asOf' ? result.asOf : row[key])).join(','))].join('\r\n') + '\r\n';

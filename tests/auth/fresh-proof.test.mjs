@@ -30,6 +30,10 @@ test('every sensitive action refuses a stale local email proof without change an
  const group=await made('groups/create',{name:'Proof-controlled group'}),app=await made('company-apps/create',{name:'Proof-controlled app',entityId:'https://proof.example.com/saml',acsUrl:'https://proof.example.com/acs'});
  assert.equal((await r.call('/api/auth/company-apps/assign',post({appId:app.id,principalType:'person',principalId:'erase-worker',role:'reader'},owner.cookie))).status,200);
  const organization=await made('organizations/create',{name:'Consent proof employer'}),employer={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+organization.id+path,options)},employerOwner=await register(employer,await emailSession(employer,'owner@example.com'));
+ const endSessions='/api/auth/roles/end-sessions';
+ assert.equal((await employer.call(endSessions,post({personId:'role-worker'},owner.cookie))).status,401,'installation proof cannot end sessions in an isolated employer');
+ assert.equal((await r.call(endSessions,post({personId:'role-worker'},employerOwner.cookie))).status,401,'employer proof cannot end installation sessions');
+ assert.equal((await employer.call(endSessions,post({personId:'role-worker'},employerOwner.cookie))).status,403,'even the employer owner cannot reach an installation person');
  const dns=await domainDns(t,r);
  const challengeResponse=await r.call('/api/auth/domains/challenge',post({domain:'pending.example.invalid'},owner.cookie)),domainChallenge=await challengeResponse.json();dns.set(domainChallenge.label,domainChallenge.value);
  const stale={owner:owner.cookie,admin:admin.cookie,member:await emailSession(r,'member@example.com'),ownerEmail:await emailSession(r,'owner@example.com'),newcomer:await emailSession(r,'newcomer@example.com'),employerOwner:employerOwner.cookie};
@@ -50,6 +54,7 @@ test('every sensitive action refuses a stale local email proof without change an
  // Rank/custody fences require the owner for an administrator target and for
  // moving or revoking a credential after it is assigned to that owner.
  const actions=[
+  ['sign-in branding preview','admin',cookie=>r.call('/api/auth/signin-branding/preview',post({revision:'',name:'Proof-controlled employer',welcome:'Welcome to work.'},cookie)),()=>value(r,'SELECT draft AS v FROM auth_signin_branding'),'ownerEmail'],
   ['first passkey enrollment','newcomer',cookie=>enroll(r,cookie),()=>passkeys(r,'newcomer')],
   ['additional passkey enrollment','owner',cookie=>enroll(r,cookie),()=>passkeys(r,'owner')],
   ['recovery approval','admin',cookie=>r.call('/api/auth/recovery/approve',post({id:recovery.id},cookie)),()=>value(r,'SELECT approved_by AS v FROM auth_recoveries WHERE id=?',recovery.id)],
@@ -81,6 +86,7 @@ test('every sensitive action refuses a stale local email proof without change an
   ['scoped role grant preview','owner',cookie=>r.call('/api/auth/roles/preview',post({kind:'grant',personId:'notice-worker',roleId:'app-administrator',resources:{view:{apps:['*']},edit:{apps:['*']}}},cookie)).then(response=>capture(response,data=>{roleGrantPreview=data;})),()=>value(r,'SELECT count(*) AS v FROM auth_role_previews'),'ownerEmail'],
   ['scoped role grant apply','owner',cookie=>r.call('/api/auth/roles/apply',post({previewId:roleGrantPreview.previewId},cookie)),async()=>[await value(r,'SELECT count(*) AS v FROM auth_role_grants'),await value(r,'SELECT count(*) AS v FROM auth_security_notice_intents')],'ownerEmail'],
   ['roles factor reset','owner',cookie=>r.call('/api/auth/roles/reset-factors',post({personId:'factor-worker',reason:'Verified employee factor replacement'},cookie)),()=>passkeys(r,'factor-worker'),'ownerEmail'],
+  ['roles end sessions','owner',cookie=>r.call('/api/auth/roles/end-sessions',post({personId:'role-worker'},cookie)),()=>value(r,"SELECT count(*) AS v FROM auth_role_events WHERE event='roles.sessions.end'"),'ownerEmail'],
   ['roles profile','owner',cookie=>r.call('/api/auth/roles/profile',post({personId:'role-worker',fields:{department:'Engineering'}},cookie)),()=>value(r,"SELECT count(*) AS v FROM auth_person_fields WHERE person_id='role-worker'"),'ownerEmail'],
   ['roles recovery case','owner',cookie=>r.call('/api/auth/roles/recovery-case',post({action:'open',personId:'role-worker',reason:'Employee recovery review'},cookie)),()=>value(r,'SELECT count(*) AS v FROM auth_role_cases'),'ownerEmail'],
   ['roles app','owner',cookie=>r.call('/api/auth/roles/app',post({appId:app.id,name:'Proof-approved app'},cookie)),()=>value(r,'SELECT name AS v FROM auth_apps WHERE id=?',app.id),'ownerEmail'],

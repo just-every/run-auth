@@ -10,6 +10,7 @@ export interface AuthRuntimeOptions {
  waitUntil?: (work: Promise<unknown>) => void;
  upstreamProviders?: Array<import('../modules/operator-auth/index.mjs').IdentityProviderConfig|FederationProviderConfig>;
  upstreamFetch?: typeof fetch;
+ desktopSso?: string|{organizationId:string; connectorOrigin:string; realm:string; key:string; principals:Record<string,string>};
  /** Outbound requests to linked apps (pull, callback, logout); defaults to fetch. */
  linkFetch?: typeof fetch;
  /** Outbound requests to provisioning connectors (SCIM); defaults to fetch. */
@@ -24,7 +25,10 @@ export interface AuthRuntimeOptions {
  rerTrustKeys?: string;
  allowDevSession?: (request: Request) => boolean | Promise<boolean>;
 }
-export interface AuthRuntime { context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; model(request:Request,page?:string):Promise<any> }
+import type {DisplayLanguage} from './display-language.mjs';
+
+export interface SignInBranding { name: string; welcome: string }
+export interface AuthRuntime { desktopConnectorOrigin():string|null; signInLanguage(request:Request):Promise<{signedIn:boolean;language:DisplayLanguage}>; context: AuthRuntimeOptions & {now: () => number}; fetch(request:Request):Promise<Response|null>; upstreamProviders():Promise<any[]>; passwordSignInEnabled():Promise<boolean>; passwordEntry(request:Request,recovery:boolean):Promise<{enabled:boolean;emailConfirmed:boolean}>; signInBranding(request:Request):Promise<SignInBranding|null>; model(request:Request,page?:string):Promise<any> }
 export function createAuthRuntime(options:AuthRuntimeOptions):AuthRuntime;
 export function stageSigningKey(context:AuthRuntime['context'],algorithm?:'ES256'|'RS256'):Promise<{kid:string;useAfter:number}>;
 export function retireSigningKey(context:AuthRuntime['context'],kid:string):Promise<void>;

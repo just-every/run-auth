@@ -3,10 +3,10 @@
    right edge at 1440, above its top-left corner on a phone. */
 .app-signin {
   position: relative; isolation: isolate; overflow: hidden;
-  display: grid; place-items: center; min-height: 100vh; padding: 64px 20px;
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 100vh; padding: 64px 20px;
 }
 .signin-door {
-  position: absolute; z-index: -1; left: calc(50% + 150px); top: 50%;
+  position: absolute; z-index: -1; inset-inline-start: calc(50% + 150px); top: 50%;
   width: auto; height: 560px; transform: translateY(-42%); pointer-events: none;
 }
 .signin-card {
@@ -19,10 +19,14 @@
 .signin-card > .brand strong { font-size: 30px; }
 .signin-card > .brand .brand-line { flex-basis: 100%; text-align: center; font-size: 15px; }
 .signin-card h1 { text-align: center; font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.signin-card h1, .signin-branding-heading, .signin-welcome { overflow-wrap: anywhere; }
+.signin-welcome { white-space: pre-wrap; }
 .signin-card > p { margin-top: 14px; text-align: center; color: var(--rer-muted); font-size: 17px; }
 .signin-card .notice-list { margin-top: 20px; }
-.signin-card form { display: grid; gap: 10px; margin-top: 28px; }
+.signin-card form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 28px; }
 .signin-card form .primary-button, .signin-card form button { width: 100%; min-height: 52px; margin-top: 8px; border: 0; border-radius: 999px; background: var(--rer-text); color: var(--rer-page); font-weight: 600; font-size: 16px; }
+.signin-card form .primary-button { background: var(--auth-brand-color, var(--rer-text)); color: var(--auth-brand-text, var(--rer-page)); }
+.signin-card form .primary-button:hover { background: var(--auth-brand-hover, var(--rer-text)); }
 .signin-card > .secondary-button { width: 100%; min-height: 52px; font-size: 16px; font-weight: 500; }
 .signin-card .provider-list { display: grid; gap: 12px; margin-top: 28px; }
 .signin-card .provider-form { margin: 0; }
@@ -36,9 +40,14 @@
 
 @media (max-width: 700px) {
   .app-signin { place-items: start center; padding: 196px 16px 32px; }
-  .signin-door { left: 20px; top: 20px; height: 160px; transform: none; }
+  .signin-door { inset-inline-start: 20px; top: 20px; height: 160px; transform: none; }
   .signin-card { padding: 32px 22px 28px; }
   .signin-card > .brand { margin-bottom: 24px; }
   .signin-card h1 { font-size: 34px; }
   .signin-card > p { font-size: 16px; }
 }
+
+.signin-card form.signin-language { margin: 0 0 24px; }
+.language-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.language-controls select { flex: 1 1 8rem; }
+.signin-card .signin-language button { width: auto; min-height: 44px; margin: 0; padding-inline: 16px; font-size: 14px; }

@@ -5,7 +5,12 @@ import {prepareSession} from '../session-write.mjs';
 import {notifySecurity} from '../notifications/index.mjs';
 import {encodeSecret,matchingStep} from './totp.mjs';
 import {factorCommit,endSessions} from './writes.mjs';
+import {configureCountryPolicy,countryPolicy} from './country.mjs';
 import {configurePolicy,policyModel} from './policy.mjs';
+import {passwordModel,setPassword} from './password.mjs';
+import {configurePasswordGroup} from './password-groups.mjs';
+import {passwordPolicyAction,passwordPolicyModel} from './password-policy.mjs';
+import {configurePasswords,passwordRecoveryEnabled} from './passwords.mjs';
 
 const recoveryGuard="EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='member' AND status='active') AND NOT EXISTS(SELECT 1 FROM auth_role_grants WHERE person_id=? AND revoked_at IS NULL)";
 async function recoveryEligible(ctx,s) {return Boolean((await one(ctx,`SELECT ${recoveryGuard} AS held`,s.person_id,s.person_id)).held);}
@@ -15,12 +20,22 @@ async function management(ctx,request) {
  requireLocalEmail(ctx,s);return s;
 }
 export async function factorsModel(ctx,s) {
+ const hardware=JSON.parse(s.amr).includes('hwk');
  return {recoveryEligible:await recoveryEligible(ctx,s),totp:await all(ctx,'SELECT id,created_at,confirmed_at FROM auth_totp_factors WHERE person_id=? AND confirmed_at IS NOT NULL',s.person_id),recoveryCodes:(await one(ctx,'SELECT COUNT(*) AS n FROM auth_person_recovery_codes WHERE person_id=? AND consumed_at IS NULL',s.person_id)).n,
- assurance:{passkey:'phishing-resistant',totp:'one-time code; not phishing-resistant',recovery:'enrollment only; never administrator access'},...(s.role==='owner'&&JSON.parse(s.amr).includes('hwk')?await policyModel(ctx):{})};
+ assurance:{passkey:'phishing-resistant',totp:'one-time code; not phishing-resistant',recovery:'enrollment only; never administrator access'},
+ password:await passwordModel(ctx,s),
+ ...(hardware&&['owner','admin'].includes(s.role)?{passwordPolicies:await passwordPolicyModel(ctx)}:{}),
+ ...(s.role==='owner'&&hardware?{...await policyModel(ctx),passwordsEnabled:await passwordRecoveryEnabled(ctx)}:{}),
+ ...(hardware&&['owner','admin'].includes(s.role)?{countryPolicy:await countryPolicy(ctx)}:{})};
 }
 export async function factorsRead(ctx,request) {return json(await factorsModel(ctx,await requireSession(ctx,request)));}
 export async function factorsAction(ctx,request,path,data) {
+ if(path==='/country-policy')return configureCountryPolicy(ctx,request,data);
+ if(path==='/password/group')return configurePasswordGroup(ctx,request,data);
+ if(path==='/password/set')return setPassword(ctx,request,data);
+ if(path==='/password/configure')return configurePasswords(ctx,request,data);
  if(path==='/policy')return configurePolicy(ctx,request,data);
+ if(path==='/password/preview'||path==='/password/publish')return passwordPolicyAction(ctx,request,data,path==='/password/publish');
  if(path==='/totp/verify')return verifyTotp(ctx,request,data);
  if(path==='/recovery/redeem')return redeemCode(ctx,request,data);
  const s=await management(ctx,request),guard=authority(ctx,s);
@@ -100,7 +115,7 @@ async function redeemCode(ctx,request,data) {
  const [inserted]=await ctx.db.batch([
   prepared.statement,
   ctx.db.prepare('UPDATE auth_person_recovery_codes SET consumed_at=? WHERE code_hash=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)').bind(ctx.now(),digest,prepared.id),
-  ...['auth_passkeys','auth_totp_factors'].map(table=>ctx.db.prepare(`DELETE FROM ${table} WHERE person_id=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`).bind(s.person_id,prepared.id)),
+  ...['auth_passkeys','auth_totp_factors','auth_password_credentials'].map(table=>ctx.db.prepare(`DELETE FROM ${table} WHERE person_id=? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)`).bind(s.person_id,prepared.id)),
   ctx.db.prepare('UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE person_id=? AND id<>? AND EXISTS(SELECT 1 FROM auth_sessions WHERE id=?)').bind(ctx.now(),s.person_id,prepared.id,prepared.id),
   ctx.db.prepare("INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT person_id,'recovery_code_consumed',id,? FROM auth_sessions WHERE id=?").bind(ctx.now(),prepared.id),
  ]);

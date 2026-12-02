@@ -54,11 +54,11 @@ export async function decisionAction(ctx,request,path,data) {
   p(`UPDATE auth_passkeys SET counter=?,last_used_at=? WHERE id=? AND ${won.clause}`,checked.authenticationInfo.newCounter,now,key.id,id),
   ...changes,
   p(`INSERT INTO auth_activity(actor_id,event,subject_id,created_at) SELECT ?,'business_decision',?,? WHERE ${won.clause}`,s.person_id,current.targetId,now,id),
-  p(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${won.clause}`,JSON.stringify({operationId:id,kind:current.kind,operation:current.operation,personId:current.personId,reason:current.reason,privileged:current.privileged}),id),
+  p(`INSERT INTO auth_activity_details(activity_id,detail) SELECT last_insert_rowid(),? WHERE ${won.clause}`,JSON.stringify({operationId:id,kind:current.kind,operation:current.operation,personId:current.personId,reason:current.reason,privileged:current.privileged,requestStage:current.requestStage}),id),
  ]);
  if(!results[0].meta.changes)fail('decision_authority_changed',409);
  if(current.kind==='group')await groupChanged(ctx,current.targetId,[current.personId],'owner_decision');
- else if(current.kind==='request')await finishRequest(ctx,current.targetId);
+ else if(current.kind==='request'&&current.requestStage==='app'&&current.operation==='approve')await finishRequest(ctx,current.targetId,id);
  else if(current.kind==='review')await finishRemediation(ctx,current.targetId);
  return json({ok:true,operationId:id,...(current.kind==='request_submit'?{id}:{})},current.kind==='request_submit'?201:200);
 }

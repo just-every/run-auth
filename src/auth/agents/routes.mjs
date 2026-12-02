@@ -34,7 +34,7 @@ export async function agentsModel(ctx,request) {
   const unchanged=await digest(state)===p.state_digest;
   proposal={...view(ctx,p),fresh:await kind.effect(ctx,state,params),unchanged,changed:unchanged?[]:(kind.changes??changes)(JSON.parse(p.target_state),state)};
  }
- const [apps,people]=await Promise.all([all(ctx,'SELECT id,name,protocol FROM auth_apps WHERE disabled_at IS NULL ORDER BY name'),all(ctx,"SELECT id,email FROM oa_operators WHERE status='active' ORDER BY email")]);
+ const [apps,people]=await Promise.all([all(ctx,'SELECT id,name,protocol FROM auth_apps WHERE disabled_at IS NULL AND NOT EXISTS(SELECT 1 FROM auth_swa_apps s WHERE s.app_id=auth_apps.id) ORDER BY name'),all(ctx,"SELECT id,email FROM oa_operators WHERE status='active' ORDER BY email")]);
  return {agents:{apps,people,now:ctx.now(),keys,proposals:proposals.map(row=>view(ctx,row)),proposal}};
 }
 

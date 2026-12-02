@@ -42,9 +42,20 @@ export async function refreshLifecycle(t) {
   const tokens=await sdk.complete(consent.redirect);return {sdk,tokens};
  };
  const proof=async(path,access,keyPair=key)=>new SignJWT({jti:crypto.randomUUID(),iat:Math.floor(r.now/1000),htm:'POST',htu:r.origin+path,...(access?{ath:await (await import('../../src/auth/core.mjs')).hash(access)}:{})}).setProtectedHeader({alg:'ES256',typ:'dpop+jwt',jwk:await exportJWK(keyPair.publicKey)}).sign(keyPair.privateKey);
- const rawRefresh=async(token,extra={},keyPair=key,envelope={})=>r.call('/oidc/token',{method:'POST',form:{grant_type:'refresh_token',client_id:app.clientId,refresh_token:token,...extra},headers:{dpop:await proof('/oidc/token',null,keyPair)},...envelope});
+ const rawRefresh=async(token,extra={},keyPair=key,{headers,...envelope}={})=>r.call('/oidc/token',{method:'POST',form:{grant_type:'refresh_token',client_id:app.clientId,refresh_token:token,...extra},headers:{...headers,dpop:await proof('/oidc/token',null,keyPair)},...envelope});
  const check=async(token,extra={},keyPair=key)=>r.call('/api/auth/resource-apis/check',{method:'POST',data:{apiId:api.id,action:'read',resource:'document:budget',...extra},headers:{authorization:'dpop '+token,dpop:await proof('/api/auth/resource-apis/check',token,keyPair)}});
  const inventory=async(cookie=r.ada,query='')=>(await (await r.call('/api/auth/refresh'+query,{cookie})).json()).grants;
+ const beforePolicy=await (await make()).authorization({resource:'https://native.example.com/documents',scopes:['read'],deviceName:'Pending device'});
+ const pendingUrl=new URL(beforePolicy.url);
+ const pending=await r.call(pendingUrl.pathname+pendingUrl.search,{cookie:r.ada});
+ const pendingId=new URL(pending.headers.get('location'),r.origin).searchParams.get('refreshConsent');assert.ok(pendingId);
+ await command('factors/country-policy',{mode:'passkey',missing:'deny'});
+ const refused=await command('refresh/consent',{id:pendingId,decision:'approve'},409,r.ada);
+ assert.equal(refused.error,'consent_authority_changed');
+ await command('factors/country-policy',{mode:'passkey',missing:'allow'});
+ const missingCountryConsent=await connect({deviceName:'Allowed missing country',decision:'deny'});
+ assert.equal(missingCountryConsent.error,undefined);
+ await command('factors/country-policy',{mode:'off',missing:'passkey'});
  assert.equal((await connect({scopes:['write']})).error,'invalid_scope','consent cannot exceed the current app role');
  await connect({decision:'deny'});
  assert.equal((await inventory()).length,0);
@@ -62,6 +73,32 @@ export async function refreshLifecycle(t) {
  assert.equal((await rawRefresh(first.tokens.refresh_token)).status,400,'old token reuse ends family');
  assert.equal((await check(rotations[0].access_token)).status,401);await assert.rejects(first.sdk.refresh());assert.equal(first.sdk.getTokens(),null);assert.ok(cleared>0);
  assert.ok(delivered.some(c=>c.sid===first.tokens.grant_id));
+
+ const publishZone=async ranges=>{
+  const draft={appId:app.id,ranges},preview=await command('company-apps/network-zone/preview',draft);
+  await command('company-apps/network-zone/publish',{...draft,digest:preview.digest});
+ };
+ await publishZone(['192.0.2.0/24']);
+ const allowed={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const outside={edgeAddressVerified:true,headers:{'cf-connecting-ip':'198.51.100.20'}};
+ const zoned=await make(),authorization=await zoned.authorization({resource:'https://native.example.com/documents',scopes:['read'],deviceName:'Zoned tablet'});
+ const url=new URL(authorization.url),route=url.pathname+url.search;
+ const denied=await r.call(route,{...outside,cookie:r.ada});
+ assert.equal(new URL(denied.headers.get('location')).searchParams.get('error'),'access_denied');
+ const approvedAddress=await r.call(route,{...allowed,cookie:r.ada});
+ const id=new URL(approvedAddress.headers.get('location'),r.origin).searchParams.get('refreshConsent');
+ assert.ok(id);
+ const consentRequest={method:'POST',data:{id,decision:'approve'},cookie:r.ada};
+ assert.equal((await r.call('/api/auth/refresh/consent',{...consentRequest,...outside})).status,403,'consent checks the current browser address');
+ const approval=await r.call('/api/auth/refresh/consent',{...consentRequest,...allowed});
+ assert.equal(approval.status,200);
+ const zonedTokens=await zoned.complete((await approval.json()).redirect);
+ assert.equal((await rawRefresh(zonedTokens.refresh_token)).status,400,'unverified refresh is refused');
+ assert.equal((await rawRefresh(zonedTokens.refresh_token,{},key,outside)).status,400,'out-of-zone refresh is refused');
+ assert.equal((await rawRefresh(zonedTokens.refresh_token,{},key,allowed)).status,200,'refusal leaves the credential usable from the permitted network');
+ await command('refresh/revoke',{id:zonedTokens.grant_id},200,r.ada);
+ await publishZone([]);
+
  const revoke=await connect({deviceName:'Erin’s laptop'});
  await command('refresh/revoke',{id:revoke.tokens.grant_id},403,r.bob);
  await command('refresh/revoke',{id:revoke.tokens.grant_id},200,r.ada);
@@ -90,6 +127,23 @@ export async function refreshLifecycle(t) {
  r.now+=2500;assert.equal((await rawRefresh(absolute.sdk.getTokens().refresh_token)).status,400,'absolute expiry never slides');assert.equal((await check(absolute.sdk.getTokens().access_token)).status,401);
  r.tick=()=>{r.now=Date.now();};r.tick();await profile();
  const adminEnded=await connect({deviceName:'Administrator inventory'});assert.ok((await inventory(r.owner.cookie,'?refreshAdmin=1')).some(g=>g.id===adminEnded.tokens.grant_id));const emailAt=r.now;r.now+=660000;await command('refresh/revoke',{id:adminEnded.tokens.grant_id},403);r.now=emailAt;assert.equal((await check(adminEnded.tokens.access_token)).status,200);await command('refresh/revoke',{id:adminEnded.tokens.grant_id});assert.equal((await check(adminEnded.tokens.access_token)).status,401);
+ const beforeDevicePolicy=await connect({deviceName:'Existing offline tablet'});
+ assert.equal((await check(beforeDevicePolicy.tokens.access_token)).status,200);
+ const awaitingConsent=new URL((await (await make()).authorization({
+  resource:'https://native.example.com/documents',scopes:['read'],deviceName:'Pending offline tablet',
+ })).url);
+ const devicePending=await r.call(awaitingConsent.pathname+awaitingConsent.search,{cookie:r.ada});
+ const devicePendingId=new URL(devicePending.headers.get('location'),r.origin).searchParams.get('refreshConsent');
+ assert.ok(devicePendingId);
+ await command('devices/policy',{appId:app.id,enabled:true});
+ assert.equal((await check(beforeDevicePolicy.tokens.access_token)).status,401);
+ assert.equal((await rawRefresh(beforeDevicePolicy.tokens.refresh_token)).status,400);
+ const hiddenConsent=await (await r.call('/api/auth/refresh?refreshConsent='+devicePendingId,{cookie:r.ada})).json();
+ assert.equal(hiddenConsent.consent,null);
+ await command('refresh/consent',{id:devicePendingId,decision:'approve'},409,r.ada);
+ await command('devices/policy',{appId:app.id,enabled:false});
+ assert.equal((await rawRefresh(beforeDevicePolicy.tokens.refresh_token)).status,400);
+ await command('refresh/consent',{id:devicePendingId,decision:'approve'},409,r.ada);
  const {passkeyPerson}=await import('./agents-helpers.mjs'),support=await passkeyPerson(r,'field-support','field-support@example.com');
  const plan=async data=>{const preview=await command('roles/preview',data);return (await command('roles/apply',{previewId:preview.previewId})).plan;};
  const supportRole=await plan({kind:'role',role:{name:'Field grant support',rank:50,permissions:['apps.view','apps.edit']}});

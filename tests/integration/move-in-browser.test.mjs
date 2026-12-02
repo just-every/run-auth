@@ -12,14 +12,75 @@ import AxeBuilder from '@axe-core/playwright';
 import {openApp} from './runtime.mjs';
 
 const exportFile=fileURLToPath(new URL('../fixtures/move-in/google-30.json',import.meta.url));
+const oktaExport=fileURLToPath(new URL('../fixtures/move-in/okta-user-accounts.csv',import.meta.url));
+const oktaBundle=fileURLToPath(new URL('../fixtures/move-in/okta-migration.json',import.meta.url));
 const views=[[1440,'light'],[1440,'dark'],[390,'light'],[390,'dark']];
 
-test('move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes',async t=>{
- const edge=await hookServer(t),providerEdge=await campaignProviderEdge(edge.fetch),sourceEdge=sourceFreshnessEdge(providerEdge.fetch),app=await openApp({upstreamProviders:[providerEdge.provider],outboundService:sourceEdge.fetch});t.after(()=>app.close());await app.claim();
+const assertAccessible=async(page,label)=>{const results=await new AxeBuilder({page}).analyze();assert.deepEqual(results.violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[],label);};
+
+async function ownerBrowser(t) {
  const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic','--no-sandbox'],executablePath:process.env.AUTH_CHROMIUM||undefined});t.after(()=>browser.close());
- const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();await page.clock.install({time:new Date()});
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
  const cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ return {browser,context,page};
+}
+
+async function enrollOwner(app,page) {
+ // First owner: browser email link, setup, hardware passkey (as the main journey).
+ await page.goto(app.origin+'/signin?returnTo=%2Fsetup');
+ await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);await page.getByRole('button',{name:'Email me a sign-in link'}).click();
+ await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/setup');
+ await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
+ await page.goto(app.origin+'/app/methods');
+ const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
+ await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+}
+
+const outbox=async app=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
+
+test("Move people in reviews Google, SAP and both Okta exports through the browser",async t=>{
+ t.diagnostic("Okta User Accounts CSV uploads and admits a reviewed person without sending mail");
+ await reviewOktaCsvBrowser(t);
+ t.diagnostic("move-in journey: stage a 30-person Google export, review, admit, invite and undo at desktop and mobile in both themes");
+ await reviewGoogleAndSapBrowser(t);
+ t.diagnostic("Okta migration bundle previews group and app mappings at desktop and mobile");
+ await reviewOktaBundleBrowser(t);
+});
+
+async function reviewOktaCsvBrowser(t) {
+ const app=await openApp();t.after(()=>app.close());await app.claim();
+ const {context,page}=await ownerBrowser(t);await enrollOwner(app,page);
+ await page.goto(app.origin+'/app/people');
+ await page.getByRole('link',{name:'Move people in'}).click();
+ await page.getByLabel('Export file').setInputFiles(oktaExport);
+ await page.getByLabel('Exported on').fill('2026-11-30');
+ const upload=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ assert.equal((await upload).status(),201);
+ await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
+ await expect(page.getByText(/discards the original status text.*status-change date/)).toBeVisible();
+ const review=page.getByRole('region',{name:'Staged people table'});
+ await expect(review.locator('[data-move-in-row]')).toHaveCount(15);
+ await expect(review.getByRole('checkbox',{name:'Admit Noah Wilson'})).not.toBeChecked();
+ await expect(review.getByRole('checkbox',{name:'Admit Tobias Fischer'})).not.toBeChecked();
+ await expect(review.getByText('Active status unconfirmed')).toHaveCount(2);
+ await expect(review.getByRole('checkbox',{name:'Admit Élodie Dubois'})).not.toBeChecked();
+ const silvia=review.getByRole('checkbox',{name:'Admit Silvia "Sil" Moreno, Jr.'});
+ await expect(silvia).toBeChecked();
+ for(const checkbox of await review.locator('input[name=rows]:enabled').all())await checkbox.uncheck();
+ await silvia.check();
+ const oktaMail=await outbox(app);
+ await page.getByRole('button',{name:'Admit selected'}).click();
+ await expect(review.locator('[data-row-status=admitted]')).toHaveCount(1);
+ const oktaPeople=await(await context.request.get(app.origin+'/api/auth/people')).json();
+ assert.ok(oktaPeople.some(person=>person.email==='silvia.moreno@northwind.example.com'&&person.role==='member'&&person.status==='invited'));
+ assert.equal(await outbox(app),oktaMail,'Okta CSV admission sends no mail');
+}
+
+async function reviewGoogleAndSapBrowser(t) {
+ const edge=await hookServer(t),providerEdge=await campaignProviderEdge(edge.fetch),sourceEdge=sourceFreshnessEdge(providerEdge.fetch),app=await openApp({upstreamProviders:[providerEdge.provider],outboundService:sourceEdge.fetch});t.after(()=>app.close());await app.claim();
+ const {browser,context,page}=await ownerBrowser(t);await page.clock.install({time:new Date()});
  const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
  page.on('dialog',dialog=>dialog.accept());
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -48,17 +109,9 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
   await page.screenshot({path:join(directory,`move-in-${name}-${width}-${theme}.png`),fullPage:true});
  }await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({colorScheme:'light'});await page.waitForTimeout(250);};
 
- // First owner: browser email link, setup, hardware passkey (as the main journey).
- await page.goto(app.origin+'/signin?returnTo=%2Fsetup');
- await page.getByLabel('Email address',{exact:true}).fill(app.vars.OWNER_EMAIL);await page.getByRole('button',{name:'Email me a sign-in link'}).click();
- await page.goto((await app.link()).href);await page.getByRole('button',{name:'Continue to Auth'}).click();await expect(page).toHaveURL(app.origin+'/setup');
- await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click();await expect(page).toHaveURL(app.origin+'/app');
- await page.goto(app.origin+'/app/methods');
- const registered=page.waitForResponse(response=>response.url().endsWith('/passkeys/register/verify'));
- await page.getByRole('button',{name:'Register a passkey'}).click();assert.equal((await registered).status(),200);await page.waitForTimeout(500);
+ await enrollOwner(app,page);
  // One person already in Auth, so the review shows that class.
  assert.equal((await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:'existing@northwind.example.com',name:'Esme Existing'},headers:{origin:app.origin}})).status(),201);
- const outbox=async()=>(await(await app.get('/__dev/outbox',{'x-rer-dev-key':app.vars.RER_DEV_KEY})).text()).match(/href="\/__dev\/outbox\?message=/g)?.length??0;
 
  // Owner actions are counted from the People page, as an owner would start.
  const actions=[],screens=new Set();const act=label=>actions.push(label);
@@ -73,17 +126,17 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  for(const reason of ['owner_address','existing_person','duplicate_in_file','disabled_at_source','refused_domain','invalid_email'])await expect(review.locator(`[data-move-in-row][data-reasons~="${reason}"]`).first()).toBeVisible();
  await expect(review.locator('input[name=rows]:checked')).toHaveCount(22);
  await expect(page.locator('[data-batch-proof-notice]')).toHaveCount(1);
- const mailBefore=await outbox();
+ const mailBefore=await outbox(app);
  await shoot('review',async width=>{if(width===390)for(const cell of await page.locator('[data-move-in-row] td').all()){const box=await cell.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width,'every review field stays in the mobile viewport');}});
 
  const admittedLoad=page.waitForEvent('load');await page.getByRole('button',{name:'Admit selected'}).click();await admittedLoad;act('Admit selected');
  await expect(review.locator('[data-row-status=admitted]')).toHaveCount(22);
- assert.equal(await outbox(),mailBefore,'admission sends no mail');
+ assert.equal(await outbox(app),mailBefore,'admission sends no mail');
  const invitedResponse=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/invite')),invitedLoad=page.waitForEvent('load');
  await page.getByRole('button',{name:'Send invitations'}).click();act('Send invitations');
  const sent=await invitedResponse;assert.equal(sent.status(),200,await sent.text());assert.deepEqual(await sent.json(),{invited:22,failed:[]});await invitedLoad;
  await expect(review.locator('[data-row-status=invited]')).toHaveCount(22);
- assert.equal(await outbox(),mailBefore+22,'one ordinary invitation per admitted person');
+ assert.equal(await outbox(app),mailBefore+22,'one ordinary invitation per admitted person');
  const people=await(await context.request.get(app.origin+'/api/auth/people')).json();
  assert.equal(people.filter(p=>p.status==='invited'&&p.role==='member').length,23);assert.equal(people.filter(p=>p.role!=='member').length,1);
  const batchUrl=page.url();
@@ -103,11 +156,68 @@ test('move-in journey: stage a 30-person Google export, review, admit, invite an
  await expect(page.locator('[data-row-status=undone]')).toHaveCount(21);
  await shoot('undone');
  await page.goto(app.origin+'/app/activity');await expect(page.locator('[data-activity-detail]').first()).toBeVisible();await shoot('activity');
- await confirmEmail();await migrationJourney({app,edge,browser,owner:context,page,shoot});
+
+ await confirmEmail();
+ await page.goto(app.origin+'/app/move-in');
+ await page.getByLabel('Export file').setInputFiles(fileURLToPath(new URL('../fixtures/move-in/sap-export-users.csv',import.meta.url)));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ await expect(page).toHaveURL(/\/app\/move-in\?batch=/);
+ await expect(review.locator('[data-move-in-row]')).toHaveCount(14);
+ await expect(review.getByRole('checkbox',{name:'Admit Céline Nguyễn'})).not.toBeChecked();
+ await expect(page.getByRole('cell',{name:'SAP Cloud Identity Services',exact:true})).toBeVisible();
+ await expect(page.getByText(/Other fields stay in the CSV, including SAP usernames/)).toBeVisible();
+
+ await migrationJourney({app,edge,browser,owner:context,page,shoot});
  await confirmEmail();await campaignJourney({app,providerEdge,browser,owner:context,page,shoot});
  await confirmEmail();await sourceSetupJourney({app,providerEdge,owner:context,page,shoot,directory,accessible,sourceEdge});
+
  assert.deepEqual(errors,[],'no browser runtime errors');
  const measured={owner_actions:actions,owner_action_count:actions.length,screens:[...screens],people_admitted:22,invitations_sent:22};
  await writeFile(join(directory,'move-in-measurement.json'),JSON.stringify(measured,null,1)+'\n');
  console.log('Move-in journey:',JSON.stringify(measured));
-});
+}
+
+async function reviewOktaBundleBrowser(t) {
+ const app=await openApp();t.after(()=>app.close());
+ await app.claim();
+ const {context,page}=await ownerBrowser(t);
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await enrollOwner(app,page);
+ assert.equal((await context.request.post(app.origin+'/api/auth/people/invite',{data:{email:'existing@northwind.example.com',name:'Esme Existing'},headers:{origin:app.origin}})).status(),201);
+ const mailBefore=await outbox(app);
+ await page.goto(app.origin+'/app/people');
+ await page.getByRole('link',{name:'Move people in'}).click();
+ await page.getByLabel('Export file').setInputFiles(oktaBundle);
+ const oktaStage=page.waitForResponse(response=>response.url().endsWith('/api/auth/move-in/stage'));
+ await page.getByRole('button',{name:'Stage file'}).click();
+ assert.equal((await oktaStage).status(),201,'Okta bundle upload succeeds');
+ await expect(page.getByRole('link',{name:'Review Okta assignments'})).toHaveAttribute('href','#okta-preview-heading');
+ const preview=page.getByRole('region',{name:'Okta group and app preview'});
+ await expect(preview.getByText('4 groups, 4 apps and 15 assignment records. 12 assignment records need review.')).toBeVisible();
+ const assignments=preview.getByRole('region',{name:'Okta assignment mappings'});
+ await expect(assignments.locator('tbody tr')).toHaveCount(15);
+ await expect(assignments.getByRole('row').filter({hasText:/00uada/})).toContainText('User ID is missing from the export');
+ await expect(assignments.getByText('App ID is missing from the export')).toBeVisible();
+ await expect(assignments.getByText('Group ID appears more than once')).toBeVisible();
+ await expect(assignments.getByText('Already a person: nothing changes')).toBeVisible();
+ await expect(assignments.getByRole('link',{name:'Ada Lovelace'}).first()).toHaveAttribute('href','#move-in-person-0');
+ await expect(assignments.getByText('Scope GROUP',{exact:true})).toBeVisible();
+ await expect(assignments.getByText('Priority 0',{exact:true})).toBeVisible();
+ await expect(preview.getByText('Apps omitted 1 field.')).toBeVisible();
+ await expect(preview.getByText('App user assignments omitted 2 fields.')).toBeVisible();
+ await expect(preview.getByText('App group assignments omitted 1 field.')).toBeVisible();
+ const inventory=preview.getByRole('region',{name:'Okta groups and apps'});
+ await expect(inventory.getByText('Unsupported app mode.',{exact:false})).toHaveCount(2);
+ await expect(inventory.getByRole('row').filter({hasText:'00gEngineering'})).toContainText('Engineering <review>');
+ const directory=process.env.AUTH_SCREENSHOTS||'test-results/auth-journeys';await mkdir(directory,{recursive:true});
+ for(const [width,theme] of views) {
+  await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:theme});await page.reload();
+  await expect(assignments.locator('tbody tr')).toHaveCount(15);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Okta review fits ${width}px`);
+  assert.ok(await assignments.evaluate(element=>element.scrollWidth<=element.clientWidth),`Assignment findings fit ${width}px`);
+  await assertAccessible(page,`Okta review at ${width}px in ${theme}`);
+  await page.screenshot({path:join(directory,`move-in-okta-preview-${width}-${theme}.png`),fullPage:true});
+ }
+ assert.equal(await outbox(app),mailBefore,'Okta staging sends no mail');
+ assert.deepEqual(errors,[],'no browser runtime errors');
+}

@@ -8,7 +8,7 @@ export async function scimServer(t,token='scim-secret-token-1') {
  // fail: answer the next requests with an error; lose: do the work, then answer with an error.
  const state={token,users,groups,log,faults,fail:(count,status,retryAfter=null)=>{for(let i=0;i<count;i++)faults.push({status,retryAfter});},lose:(status,method='POST')=>faults.push({status,after:true,method})};
  const send=(res,status,body,headers={})=>{res.writeHead(status,{'content-type':'application/scim+json',...headers});res.end(body===undefined?'':JSON.stringify(body));};
- const list=(items,url)=>{const start=Number(url.searchParams.get('startIndex')||1),count=Number(url.searchParams.get('count')||100),page=items.slice(start-1,start-1+count);return {schemas:['urn:ietf:params:scim:api:messages:2.0:ListResponse'],totalResults:items.length,startIndex:start,itemsPerPage:page.length,Resources:page};};
+ const list=(items,url)=>{const start=Number(url.searchParams.get('startIndex')||1),count=Number(url.searchParams.get('count')||100),page=items.slice(start-1,start-1+count);return {schemas:['urn:ietf:params:scim:api:messages:2.0:ListResponse'],totalResults:items.length,startIndex:start,itemsPerPage:page.length,...(items.length?{Resources:page}:{})};};
  const filtered=(items,url)=>{const f=url.searchParams.get('filter');if(!f)return items;const [,attr,value]=f.match(/^(\w+) eq "(.*)"$/)||[];return items.filter(x=>String(x[attr]??'').toLowerCase()===String(value).toLowerCase());};
  const apply=(target,ops)=>{for(const op of ops){const kind=op.op?.toLowerCase();if(kind==='remove'&&op.path)delete target[op.path];if(kind!=='replace')continue;if(op.path)target[op.path]=op.value;else Object.assign(target,op.value);}};
  const server=createServer(async(req,original)=>{

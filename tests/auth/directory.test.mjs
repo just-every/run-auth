@@ -143,6 +143,8 @@ test('directory doors need a passkey administrator with fresh email proof; attri
  }
  r.now=Date.now()+11*60000;
  assert.equal((await r.call('/api/auth/directory',{cookie:r.owner.cookie})).status,200);
+ const staleExport=await r.call('/api/auth/directory.csv',{cookie:r.owner.cookie});
+ assert.equal(staleExport.status,403);assert.equal((await staleExport.json()).error,'local_email_step_up_required');
  assert.equal((await r.call('/api/auth/directory/preview',{method:'POST',data:{edits:[{personId:bob,set:{title:'x'}}]},cookie:r.owner.cookie})).status,200);
  const stale=await r.call('/api/auth/directory/edit',{method:'POST',data:{personId:bob,set:{title:'x'}},cookie:r.owner.cookie});
  assert.equal(stale.status,403);assert.equal((await stale.json()).error,'local_email_step_up_required');
@@ -155,7 +157,27 @@ test('directory doors need a passkey administrator with fresh email proof; attri
  const refused=await r.admin('directory/edit',{personId:bob,set:{'x.level':'high',title:'Analyst','x.nope':'1',start_date:'2026-02-30'}});
  assert.equal(refused.status,409);assert.deepEqual((await refused.json()).refusals,['bob@example.com: invalid_value:x.level','bob@example.com: unknown_field:x.nope','bob@example.com: invalid_value:start_date']);
  assert.equal((await person(r,'bob@example.com')).fields.title,undefined);
- await admin(r,'directory/edit',{personId:bob,set:{'x.level':'7','x.badge':'Blue',manager:ada}});
+ await admin(r,'directory/edit',{personId:bob,set:{'x.level':'7','x.badge':'Blue',manager:ada,title:'=1+2',department:'Supply, "West"'}});
+ const exportPath='/api/auth/directory.csv?f.x.badge=BLUE';
+ assert.equal((await r.call(exportPath)).status,401);
+ assert.equal((await r.call(exportPath,{cookie:r.ada})).status,403);
+ const roster=await r.call(exportPath,{cookie:r.owner.cookie});
+ assert.equal(roster.status,200);
+ assert.equal(roster.headers.get('cache-control'),'no-store');
+ const csv=await roster.text(),[header,row,end]=csv.split('\r\n');
+ assert.match(header,/"x.badge","x.level"$/);
+ assert.match(row,/"'=1\+2"/);
+ assert.match(row,/"Supply, ""West"""/);
+ assert.match(row,/"blue","7"$/);
+ assert.equal(end,'');
+ for(const filter of ['warehouse_shift=closing','f.x.unknown=blue','conflicts=yes','group=one&group=two']) {
+  const invalid=await r.call('/api/auth/directory.csv?'+filter,{cookie:r.owner.cookie});
+  assert.equal(invalid.status,400);assert.equal((await invalid.json()).error,'invalid_directory_export_filter');
+ }
+ const exports=(await r.db.prepare("SELECT detail FROM auth_role_events WHERE event='directory.people.export'").all()).results;
+ assert.deepEqual(exports.map(row=>JSON.parse(row.detail)),[{rowCount:1}]);
+ const moveIn=await r.admin('move-in/stage',{fileName:'auth-people.csv',exportDate:'2026-12-01',text:csv});
+ assert.equal(moveIn.status,400);assert.equal((await moveIn.json()).error,'directory_csv_is_report');
  const typed=(await person(r,'bob@example.com')).fields;assert.deepEqual([typed['x.level'].value,typed['x.badge'].value,typed.manager.value],['7','blue',ada]);
  assert.match(JSON.stringify(await (await r.admin('directory/edit',{personId:ada,set:{manager:bob}})).json()),/manager_cycle:manager/);
  assert.match(JSON.stringify(await (await r.admin('directory/edit',{personId:ada,set:{manager:'nobody'}})).json()),/manager_not_found:manager/);
@@ -189,7 +211,41 @@ test('directory doors need a passkey administrator with fresh email proof; attri
 });
 
 
-test('scoped help desk separates view and edit, refuses privileged and out-of-group people, and follows live membership',async t=>{
+test("Help desk authority follows its current resource scope, grant rank and sponsoring permissions",async t=>{
+ t.diagnostic("an older sponsored help-desk grant keeps its authority without gaining session reset from a sponsor who lacks it");
+ await checkSponsoredHelpDesk(t);
+ t.diagnostic("scoped help desk separates view and edit, refuses privileged and out-of-group people, and follows live membership");
+ await checkScopedHelpDesk(t);
+});
+
+async function checkSponsoredHelpDesk(t) {
+ const r=await samlInstall(t);
+ const {passkeyPerson}=await import('./agents-helpers.mjs');
+ const sponsor=await passkeyPerson(r,'sponsor','sponsor@example.com','member');
+ const desk=await passkeyPerson(r,'legacy-desk','legacy-desk@example.com','member');
+ const post=(cookie,path,data)=>r.call('/api/auth/roles/'+path,{method:'POST',cookie,data});
+ const change=async data=>{
+  const preview=await admin(r,'roles/preview',data);
+  return (await admin(r,'roles/apply',{previewId:preview.previewId})).plan;
+ };
+ const permissions=['roles.view','roles.grant','people.view','people.factors.reset','groups.view','cases.view','cases.open','cases.verify','recovery.approve','people.suspend','people.restore'];
+ const role=await change({kind:'role',role:{name:'Existing help-desk sponsor',rank:30,permissions}});
+ const resources={view:{people:['ada']},edit:{people:['ada']}};
+ const grant=await change({kind:'grant',personId:'sponsor',roleId:role.role.id,resources});
+ const proposed=await post(sponsor.cookie,'preview',{kind:'grant',personId:'legacy-desk',roleId:'help-desk',resources});
+ assert.equal(proposed.status,403);assert.equal((await proposed.json()).error,'role_grant_wider_than_holder');
+ // Restore the shape of a grant written before help desk gained session reset.
+ await r.db.prepare("INSERT INTO auth_role_grants(id,person_id,role_id,role_revision,resources,granted_by,sponsor_grant_id,created_at) VALUES('old-desk','legacy-desk','help-desk',1,?,'sponsor',?,?)").bind(JSON.stringify(grant.resources),grant.id,r.now).run();
+ const people=await r.call('/api/auth/roles/people',{cookie:desk.cookie});assert.equal(people.status,200);
+ assert.deepEqual((await people.json()).people.map(person=>person.id),['ada']);
+ const ended=await post(desk.cookie,'end-sessions',{personId:'ada'});
+ assert.equal(ended.status,403);assert.equal((await ended.json()).error,'role_permission_required');
+ const revoke=await post(sponsor.cookie,'preview',{kind:'revoke',grantId:'old-desk'});assert.equal(revoke.status,200);
+ assert.equal((await post(sponsor.cookie,'apply',{previewId:(await revoke.json()).previewId})).status,200);
+ assert.equal((await r.call('/api/auth/roles/people',{cookie:desk.cookie})).status,403);
+}
+
+async function checkScopedHelpDesk(t) {
  const r=await samlInstall(t);
  const {register}=await import('./webauthn.mjs'),{emailSession}=await import('./runtime.mjs');
  await r.person('helper','helper@example.com');const helper=await register(r,await emailSession(r,'helper@example.com'));
@@ -224,7 +280,7 @@ test('scoped help desk separates view and edit, refuses privileged and out-of-gr
  const visible=await (await r.call('/api/auth/roles/people',{cookie:helper.cookie})).json();assert.deepEqual(visible.people.map(p=>p.id).sort(),['ada','bob']);
  assert.equal((await r.call('/api/auth/roles/people?personId=bob',{cookie:helper.cookie})).status,200,'view B succeeds');
  assert.equal((await command({personId:'bob'})).status,403);assert.equal((await r.call('/api/auth/roles/export',{cookie:helper.cookie})).status,403);
- for(const path of ['people','directory','move-in/subjects.csv?batch=foreign'])assert.equal((await r.call('/api/auth/'+path,{cookie:helper.cookie})).status,403,'legacy unscoped read/export remains closed');
+ for(const path of ['people','directory','directory.csv','move-in/subjects.csv?batch=foreign'])assert.equal((await r.call('/api/auth/'+path,{cookie:helper.cookie})).status,403,'unscoped reads and exports remain closed');
  assert.equal((await r.call('/api/auth/people/suspend',{method:'POST',cookie:helper.cookie,data:{personId:'bob'}})).status,403,'direct legacy write closed');
  assert.equal((await r.call('/api/auth/roles/preview',{method:'POST',cookie:helper.cookie,data:{kind:'grant',personId:'bob',roleId:'help-desk',resources:{view:{groups:['*']},edit:{groups:['*']}}}})).status,403,'cannot delegate a wider resource set');
  assert.equal((await command({personId:'ada'})).status,403,'reset requires a verified case even inside edit scope');
@@ -276,12 +332,21 @@ test('scoped help desk separates view and edit, refuses privileged and out-of-gr
  }
  const exported=await r.call('/api/auth/roles/export?personId=junior-reviewer',{cookie:bob.cookie});assert.equal(exported.status,200);assert.deepEqual((await exported.json()).people.map(p=>p.id),['junior-reviewer']);
  assert.equal((await r.call('/api/auth/roles/export?personId=peer-auditor',{cookie:bob.cookie})).status,403,'auditor cannot export an equal administrator');
-});
+}
 
-import {accessDecisionsFlow,requestDecisionsFlow,accessReviewsFlow} from './access-decisions-flow.mjs';
+import {accessDecisionsFlow,requestDecisionsFlow,twoStepRequestFlow,employerRequestFlow,accessReviewsFlow} from './access-decisions-flow.mjs';
 import {retentionFlow} from './retention-flow.mjs';
 test('group owners confirm exact ordinary decisions without email and lose stale or privileged authority',accessDecisionsFlow);
-test('independent request decisions bind the current approver and temporary access expires without claiming remote removal',requestDecisionsFlow);
+test("App access request routing preserves current decision authority, temporary expiry and employer scope",async t=>{
+ t.diagnostic("independent request decisions bind the current approver and temporary access expires without claiming remote removal");
+ await requestDecisionsFlow(t);
+ t.diagnostic("two-step app requests bind the current manager and independent app approver, and only the final approval grants expiring access");
+ await twoStepRequestFlow(t);
+ t.diagnostic("two-step app requests and follow-up work in an existing employer and refuse installation identities");
+ await employerRequestFlow(t);
+});
+
+
 test('quarterly access snapshots retain delegation, drift, overdue escalation and verified remediation',accessReviewsFlow);
 test('retention previews export before expiry and preserve held classes and unfinished work across restart',retentionFlow);
 
@@ -297,14 +362,24 @@ test('native administration reviews preserve scoped grant evidence and enforce t
 import {reviewScopeFlow} from './review-scope-flow.mjs';
 test('scoped review coordinators schedule only editable resources and cannot hide excluded evidence in exports',reviewScopeFlow);
 
-test('native MFA reports reconcile every scoped directory row and keep no-factor workers noncompliant while separate export rights and audit gates apply',mfaReportFlow);
-test('the administrators report follows a live published custom role grant and its revocation',administratorsReportFlow);
-test('the dormant report distinguishes an aged successful sign-in from recent activity and explicit unknown history',dormantReportFlow);
-test('terminated reports retain held app names and verified remote outcomes while connector failures and unmeasured timing stay explicit',terminatedReportFlow);
+test("Directory reports reconcile MFA, administrators, dormant workers and verified terminations",async t=>{
+ t.diagnostic("native MFA reports reconcile every scoped directory row and keep no-factor workers noncompliant while separate export rights and audit gates apply");
+ await mfaReportFlow(t);
+ t.diagnostic("the administrators report follows a live published custom role grant and its revocation");
+ await administratorsReportFlow(t);
+ t.diagnostic("the dormant report distinguishes an aged successful sign-in from recent activity and explicit unknown history");
+ await dormantReportFlow(t);
+ t.diagnostic("terminated reports retain held app names and verified remote outcomes while connector failures and unmeasured timing stay explicit");
+ await terminatedReportFlow(t);
+});
 
-test('saved HR file mappings hold destructive, empty and malformed deliveries, preview current and future rows, and retain one stale-feed follow-up across restart',hrFilePreviewFlow);
+
+test("Directory sources and reviewed HR approvals apply immutable hires, moves and leavers once",async t=>{
+ t.diagnostic("saved HR file mappings hold destructive, empty and malformed deliveries, preview current and future rows, and retain one stale-feed follow-up across restart");
+ await hrFilePreviewFlow(t);
+ t.diagnostic("an explicitly approved HR file applies current and dated hires, moves and leavers once, resolves managers and resumes interruptions while preserving enrollment and authority refusals");
+ await hrFileApplyFlow(t);
+ t.diagnostic("inbound directories and scoped SCIM stage immutable users and groups, require exact approval, retain incomplete feeds and fence reviewed leavers");
+ await directorySourceFlow(t);
+});
 test('a real SFTP listener verifies the employer key, applies reviewed hires, moves and leavers, refuses traversal and shells, and ends ingress after disabling',sftpIngressFlow);
-
-test('an explicitly approved HR file applies current and dated hires, moves and leavers once, resolves managers and resumes interruptions while preserving enrollment and authority refusals',hrFileApplyFlow);
-
-test('inbound directories and scoped SCIM stage immutable users and groups, require exact approval, retain incomplete feeds and fence reviewed leavers',directorySourceFlow);

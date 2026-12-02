@@ -22,8 +22,10 @@ export async function temporaryPassJourney({app,browser,page,directory}) {
  await dialog.getByLabel('Employer-local start time').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));await dialog.getByLabel('Employer time zone').fill('UTC');await dialog.getByLabel('Invitation lead days').fill('0');
  await dialog.getByRole('checkbox').check();
  const created=page.waitForResponse(r=>r.url().endsWith('/api/auth/people/invite')).then(async r=>{assert.equal(r.status(),201);return r.json();});
+ const peopleReloaded=page.waitForEvent('load');
  await dialog.getByRole('button',{name:'Invite person',exact:true}).click();const hire=await created;
  // The new hire's panel becomes clickable after the invitation form reloads People.
+ await peopleReloaded;
  const hirePanel=page.locator('details.panel').filter({hasText:hireAddress});await hirePanel.locator('summary').click();
  await expect(hirePanel.getByText('A temporary access pass is required',{exact:false})).toBeVisible();
  await proof(page,'zero-lead');

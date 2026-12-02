@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {samlInstall,addApp} from './saml-helpers.mjs';
-import {passkeyPerson,post} from './agents-helpers.mjs';
-import {authenticate} from './webauthn.mjs';
-import {cookieOf} from './runtime.mjs';
+import {passkeyPerson,post,signInAgain} from './agents-helpers.mjs';
+import {authenticate,register} from './webauthn.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
 import {scimServer} from './scim-server.mjs';
 
 const result=async(response,status=200)=>{assert.equal(response.status,status,await response.clone().text());return response.json();};
@@ -97,6 +97,159 @@ export async function requestDecisionsFlow(t) {
  const {signInAgain}=await import('./agents-helpers.mjs');manager.cookie=(await signInAgain(r,manager,'manager@example.com')).cookie;
  await result(await decide(r,manager,{kind:'request',targetId:privileged.id,operation:'approve',reason:'Administrator-approved operations duty'}));
 
+}
+export async function twoStepRequestFlow(t) {
+ const r=await samlInstall(t);
+ const manager=await passkeyPerson(r,'manager','manager@example.com','member');
+ const approver=await passkeyPerson(r,'app-approver','app-approver@example.com','member');
+ const employee=await passkeyPerson(r,'worker','worker@example.com','member');
+ manager.cookie=cookieOf((await authenticate(r,manager.key)).response);
+ const app=await addApp(r,{name:'Reporting workspace',entityId:'https://reports.example.com',acsUrl:'https://reports.example.com/acs',assign:[]});
+ const policy={appId:app.id,deciderId:'app-approver',maxDurationMs:3600000,requireManager:true};
+ const file=()=>submitRequest(r,employee,{appId:app.id,purpose:'Review quarterly reports',role:'reader',durationMs:60000});
+ const commit=proof=>r.call('/api/auth/decisions/commit',post({transaction:proof.transaction,response:proof.response},proof.cookie));
+ const read=async(actor,id)=>(await result(await r.call('/api/auth/requests',{cookie:actor.cookie}))).requests.find(row=>row.id===id);
+ const launcher=async()=>(await result(await r.call('/api/auth/launcher',{cookie:employee.cookie}))).apps.find(tile=>tile.id===app.id);
+ const editManager=id=>r.admin('directory/edit',{personId:'worker',set:{manager:id}});
+ const cancel=id=>r.call('/api/auth/requests/cancel',post({id},employee.cookie));
+ const decision=id=>({kind:'request',targetId:id,operation:'approve',reason:'Approved read access for quarterly reporting'});
+ const grants=async()=>(await r.db.prepare("SELECT role FROM auth_app_assignments WHERE app_id=? AND principal_type='person' AND principal_id='worker'").bind(app.id).all()).results;
+
+ await result(await r.admin('requests/policy',policy));
+ assert.equal((await result(await file(),409)).error,'request_manager_required');
+ await result(await editManager('app-approver'));
+ assert.equal((await result(await file(),409)).error,'independent_app_approver_required');
+ await result(await editManager('manager'));
+ await result(await r.admin('requests/policy',{...policy,deciderId:'worker'}));
+ assert.equal((await result(await file(),403)).error,'self_approval_refused');
+ await result(await r.admin('requests/policy',policy));
+ const {id:staleId}=await result(await file(),201);
+ const first=await decisionProof(r,manager,decision(staleId));
+ await result(await editManager('owner'));
+ assert.equal((await result(await commit(first),409)).error,'request_state_changed');
+ assert.equal((await read(employee,staleId)).next_decider_id,null);
+ assert.equal(await read(manager,staleId),undefined,'a replaced manager loses access to the pending request');
+ await result(await cancel(staleId));
+
+ await result(await editManager('manager'));
+ const {id:staleFinalId}=await result(await file(),201);
+ // The manager can attest to business need even while this role is privileged.
+ await result(await decide(r,manager,decision(staleFinalId)));
+ assert.equal((await result(await decide(r,approver,decision(staleFinalId)),403)).error,'role_permission_required');
+ await result(await r.admin('decisions/privilege',{kind:'app',targetId:app.id,privileged:false}));
+ const staleFinal=await decisionProof(r,approver,decision(staleFinalId));
+ await result(await editManager('owner'));
+ assert.equal((await result(await commit(staleFinal),409)).error,'request_state_changed');
+ assert.equal(await read(manager,staleFinalId),undefined,'a past approval does not expose a stale pending request');
+ await result(await editManager('manager'));
+ assert.equal((await result(await decide(r,approver,decision(staleFinalId)),409)).error,'request_state_changed','restoring the manager does not restore stale approval');
+ assert.deepEqual(await grants(),[]);
+ await result(await cancel(staleFinalId));
+
+ await result(await editManager('manager'));
+ const {id}=await result(await file(),201),approve=decision(id);
+ const pending=await read(employee,id);
+ assert.deepEqual([pending.next_decider_id,pending.next_decider_name,pending.approval_stage],['manager','manager','manager']);
+ assert.equal(await read({cookie:r.bob},id),undefined,'an unrelated employee cannot read the request');
+ assert.equal((await result(await decide(r,approver,approve),403)).error,'request_decider_required');
+ assert.equal((await result(await decide(r,employee,approve),403)).error,'self_approval_refused');
+ const managerProof=await decisionProof(r,manager,approve);
+ const managerApproval=await result(await commit(managerProof));
+ assert.equal((await commit(managerProof)).status,400);
+ assert.deepEqual(await grants(),[]);
+ assert.equal((await launcher()).state,'unassigned');
+ await r.restart();
+ const waiting=await read(employee,id);
+ assert.deepEqual([waiting.state,waiting.next_decider_id,waiting.next_decider_name,waiting.approval_stage],['pending','app-approver','app-approver','app']);
+ assert.equal(waiting.expires_at,null);
+ assert.equal(waiting.manager_approval_id,managerApproval.operationId);
+ assert.equal((await result(await decide(r,manager,approve),403)).error,'request_decider_required');
+ assert.equal((await result(await decide(r,employee,approve),403)).error,'self_approval_refused');
+
+ r.now+=15000;
+ const proofs=await Promise.all([decisionProof(r,approver,approve),decisionProof(r,approver,approve)]);
+ const races=await Promise.all(proofs.map(proof=>r.call('/api/auth/decisions/commit',{
+  ...post({transaction:proof.transaction,response:proof.response},proof.cookie),barrier:{name:'final-request-approval',size:2},
+ })));
+ assert.deepEqual(races.map(response=>response.status).sort(),[200,409]);
+ assert.deepEqual(await grants(),[{role:'reader'}]);
+ assert.equal((await launcher()).state,'ready');
+ const approved=await read(employee,id);
+ assert.deepEqual([approved.state,approved.decided_by,approved.next_decider_id,approved.expires_at],['approved','app-approver',null,r.now+60000]);
+ r.now=approved.expires_at;
+ assert.equal((await launcher()).state,'expired');
+ await result(await r.call('/',{action:'maintain'}));
+ assert.deepEqual(await grants(),[]);
+
+ const deny=id=>({...decision(id),operation:'deny',reason:'Access is unnecessary'});
+ const {id:managerDenied}=await result(await file(),201);
+ await result(await decide(r,manager,deny(managerDenied)));
+ assert.equal((await read(employee,managerDenied)).state,'denied');
+ assert.equal((await result(await decide(r,approver,decision(managerDenied)),409)).error,'request_state_changed');
+ const {id:appDenied}=await result(await file(),201);
+ await result(await decide(r,manager,decision(appDenied)));
+ await result(await decide(r,approver,deny(appDenied)));
+ assert.deepEqual([(await read(employee,appDenied)).state,await grants()],['denied',[]]);
+}
+export async function employerRequestFlow(t) {
+ const r=await samlInstall(t);
+ const org=await result(await r.admin('organizations/create',{name:'Independent reporting employer'}),201);
+ const prefix='/org/'+org.id;
+ const scoped={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ // Simulate the schema of an employer provisioned before this migration.
+ for(const table of ['auth_request_manager_steps','auth_request_manager_policies']) {
+  await r.db.prepare(`DROP TABLE org_${org.id}_${table}`).run();
+ }
+ let owner=await register(scoped,await emailSession(scoped,'owner@example.com'));
+ scoped.admin=(path,data)=>scoped.call('/api/auth/'+path,post(data,owner.cookie));
+ const activeMember=async email=>{
+  const {id}=await result(await scoped.admin('organizations/invite',{email}),201);
+  return {id,...await register(scoped,await emailSession(scoped,email))};
+ };
+ const manager=await activeMember('manager@example.com'),employee=await activeMember('employee@example.com');
+ const app=await addApp(scoped,{name:'Employer reports',entityId:'https://employer-reports.example.com',acsUrl:'https://employer-reports.example.com/acs',assign:[]});
+ const ownerId=(await result(await scoped.call('/api/auth/me',{cookie:owner.cookie}))).user.id;
+ await result(await scoped.admin('directory/edit',{personId:employee.id,set:{manager:manager.id}}));
+ const policy={appId:app.id,deciderId:'owner',maxDurationMs:60000,requireManager:true};
+ await result(await scoped.admin('requests/policy',policy),400);
+ await result(await scoped.admin('requests/policy',{...policy,deciderId:ownerId}));
+ await result(await scoped.admin('followup/settings',{confirm:true,enabled:true,calendar:{timezone:'UTC',weekdays:[1,2,3,4,5],at:'09:00'},
+  reminderBusinessDays:1,deadlineBusinessDays:2,recipients:['decider'],escalationRecipients:[ownerId],escalation:'stop_at_deadline'}));
+ const {id}=await result(await submitRequest(scoped,employee,{appId:app.id,purpose:'Prepare the report',durationMs:60000}),201);
+ const approval={kind:'request',targetId:id,operation:'approve',reason:'Approve reporting access'};
+ assert.equal((await decide(r,r.owner,approval)).status,404);
+ assert.equal((await scoped.call('/api/auth/requests',{cookie:r.owner.cookie})).status,401);
+ const followup=async actor=>(await result(await scoped.call('/api/auth/followup',{cookie:actor.cookie}))).obligations.filter(row=>row.source_id==='access-request:'+id||row.source_id==='access-request:'+id+':app');
+ const maintain=async()=>result(await r.call('/',{action:'maintain'}));
+ const reminders=async obligation=>(await r.mails()).filter(mail=>mail.text.includes(obligation.id));
+ const [managerObligation]=await followup(manager);
+ assert.equal(managerObligation.owner_id,manager.id);
+ r.now=managerObligation.next_due_at;
+ await maintain();
+ assert.deepEqual((await reminders(managerObligation)).map(mail=>mail.to),['manager@example.com']);
+ r.now=managerObligation.deadline_at;
+ await maintain();
+ owner=await signInAgain(scoped,owner,'owner@example.com');
+ assert.equal((await followup(owner))[0].reminders_stopped_at,r.now);
+ manager.cookie=cookieOf((await authenticate(scoped,manager.key)).response);
+ await result(await decide(scoped,manager,approval));
+ assert.deepEqual(await followup(manager),[]);
+ const handedOff=await followup(owner),appObligation=handedOff.find(row=>row.source_id.endsWith(':app'));
+ assert.equal(handedOff.find(row=>row.id===managerObligation.id).state,'completed');
+ assert.equal(appObligation.owner_id,ownerId);
+ assert.equal(appObligation.reminders_stopped_at,null);
+ assert.ok(appObligation.next_due_at>r.now);
+ r.now=appObligation.next_due_at;
+ await r.restart();
+ await maintain();
+ assert.deepEqual((await reminders(appObligation)).map(mail=>mail.to),['owner@example.com']);
+ assert.deepEqual((await reminders(managerObligation)).map(mail=>mail.to).sort(),['manager@example.com','owner@example.com']);
+ owner=await signInAgain(scoped,owner,'owner@example.com');
+ await result(await decide(scoped,owner,approval));
+ assert.ok((await followup(owner)).every(row=>row.state==='completed'));
+ r.now=appObligation.deadline_at;
+ await maintain();
+ assert.equal((await reminders(appObligation)).length,1);
 }
 export async function accessReviewsFlow(t) {
  const r=await samlInstall(t),manager=await passkeyPerson(r,'manager','manager@example.com','member'),alternate=await passkeyPerson(r,'alternate','alternate@example.com','member'),edge=await scimServer(t,'synthetic-auth-9');r.scimServer=edge.url;

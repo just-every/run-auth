@@ -1,7 +1,9 @@
-import {requestRefreshSignIn} from './refresh-signin.mjs';
+import {expectDelayedHover} from './tooltip.mjs';
+import {confirmBrowserEmail,requestRefreshSignIn} from './refresh-signin.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {chromium,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openApp} from '../runtime.mjs';
@@ -43,7 +45,7 @@ export async function refreshJourney(t) {
  await page.goto(authorization.url);await expect(page.getByRole('heading',{name:'Allow Northwind field documents offline access?'})).toBeVisible();await shoot('consent',page);
  // A fresh install must publish its signing key for a full cache lifetime.
  // Use the public staging deadline, without editing clocks or private storage.
- const remaining=signing.useAfter-Date.now()+25;if(remaining>0){console.log('Waiting for the fresh signing key publication deadline');await new Promise(done=>setTimeout(done,remaining));}
+ const remaining=signing.useAfter-Date.now()+25;if(remaining>0){console.log('Waiting for the fresh signing key publication deadline');await delay(remaining,undefined,{signal:t.signal});}
  await page.route('https://field.example.com/callback*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Field documents</title><p>Return received</p>'}));
  const callback=page.waitForURL('https://field.example.com/callback*');await page.getByRole('button',{name:'Allow offline access'}).click();await callback;
  const tokens=await sdk.complete(page.url());assert.equal((await sdk.resourceRequest('/api/auth/resource-apis/check',{apiId:api.id,action:'read',resource:'document:budget'})).allowed,true);
@@ -54,7 +56,7 @@ export async function refreshJourney(t) {
   await page.setViewportSize({width,height:1000});await page.reload();
   const controls=page.locator('[data-tooltip]:visible');
   for(let index=0;index<await controls.count();index++){
-   const control=controls.nth(index);await control.hover();await page.waitForTimeout(150);await expect(page.getByRole('tooltip')).toBeHidden();await page.waitForTimeout(200);await expect(page.getByRole('tooltip')).toBeVisible();await expect(page.getByRole('tooltip')).not.toBeEmpty();
+   const control=controls.nth(index);await expectDelayedHover(page,control);await expect(page.getByRole('tooltip')).not.toBeEmpty();
    await page.mouse.move(0,0);await control.focus();assert.equal(await page.locator('#auth-tooltip').isVisible(),true,'keyboard focus shows the tooltip immediately');assert.ok((await page.locator('#auth-tooltip').textContent()).trim());await page.screenshot({path:join(directory,`refresh-keyboard-tooltip-${width}-${index}.png`)});
    await page.keyboard.press('Escape');await expect(page.getByRole('tooltip')).toBeHidden();await control.blur();
   }
@@ -62,6 +64,7 @@ export async function refreshJourney(t) {
  await owner.goto(app.origin+'/app/account?refreshAdmin=1');await expect(owner.getByRole('button',{name:'Revoke Erin’s managed iPad · Field engineering',exact:true})).toBeVisible();await shoot('administrator-inventory',owner);
  await saved(page,()=>page.getByRole('button',{name:'Revoke Erin’s managed iPad · Field engineering',exact:true}).click());await expect(page.getByRole('button',{name:'Revoke Erin’s managed iPad · Field engineering',exact:true})).toHaveCount(0);await shoot('employee-revoked',page);
  await assert.rejects(sdk.refresh());assert.equal(sdk.getTokens(),null);
+ await confirmBrowserEmail(app,owner,app.vars.OWNER_EMAIL);
  await owner.goto(app.origin+'/app/account');await owner.getByText('Manage offline profiles',{exact:true}).click();await saved(owner,()=>owner.getByRole('button',{name:'Disable Northwind field documents',exact:true}).click());await shoot('profile-disabled',owner,async()=>owner.getByText('Manage offline profiles',{exact:true}).click());
  assert.ok(tokens.grant_id);assert.deepEqual(errors,[]);
 }

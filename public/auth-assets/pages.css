@@ -28,8 +28,12 @@
 .move-in-connection form, .move-in-connection input { min-width: 0; }
 .move-in-connection button { max-width: 100%; white-space: normal; }
 .move-in-connection .heading-tools { flex-wrap: wrap; }
+.okta-preview th[scope=row] { white-space: normal; vertical-align: middle; }
+.okta-preview a { color: var(--petrol); text-underline-offset: 3px; }
+.okta-preview .kept-list { margin-top: 0; }
 .move-in-review .notice-panel { font-size: 14px; }
 .move-in-summary { margin-top: 16px; }
+.move-in-summary .pill { white-space: normal; }
 .move-in-check { width: 64px; }
 .move-in-name { width: 26%; }
 .move-in-email { width: 26%; }
@@ -90,6 +94,8 @@
 .directory-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .directory-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
 .directory-form { display: grid; gap: 16px; margin-top: 16px; }
+.directory-form[data-profile-autosave] .field-value { overflow-wrap: anywhere; }
+.directory-form[data-access-form="request-create"] > .primary-button { white-space: normal; }
 .directory-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .directory-form legend { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
 .bulk-result { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: var(--rer-page); }
@@ -99,3 +105,7 @@
 @media (max-width: 599px) {
   .directory-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+[data-password-policies] fieldset { min-inline-size: 0; border: 1px solid var(--rer-border); border-radius: 8px; padding: 16px; }
+[data-password-policies] legend { font-weight: 600; padding-inline: 6px; }
+[data-password-people] .data-row { overflow-wrap: anywhere; }

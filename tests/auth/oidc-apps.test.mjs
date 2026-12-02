@@ -7,6 +7,8 @@ import {createServer} from 'node:http';
 import * as oidc from 'openid-client';
 import {generateKeyPair,exportJWK,jwtVerify,createLocalJWKSet,decodeJwt} from 'jose';
 import {samlInstall,browse} from './saml-helpers.mjs';
+import {cookieOf,emailSession} from './runtime.mjs';
+import {register as registerPasskey} from './webauthn.mjs';
 
 const RP='https://rp.example.com';
 // The relying party's own back-channel endpoint, at the network edge.
@@ -45,7 +47,14 @@ async function signIn(r,config,{redirect,cookie=r.ada,extra={}}) {
 const tokenRequest=(r,form,headers={})=>{r.tick();return r.call('/oidc/token',{method:'POST',form,headers});};
 const basicAuth=(id,secret)=>({authorization:'Basic '+Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')});
 
-test('SaaS clients sign in with client_secret_basic, client_secret_post and private_key_jwt, and a native app with none and PKCE; RP-initiated logout reaches front- and back-channel apps',async t=>{
+test("OIDC client authentication and sign-out enforce callback, grant, code and assignment boundaries",async t=>{
+ t.diagnostic("SaaS clients sign in with client_secret_basic, client_secret_post and private_key_jwt, and a native app with none and PKCE; RP-initiated logout reaches front- and back-channel apps");
+ await exerciseOidcClientMethods(t);
+ t.diagnostic("wrong, mismatched and rotated-out secrets, substituted redirects and codes, replays and unsupported grants are refused; legacy flows only where opted in; unassigned people get no tokens");
+ await refuseInvalidOidcRequests(t);
+});
+
+async function exerciseOidcClientMethods(t) {
  const r=await samlInstall(t),received=await logoutReceiver(t,r);await ready(r);
  const discovery=await (await r.call('/.well-known/openid-configuration')).json();
  for(const method of ['client_secret_basic','client_secret_post','private_key_jwt','none'])assert.ok(discovery.token_endpoint_auth_methods_supported.includes(method));
@@ -94,9 +103,9 @@ test('SaaS clients sign in with client_secret_basic, client_secret_post and priv
   assert.equal(payload.aud,path==='/bc'?basic.clientId:post.clientId);assert.equal(payload.nonce,undefined);
  }
  await assert.rejects(oidc.fetchUserInfo(basic.config,basic.tokens.access_token,decodeJwt(basic.tokens.id_token).sub));
-});
+}
 
-test('wrong, mismatched and rotated-out secrets, substituted redirects and codes, replays and unsupported grants are refused; legacy flows only where opted in; unassigned people get no tokens',async t=>{
+async function refuseInvalidOidcRequests(t) {
  const r=await samlInstall(t);await ready(r);
  const a=await register(r,{name:'Ledger',authMethod:'client_secret_basic',redirectUris:`${RP}/a`});
  const b=await register(r,{name:'Board',authMethod:'client_secret_post',redirectUris:`${RP}/b`});
@@ -162,7 +171,7 @@ test('wrong, mismatched and rotated-out secrets, substituted redirects and codes
  assert.deepEqual(model.filter(x=>x.protocol==='oidc').map(x=>[x.name,x.oidc.authMethod,x.oidc.legacyFlows]).sort(),[['Board','client_secret_post',false],['Ledger','client_secret_basic',false],['Old portal','client_secret_post',true]]);
  // Inside the overlap both secrets are live, and the page says until when.
  const ledger=model.find(x=>x.name==='Ledger').oidc;assert.equal(ledger.liveSecrets,2);assert.equal(ledger.previousSecretUntil,rotated.previousValidUntil);
-});
+}
 
 test('inline hooks add only approved token and SAML fields, deny registration and imports, enforce signed minimal payloads and timeout choices, and refuse private DNS and protected identity changes',async t=>{
  const r=await samlInstall(t),edge=await hookServer(t);r.edges=edge.edges;await ready(r);
@@ -286,4 +295,252 @@ test('resource APIs use live app roles and tenant resources for employees and di
 });
 
 import {refreshLifecycle} from './refresh-flow.mjs';
-test('native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal',refreshLifecycle);
+test("OIDC conditional access enforces country, network and offline consent decisions through issuance",async t=>{
+ t.diagnostic("native offline consent and SDK rotation preserve device binding, detect reuse and concurrency, and end resource authority on expiry, revocation, suspension and app removal");
+ await refreshLifecycle(t);
+ t.diagnostic("OIDC country policy allows known locations, requires a fresh WebAuthn assertion for new countries and applies the missing-country setting");
+ await checkOidcCountryPolicy(t);
+ t.diagnostic("a company OIDC app allows verified zones and retires outstanding codes when its administrator publishes a new rule");
+ await checkOidcNetworkZone(t);
+});
+
+async function checkOidcCountryPolicy(t) {
+ const r=await samlInstall(t);
+ const redirect=RP+'/country-callback',app=await register(r,{name:'Country check',authMethod:'client_secret_basic',redirectUris:redirect,assign:['ada','bob']});
+ const ada=await registerPasskey(r,r.ada),bob=await registerPasskey(r,r.bob);
+ const path='/oidc/authorize?'+new URLSearchParams({client_id:app.clientId,redirect_uri:redirect,response_type:'code',scope:'openid',state:'country-state'});
+ const configure=(missing,cookie=r.owner.cookie)=>r.call('/api/auth/factors/country-policy',{method:'POST',cookie,data:{mode:'passkey',missing}});
+ const launch=(edgeCountry,cookie=ada.cookie,extra={})=>r.call(path,{edgeCountry,cookie,...extra});
+ const target=response=>new URL(response.headers.get('location'),r.origin);
+ function hasCode(response) {
+  assert.equal(response.status,302);
+  const url=target(response);
+  assert.equal(url.origin,RP);
+  assert.equal(url.searchParams.get('state'),'country-state');
+  assert.ok(url.searchParams.get('code'));
+ }
+ function error(response,expected) {
+  assert.equal(response.status,302);
+  const url=target(response);
+  assert.equal(url.origin,RP);
+  assert.equal(url.searchParams.get('error'),expected);
+  assert.equal(url.searchParams.has('code'),false);
+ }
+ async function stepUp(response,key,cookie,edgeCountry,{verifyCountry=edgeCountry,beforeVerify}={}) {
+  assert.equal(response.status,303);
+  const signin=target(response),returnTo=signin.searchParams.get('returnTo');
+  assert.equal(signin.pathname,'/signin');assert.equal(signin.searchParams.get('stepup'),'country');
+  const browserCookie=cookieOf(response);
+  const offered=await r.call('/auth/identity/passkeys/authenticate/options',{method:'POST',edgeCountry,cookie:`${cookie}; ${browserCookie}`,data:{returnTo}});
+  assert.equal(offered.status,200);
+  const {transaction,options}=await offered.json();
+  const binding=cookieOf(offered);
+  await beforeVerify?.();
+  const verified=await r.call('/auth/identity/passkeys/authenticate/verify',{method:'POST',edgeCountry:verifyCountry,cookie:`${cookie}; ${browserCookie}; ${binding}`,data:{transaction,response:key.authenticate(options)}});
+  return {verified,returnTo,browserCookie,binding};
+ }
+ async function complete(response,edgeCountry,cookie=ada.cookie) {
+  const {verified,returnTo,browserCookie}=await stepUp(response,ada.key,cookie,edgeCountry);
+  assert.equal(verified.status,200,await verified.clone().text());
+  assert.equal((await verified.json()).returnTo,returnTo);
+  const resume=()=>r.call(returnTo,{edgeCountry,cookie:`${cookieOf(verified)}; ${browserCookie}`});
+  hasCode(await resume());
+  assert.equal((await resume()).status,400);
+ }
+ hasCode(await launch('GB')); // Off by default, and does not add to history.
+ assert.equal((await configure('deny',ada.cookie)).status,403);
+ assert.equal((await configure('deny')).status,200);
+ const org=await (await r.admin('organizations/create',{name:'Another employer'})).json();assert.ok(org.id);
+ const isolated={origin:r.origin,mails:()=>r.mails(),call:(path,options)=>r.call('/org/'+org.id+path,options)};
+ const orgOwner=await registerPasskey(isolated,await emailSession(isolated,'owner@example.com'));
+ const orgFactors=await (await isolated.call('/api/auth/factors',{cookie:orgOwner.cookie})).json();
+ assert.equal(orgFactors.countryPolicy.mode,'off');
+ isolated.admin=(path,data)=>isolated.call('/api/auth/'+path,{method:'POST',data,cookie:orgOwner.cookie});
+ assert.equal((await isolated.admin('factors/country-policy',{mode:'passkey',missing:'allow'})).status,200);
+ const orgPeople=await (await isolated.call('/api/auth/people',{cookie:orgOwner.cookie})).json();
+ const orgPerson=orgPeople.find(person=>person.email==='owner@example.com');
+ const orgApp=await register(isolated,{name:'Isolated app',authMethod:'client_secret_basic',redirectUris:redirect,assign:[orgPerson.id]});
+ const orgPath=path.replace(app.clientId,orgApp.clientId);
+ hasCode(await isolated.call(orgPath,{cookie:orgOwner.cookie}));
+ const orgChallenge=await isolated.call(orgPath,{cookie:orgOwner.cookie,edgeCountry:'US'});
+ assert.equal(orgChallenge.status,303);
+ assert.equal(target(orgChallenge).pathname,`/org/${org.id}/signin`);
+ await complete(await launch('US'),'US');
+ hasCode(await launch('US',r.ada)); // A known country only needs the employee's existing sign-in.
+ error(await r.call(path+'&prompt=none',{edgeCountry:'CA',cookie:ada.cookie}),'interaction_required');
+ assert.equal((await launch('US',bob.cookie)).status,303); // Countries belong to the person.
+ const challenge=await launch('CA');
+ const resume=target(challenge).searchParams.get('returnTo');
+ const withoutPasskey=await r.call(resume,{edgeCountry:'CA',cookie:`${r.ada}; ${cookieOf(challenge)}`});
+ assert.equal(withoutPasskey.status,303);
+ const wrongPerson=await stepUp(withoutPasskey,bob.key,ada.cookie,'CA');
+ assert.equal(wrongPerson.verified.status,403);
+ const changedCountry=await stepUp(await launch('CA'),ada.key,ada.cookie,'CA',{verifyCountry:'US'});
+ assert.equal(changedCountry.verified.status,403);
+ await complete(await launch('CA'),'CA');
+ hasCode(await launch('CA',r.ada));
+
+ // Seed earlier successful sign-ins, then revisit a country in the same session.
+ const history=r.db.prepare("INSERT INTO auth_oidc_country_history(person_id,session_id,country) VALUES('ada',?,'CA')");
+ await r.db.batch(Array.from({length:17},(_,i)=>history.bind(`earlier-session-${i}`)));
+ hasCode(await launch('US',r.ada));
+ await history.bind('latest-session').run();
+ const recent=(await r.db.prepare("SELECT country FROM auth_oidc_country_history WHERE person_id='ada' ORDER BY id DESC").all()).results;
+ assert.equal(recent.length,20);
+ assert.equal(recent[1].country,'US','reusing a session moves its country to the front of the bounded history');
+
+ // Email can expire while the browser is completing the WebAuthn ceremony.
+ const expiringProof=await stepUp(await launch('DE'),ada.key,ada.cookie,'DE',{beforeVerify:()=>
+  r.db.prepare("UPDATE auth_emails SET verified_at=? WHERE person_id='ada'").bind(r.now-30*86400000).run()});
+ assert.equal(expiringProof.verified.status,202);
+ assert.equal((await expiringProof.verified.json()).reproof,true);
+ const emailLink=new URL((await r.mails()).at(-1).text.match(/https?:\/\/\S+$/)[0]);
+ const confirmation=await r.call(emailLink.pathname+emailLink.search,{edgeCountry:'DE'});
+ assert.match(confirmation.headers.get('content-security-policy'),/form-action 'self' https:\/\/rp\.example\.com/);
+ const confirmed=await r.call(emailLink.pathname+emailLink.search,{method:'POST',edgeCountry:'DE',form:{},cookie:`${expiringProof.binding}; ${expiringProof.browserCookie}`});
+ assert.equal(confirmed.status,303);
+ assert.equal(confirmed.headers.get('location'),expiringProof.returnTo);
+ ada.cookie=cookieOf(confirmed);
+ hasCode(await r.call(expiringProof.returnTo,{edgeCountry:'DE',cookie:`${ada.cookie}; ${expiringProof.browserCookie}`}));
+
+ // Even a known country in client-supplied headers cannot satisfy a missing location.
+ error(await launch(undefined,ada.cookie,{headers:{'cf-ipcountry':'US','x-forwarded-country':'US'}}),'access_denied');
+ error(await launch('XX'),'access_denied');
+ assert.equal((await configure('allow')).status,200);
+ hasCode(await launch(undefined));
+ assert.equal((await configure('passkey')).status,200);
+ await complete(await launch(undefined),undefined);
+
+ const activity=await r.call('/api/auth/audit?event=oidc_country_decision',{cookie:r.owner.cookie});
+ assert.equal(activity.status,200);
+ const decisions=(await activity.json()).events.filter(event=>event.actor_id==='ada'&&event.subject_id===app.id).map(event=>JSON.parse(event.detail));
+ for(const [value,country,result] of [['known','US','allow'],['new','CA','passkey'],['new','CA','passkey_verified'],['unavailable','unavailable','deny'],['unavailable','unavailable','allow'],['unavailable','unavailable','passkey_verified']]) {
+  assert.ok(decisions.some(entry=>entry.signal==='new_country'&&entry.value===value&&entry.country===country&&entry.result===result&&entry.source==='cloudflare_request_cf'&&entry.policyRevision));
+ }
+ assert.equal((await configure('allow')).status,200);
+ const changedPolicy="UPDATE auth_settings SET value=json_set(value,'$.missing','deny','$.revision','concurrent') WHERE key='oidc_country_policy'";
+ error(await launch(undefined,ada.cookie,{factorRace:changedPolicy}),'access_denied');
+ const lostEmail=await r.call('/api/auth/factors/country-policy',{method:'POST',cookie:r.owner.cookie,data:{mode:'off',missing:'allow'},factorRace:"UPDATE auth_sessions SET local_email_verified_at=0 WHERE person_id='owner'"});
+ assert.equal(lostEmail.status,403);
+ error(await launch(undefined),'access_denied');
+}
+
+async function checkOidcNetworkZone(t) {
+ const r=await samlInstall(t);await ready(r);
+ const uri=RP+'/network-zone',app=await register(r,{name:'Network payroll',authMethod:'client_secret_basic',redirectUris:uri,legacyFlows:true});
+ const otherUri=RP+'/unrestricted',other=await register(r,{name:'Other app',authMethod:'client_secret_basic',redirectUris:otherUri});
+ const zone='company-apps/network-zone',draft={appId:app.id,ranges:['192.0.2.0/28','2001:db8:2::/48']};
+ const admin=async(path,data,status=200)=>{
+  const res=await r.admin(zone+'/'+path,data);
+  assert.equal(res.status,status,await res.clone().text());return res.json();
+ };
+ const authorize=async(options={},client=app,redirect=uri,type='code')=>{
+  const params=new URLSearchParams({client_id:client.clientId,redirect_uri:redirect,response_type:type,scope:'openid email',state:'zone',nonce:'zone-nonce'});
+  const response=await r.call('/oidc/authorize?'+params,{cookie:r.ada,...options});
+  assert.equal(response.status,302,await response.clone().text());
+  const target=new URL(response.headers.get('location'));
+  return type==='code'?target.searchParams:new URLSearchParams(target.hash.slice(1));
+ };
+ const redeem=(code,client=app,redirect=uri)=>tokenRequest(r,{grant_type:'authorization_code',code,redirect_uri:redirect},basicAuth(client.clientId,client.clientSecret));
+ const allowed={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const outside={edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.16','x-forwarded-for':'192.0.2.15'}};
+ const unverified={headers:{'cf-connecting-ip':'192.0.2.15'}};
+ const preview=await admin('preview',{...draft,sampleIp:'192.0.2.16'});
+ assert.equal(preview.current.allowed,true);
+ assert.deepEqual(preview.proposed,{allowed:false,rule:'Default deny',reason:'Outside the allowed networks'});
+ assert.equal(preview.invalidatesOidcCodes,true);
+ assert.equal((await r.call('/api/auth/'+zone+'/preview',{method:'POST',data:draft,cookie:r.ada})).status,403);
+ await admin('preview',{...draft,ranges:['192.0.2.0/33']},400);
+ await admin('publish',draft,409);
+ const before=(await authorize(unverified)).get('code');
+ assert.ok(before,'draft is read-only');
+ const otherCode=(await authorize(unverified,other,otherUri)).get('code');
+ await admin('publish',{...draft,digest:preview.digest});
+ assert.equal((await (await redeem(before)).json()).error,'invalid_grant');
+ assert.equal((await redeem(otherCode,other,otherUri)).status,200,'publishing affects only the selected app');
+ const workerRequest={edgeAddressVerified:true,headers:{...allowed.headers,'cf-worker':'example.com'}};
+ for(const source of [outside,unverified,workerRequest,{edgeAddressVerified:true,headers:{'cf-connecting-ip':'192.0.2.15, 192.0.2.8'}}]){
+  const result=await authorize(source);
+  assert.equal(result.get('error'),'access_denied');assert.equal(result.get('code'),null);assert.equal(result.get('state'),'zone');
+  const implicit=await authorize(source,app,uri,'id_token');
+  assert.equal(implicit.get('error'),'access_denied');assert.equal(implicit.get('id_token'),null);
+ }
+ const request=new URLSearchParams({client_id:app.clientId,redirect_uri:uri,response_type:'code',scope:'openid'});
+ const resume=async source=>{
+  const begin=await r.call('/oidc/authorize?'+request,allowed);
+  assert.equal(begin.status,303);
+  const returnTo=new URL(begin.headers.get('location'),r.origin).searchParams.get('returnTo');
+  const binding=begin.headers.get('set-cookie').split(';')[0];
+  const response=await r.call(returnTo,{...source,cookie:r.ada+'; '+binding});
+  assert.equal(response.status,302);
+  return new URL(response.headers.get('location')).searchParams;
+ };
+ assert.equal((await resume(outside)).get('error'),'access_denied','resuming checks the current network');
+ assert.ok((await resume(allowed)).get('code'));
+ assert.ok((await authorize(allowed,app,uri,'id_token')).get('id_token'));
+ const code=(await authorize(allowed)).get('code');assert.ok(code);
+ const token=await redeem(code);
+ assert.equal(token.status,200,'an RP can redeem from its server without browser ingress evidence');
+ const tokens=await token.json();
+ const jwks=createLocalJWKSet(await (await r.call('/oidc/jwks')).json());
+ const {payload}=await jwtVerify(tokens.id_token,jwks,{issuer:r.origin,audience:app.clientId});
+ assert.equal(payload.email,'ada@example.com');
+ const issuanceCount=async()=> (await r.db.prepare("SELECT count(*) AS n FROM auth_activity WHERE event='id_token_issued' AND subject_id=?").bind(app.id).first()).n;
+ assert.equal(await issuanceCount(),1,'successful code redemption appears in Activity');
+ assert.equal((await (await redeem(code)).json()).error,'invalid_grant','the code has one winner');
+ const stale=(await authorize(allowed)).get('code');
+ const next={appId:app.id,ranges:['2001:db8:2::/48']};
+ const nextPreview=await admin('preview',next);
+ const otherDraft={appId:app.id,ranges:['203.0.113.0/24']};
+ const otherPreview=await admin('preview',otherDraft);
+
+ // The hook runs after the code is consumed but before Auth returns tokens.
+ const edge=await hookServer(t);
+ r.edges=edge.edges;
+ const hook=await r.admin('hooks/register',{point:'token',appId:app.id,url:'https://hooks.example.com/zone-change',timeoutMs:10000});
+ assert.equal(hook.status,201);
+ let entered,release;
+ const started=new Promise(done=>{entered=done;}),held=new Promise(done=>{release=done;});
+ edge.responses.set('/zone-change',async()=>{entered();await held;return {body:{claims:{}}};});
+ const raceCode=(await authorize(allowed)).get('code'),pending=redeem(raceCode);
+ try {
+  await Promise.race([started,pending.then(response=>assert.fail(`Redemption finished before the token hook with status ${response.status}`))]);
+  await admin('publish',{...next,digest:nextPreview.digest});
+ } finally {
+  release();
+ }
+ const refused=await pending;
+ assert.equal(refused.status,400);
+ assert.deepEqual(await refused.json(),{error:'invalid_grant'});
+ assert.equal(await issuanceCount(),1,'the refused redemption does not record issuance');
+ await admin('publish',{...otherDraft,digest:otherPreview.digest},409);
+ assert.equal((await (await redeem(stale)).json()).error,'invalid_grant');
+ assert.equal((await authorize(allowed)).get('error'),'access_denied');
+ const model=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.deepEqual(model.companyApps.find(a=>a.id===app.id).networkZone.ranges,next.ranges);
+ const foreign=await r.admin('organizations/create',{name:'Independent zone employer'});
+ assert.equal(foreign.status,201);
+ const prefix='/org/'+(await foreign.json()).id;
+ const tenant={origin:r.origin,get now(){return r.now;},mails:()=>r.mails(),call:(path,options)=>r.call(prefix+path,options)};
+ const tenantOwner=await registerPasskey(tenant,await emailSession(tenant,'owner@example.com'));
+ const scoped=(path,data,cookie=tenantOwner.cookie)=>tenant.call('/api/auth/'+path,{method:'POST',data,cookie});
+ assert.equal((await scoped(zone+'/publish',draft,r.owner.cookie)).status,401);
+ assert.equal((await scoped(zone+'/preview',draft)).status,404,'a foreign admin cannot preview the root app');
+ const tenantAppResponse=await scoped('company-apps/create',{name:'Tenant payroll',entityId:'https://tenant-payroll.example.com',acsUrl:'https://tenant-payroll.example.com/acs',idpInitiated:true});
+ assert.equal(tenantAppResponse.status,201);
+ const tenantApp=await tenantAppResponse.json(),tenantDraft={appId:tenantApp.id,ranges:draft.ranges};
+ const tenantPreview=await (await scoped(zone+'/preview',tenantDraft)).json();
+ assert.equal((await scoped(zone+'/publish',{...tenantDraft,digest:tenantPreview.digest})).status,200);
+ const tenantPerson=(await (await tenant.call('/api/auth/me',{cookie:tenantOwner.cookie})).json()).user;
+ assert.equal((await scoped('company-apps/assign',{appId:tenantApp.id,principalType:'person',principalId:tenantPerson.id})).status,200);
+ const tenantLaunch='/saml/launch/'+tenantApp.id;
+ assert.equal((await tenant.call(tenantLaunch,{...allowed,cookie:tenantOwner.cookie})).status,200);
+ assert.equal((await tenant.call(tenantLaunch,{...unverified,cookie:tenantOwner.cookie})).status,403);
+ const tenantModel=await (await tenant.call('/api/auth/company-apps',{cookie:tenantOwner.cookie})).json();
+ assert.deepEqual(tenantModel.companyApps.map(a=>[a.id,a.networkZone.ranges]),[[tenantApp.id,draft.ranges]]);
+ const rootModel=await (await r.call('/api/auth/company-apps',{cookie:r.owner.cookie})).json();
+ assert.equal(rootModel.companyApps.some(a=>a.id===tenantApp.id),false);
+ r.now+=11*60000;
+ const staleProof=await r.call('/api/auth/'+zone+'/publish',{method:'POST',data:{...draft,digest:preview.digest},cookie:r.owner.cookie});
+ assert.equal((await staleProof.json()).error,'local_email_step_up_required');
+}

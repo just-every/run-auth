@@ -1,0 +1,16 @@
+user.Id,user.login,user.email,user.fullName,user.status,user.statusChanged
+00u1nw10000000000001,amara.o,amara.okafor@northwind.example.com,Amara Okafor,ACTIVE,2026-04-02T17:20:22.000Z
+00u1nw10000000000002,silvia.m,silvia.moreno@northwind.example.com,"Silvia ""Sil"" Moreno, Jr.",Active,2026-04-05T09:31:24.000Z
+00u1nw10000000000003,lin.h,lin.huang@northwind.example.com,黃琳,ACTIVE,2026-05-21T17:24:01.000Z
+00u1nw10000000000004,elodie.d,elodie.dubois@northwind.example.com,Élodie Dubois,SUSPENDED,2026-11-03T14:01:30.000Z
+00u1nw10000000000005,uma.p,uma.patel@northwind.example.com,Uma Patel,Deprovisioned,2026-11-19T12:30:00.000Z
+00u1nw10000000000006,hugo.r,hugo.rossi@northwind.example.com,Hugo Rossi,Deactivated,2026-11-21T08:00:00.000Z
+00u1nw10000000000007,kai.turner@northwind.example.com,,Kai Turner,ACTIVE,2026-06-10T09:12:15.000Z
+00u1nw10000000000008,missing.mail,,Missing Email,Active,2026-10-29T11:00:00.000Z
+00u1nw10000000000009,sofia.m,sofia.marquez@northwind.example.com,,ACTIVE,2026-08-12T12:55:08.000Z
+00u1nw10000000000010,sam.lee,Sam.Lee@northwind.example.com,Sam Lee,ACTIVE,2026-03-02T15:04:34.000Z
+00u1nw10000000000010,sam.lee,Sam.Lee@northwind.example.com,Sam Lee,ACTIVE,2026-03-02T15:04:34.000Z
+00u1nw10000000000011,sam.contractor,sam.lee+contractor@northwind.example.com,Sam Lee (contractor),Active,2026-09-11T17:42:01.000Z
+00u1nw10000000000012,tobias.f,tobias.fischer@northwind.example.com,Tobias Fischer,,
+00u1nw10000000000013,zeynep.y,zeynep.yilmaz@northwind.example.com,Zeynep Yılmaz,ACTIVE,2026-10-07T13:25:05.000Z
+00u1nw10000000000014,noah.w,noah.wilson@northwind.example.com,Noah Wilson,Pending user action,2026-08-21T11:41:08.000Z

@@ -2,7 +2,7 @@ import {one,fail} from '../core.mjs';
 import {authority,requireLocalEmail} from '../local-email.mjs';
 import {roleState} from './state.mjs';
 import {accountPermission,lowerAccountRank} from '../ranks.mjs';
-import {contains,writePermission,permissionKind} from './permissions.mjs';
+import {contains,writePermission,permissionKind,END_SESSIONS_PERMISSION} from './permissions.mjs';
 
 export function personInScope(state,scope,id,write=false) {
  const groups=state.memberships.get(id);
@@ -21,9 +21,12 @@ function permissionAllowed(state,permission,target,checkRank) {
   if(target.appId&&!contains(scope.apps,target.appId))return false;
   if(target.caseId&&!contains(scope.cases,target.caseId))return false;
   if(kind&&!target.personId&&!target.groupId&&!target.appId&&!target.caseId)return Object.values(scope).some(ids=>ids.length);
+  // The grant covering a session reset must itself outrank the target.
+  const sessionReset=permission===END_SESSIONS_PERMISSION;
+  if(sessionReset&&state.dir.people.get(personId)?.status!=='active')return false;
   // Rank follows permission and scope, and only fences administration of an
   // account. Group membership and app assignments are ordinary decisions.
-  if(checkRank&&personId&&accountPermission(permission)&&!lowerAccountRank(state,personId))return false;
+  if(checkRank&&personId&&accountPermission(permission)&&!lowerAccountRank(state,personId,sessionReset?entry.role.rank:state.rank))return false;
   return true;
  });
 }

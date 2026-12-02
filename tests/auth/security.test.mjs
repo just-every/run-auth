@@ -10,6 +10,7 @@ import {openRuntime,cookieOf,emailSession} from './runtime.mjs';
 import {authenticator,register,authenticate} from './webauthn.mjs';
 import {requestProof,finishProof} from './policy-helpers.mjs';
 import {mint,file,preparer,approvalProof,approve} from './agents-helpers.mjs';
+import {fixture as moveInFixture} from './move-in-helpers.mjs';
 const post=(data={},cookie)=>({method:'POST',data,cookie});
 async function fixture(t){const r=await openRuntime();t.after(()=>r.close());await r.person('owner','owner@example.com','owner');await r.person('member','member@example.com');return r;}
 test('email proof is uniform, browser bound, one use and preserves a safe return path',async t=>{
@@ -26,7 +27,14 @@ test('email mail limits suppress delivery without changing public responses',asy
  const delivered=(await r.mails()).length;assert.ok(delivered>0&&delivered<8);
  assert.equal((await r.call('/auth/identity/email/request',{...post({email:'owner@example.com'}),headers:{origin:'https://elsewhere.example'}})).status,403);
 });
-test('admitted dev identity needs an Auth email link before first passkey enrollment',async t=>{
+test("First passkey enrollment requires Auth email proof for both dev and upstream identities",async t=>{
+ t.diagnostic("admitted dev identity needs an Auth email link before first passkey enrollment");
+ await checkDevEnrollment(t);
+ t.diagnostic("upstream identity needs an Auth email link before first passkey enrollment");
+ await checkUpstreamEnrollment(t);
+});
+
+async function checkDevEnrollment(t) {
  const r=await fixture(t);r.local=true;r.origin='http://localhost:8787';
  const dev=await createSession({db:r.db,local:true,now:()=>r.now},'owner',['dev']),devCookie=dev.header.split(';')[0];
  assert.equal((await r.call('/api/auth/me',{cookie:devCookie})).status,401);
@@ -38,8 +46,8 @@ test('admitted dev identity needs an Auth email link before first passkey enroll
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${emailCookie}; ${bound}`))).status,200);
  r.local=false;r.origin='https://auth.example.com';
  assert.equal((await r.call('/api/auth/me',{cookie:devCookie.replace('auth_session=','__Host-auth_session='),allowDevSession:true})).status,401);
-});
-test('upstream identity needs an Auth email link before first passkey enrollment',async t=>{
+}
+async function checkUpstreamEnrollment(t) {
  const r=await fixture(t),issuer='https://accounts.google.com',keys=await generateKeyPair('RS256');
  r.upstreamProviders=[{id:'google',preset:'google',clientId:'auth-upstream',tokenAuthMethod:'client_secret_basic',clientSecret:'test-edge-only'}];
  r.upstream={discovery:{issuer,authorization_endpoint:issuer+'/authorize',token_endpoint:issuer+'/token',jwks_uri:issuer+'/keys',response_types_supported:['code'],id_token_signing_alg_values_supported:['RS256'],token_endpoint_auth_methods_supported:['client_secret_basic'],authorization_response_iss_parameter_supported:true},jwks:{keys:[{...await exportJWK(keys.publicKey),kid:'upstream',alg:'RS256',use:'sig'}]}};
@@ -53,7 +61,7 @@ test('upstream identity needs an Auth email link before first passkey enrollment
  const tx=await offered.json(),data={transaction:tx.transaction,response:authenticator(r.origin).register(tx.options)},bound=cookieOf(offered);
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${upstreamCookie}; ${bound}`))).status,403);
  assert.equal((await r.call('/auth/passkeys/register/verify',post(data,`${emailCookie}; ${bound}`))).status,200);
-});
+}
 test('real passkey proof grants admin; later email session cannot administer or enroll another key',async t=>{
  const r=await fixture(t),emailCookie=await emailSession(r,'owner@example.com');
  const offered=await r.call('/auth/passkeys/register/options',post({},emailCookie));assert.equal(offered.status,200);const tx=await offered.json();
@@ -84,7 +92,14 @@ test('passkey verifies host, challenge and signature; stale email proof asks onl
  assert.equal((await r.call('/auth/identity/email/confirm',post({token}))).status,400);
  const finished=await r.call('/auth/identity/email/confirm',post({token},attempt.binding));assert.equal(finished.status,200);assert.equal((await r.call('/api/auth/people',{cookie:cookieOf(finished)})).status,200);
 });
-test('recovery waits 72 hours, notifies every session, supports cancellation and distinct admin approval',async t=>{
+test("Recovery preserves the owner-only boundary, delay and one-use proof",async t=>{
+ t.diagnostic("recovery waits 72 hours, notifies every session, supports cancellation and distinct admin approval");
+ await checkRecoveryApprovals(t);
+ t.diagnostic("wrangler-installed recovery token is owner-only and one use");
+ await checkOwnerRecoveryToken(t);
+});
+
+async function checkRecoveryApprovals(t) {
  await helpdeskRecoveryFlow(t);
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com')),emailCookie=await emailSession(r,'owner@example.com');
  let result=await r.call('/api/auth/recovery/start',post({},emailCookie)),rec=await result.json();assert.equal(result.status,201);
@@ -129,8 +144,8 @@ test('recovery waits 72 hours, notifies every session, supports cancellation and
  assert.equal((await r.call('/api/auth/directory/edit',post({personId:'peer',state:'active'},admin.cookie))).status,403,'suspension does not remove administrator protection');
  assert.equal((await r.call('/api/auth/directory/edit',post({personId:'peer',state:'active'},ownerAgain.cookie))).status,200,'owner can restore a lower administrator');
  assert.equal((await r.call('/api/auth/me',{cookie:peer.cookie})).status,401,'completed recovery ended the original hardware session');
-});
-test('wrangler-installed recovery token is owner-only and one use',async t=>{
+}
+async function checkOwnerRecoveryToken(t) {
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com')),emailCookie=await emailSession(r,'owner@example.com'),raw='R'.repeat(43);
  const pending=await r.call('/auth/identity/email/request',post({email:'owner@example.com'}));
  const pendingToken=new URL((await r.mails()).at(-1).text.match(/https?:\/\/\S+$/)[0]).searchParams.get('token');
@@ -142,7 +157,7 @@ test('wrangler-installed recovery token is owner-only and one use',async t=>{
  assert.equal((await r.call('/api/auth/people',{cookie:emailCookie})).status,403);
  assert.equal((await r.call('/api/auth/me',{cookie:owner.cookie})).status,401);
  const replacement=await register(r,emailCookie);assert.equal((await r.call('/api/auth/people',{cookie:replacement.cookie})).status,200);
-});
+}
 
 test('organizations isolate every existing HTTP family, admit expiring memberships and switch only between proven sessions',async t=>{
  const r=await fixture(t),owner=await register(r,await emailSession(r,'owner@example.com'));
@@ -231,8 +246,34 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
  for(const cookie of [owner.cookie,adminB.cookie,memberB])assert.equal((await a.call('/api/auth/me',{cookie})).status,401,'foreign session refused');
  const importA=await command(a,adminA.cookie,'move-in/stage',{fileName:'workers.csv',exportDate:'2026-10-21',text:'user_id,email,name,email_verified\nsynthetic-auth-7,confidential@northwind.example.com,Private Contractor,true\n'},201);
  await command(a,adminA.cookie,'move-in/admit',{batchId:importA.batchId,rows:[0]});
+ await command(a,adminA.cookie,'directory/attributes',{name:'northwind_shift',label:'Northwind shift',type:'choice',choices:['northwind-closing']},201);
+ await command(a,adminA.cookie,'directory/edit',{personId:personA.id,set:{'x.northwind_shift':'northwind-closing'}});
+ const northwindCsv=await (await a.call('/api/auth/directory.csv',{cookie:adminA.cookie})).text();
+ assert.match(northwindCsv,/"x.northwind_shift"/);assert.match(northwindCsv,/"northwind-closing"/);
+ for(const [ctx,cookie] of [[b,adminB.cookie],[r,owner.cookie]]) {
+  const response=await ctx.call('/api/auth/directory.csv',{cookie});
+  assert.equal(response.status,200);assert.doesNotMatch(await response.text(),/northwind_shift|northwind-closing|confidential@northwind\.example\.com/);
+ }
  const ownExport=await a.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminA.cookie});assert.equal(ownExport.status,200);assert.ok((await ownExport.text()).includes('confidential@northwind.example.com'));
  assert.equal((await b.call('/api/auth/move-in/subjects.csv?batch='+importA.batchId,{cookie:adminB.cookie})).status,404);
+
+ const report={fileName:'okta-user-accounts.csv',exportDate:'2026-11-30',text:await moveInFixture('okta-user-accounts.csv')};
+ const oktaA=await command(a,adminA.cookie,'move-in/stage',report,201);
+ assert.equal(oktaA.source,'okta');
+ const lookup='move-in?batch='+oktaA.batchId;
+ const foreignReview=await(await b.call('/api/auth/'+lookup,{cookie:adminB.cookie})).json();
+ assert.equal(foreignReview.batch,null);assert.deepEqual(foreignReview.rows,[]);
+ assert.ok(!foreignReview.batches.some(batch=>batch.id===oktaA.batchId));
+ assert.equal((await b.call('/api/auth/move-in/admit',post({batchId:oktaA.batchId,rows:[0]},adminB.cookie))).status,404);
+ assert.equal((await command(a,adminA.cookie,'move-in/admit',{batchId:oktaA.batchId,rows:[0]})).admitted,1);
+ const imported=async(client,cookie)=>(await(await client.call('/api/auth/people',{cookie})).json()).find(person=>person.email==='amara.okafor@northwind.example.com');
+ const importedA=await imported(a,adminA.cookie);assert.equal(importedA.status,'invited');
+ assert.equal(await imported(b,adminB.cookie),undefined,'an Okta invitation in A creates no person in B');
+ const oktaB=await command(b,adminB.cookie,'move-in/stage',report,201);
+ assert.notEqual(oktaB.batchId,oktaA.batchId,'identical CSV bytes have an independent batch in B');
+ assert.equal((await command(b,adminB.cookie,'move-in/admit',{batchId:oktaB.batchId,rows:[0]})).admitted,1);
+ assert.notEqual((await imported(b,adminB.cookie)).id,importedA.id,'identical Okta rows produce independent people');
+
  // Populate real employer credentials before probing installation authority.
  // Only the remote SCIM server is faked; Auth seals and uses its credential.
  const connectorCredential='synthetic-auth-tenancy-1',scim=await (await import('./scim-server.mjs')).scimServer(t,connectorCredential);r.scimServer=scim.url;
@@ -244,7 +285,7 @@ test('organizations isolate every existing HTTP family, admit expiring membershi
   for(const secret of [connectorCredential,credentialApp.clientSecret])assert.ok(!text.includes(secret),'a public response/export excludes employer credential values');
   assert.doesNotMatch(text,/"(?:encrypted_private|encryptedPrivate|sealed_token|sealedToken|secret_hash|client_secret|clientSecret|private_key|privateKey|private_jwk|privateJwk|d|p|q|dp|dq|qi|oth|k)"\s*:/,'public issuer and directory responses expose no private key or credential fields');
  };
- const employerExports=['reports/mfa-enrollment?format=csv','roles/export?personId='+personA.id,'roles/audit/export','move-in/subjects.csv?batch='+importA.batchId];
+ const employerExports=['directory.csv','reports/mfa-enrollment?format=csv','roles/export?personId='+personA.id,'roles/audit/export','move-in/subjects.csv?batch='+importA.batchId];
  for(const path of ['me','apps','company-apps','activity',...employerExports]) {
   const response=await a.call('/api/auth/'+path,{cookie:adminA.cookie});assert.equal(response.status,200,path);assertNoCredentials(await response.text());
  }

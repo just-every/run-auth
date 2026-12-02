@@ -1,3 +1,4 @@
+import {checkNetworkZone,networkZoneCurrent} from '../factors/network-zones.mjs';
 import {subjectFor} from '../oidc-apps/clients.mjs';
 import {AuthError,auditDetail,fail,hash,json,one,random,run} from '../core.mjs';
 import {ensureSigningKey,signToken} from '../keys.mjs';
@@ -50,6 +51,8 @@ export async function refreshFamily(ctx,request,form,client) {
  if(form.has('resource')||form.has('scope'))fail('invalid_scope');
  if(credential.consumed_at!==null||credential.token_hash!==f.current_hash){await endFamily(ctx,f.id,'refresh_reuse');fail('invalid_grant');}
  await requireFamily(ctx,f);
+ const zone=await checkNetworkZone(ctx,f,client.app_id,'OIDC refresh');
+ if(!zone.allowed)fail('invalid_grant');
  const profile=await profileFor(ctx,client.client_id),next=random(),digest=await hash(next),now=ctx.now(),guard=familyGuard(ctx,f);
  const rotated=await ctx.db.batch([
   ctx.db.prepare(`UPDATE auth_refresh_families SET current_hash=?,generation=generation+1,last_used_at=?,idle_expires_at=MIN(absolute_expires_at,?) WHERE id=? AND current_hash=? AND ${guard.clause}`).bind(digest,now,now+profile.idle_ms,f.id,credential.token_hash,...guard.args),
@@ -59,6 +62,7 @@ export async function refreshFamily(ctx,request,form,client) {
  if(!rotated[0].meta.changes){await endFamily(ctx,f.id,'concurrent_refresh');fail('invalid_grant');}
  try {
   const current=await one(ctx,'SELECT * FROM auth_refresh_families WHERE id=?',f.id),issued=await accessToken(ctx,client,current,next);
+  if(!await networkZoneCurrent(ctx,client.app_id,zone.revision))fail('invalid_grant');
   await auditDetail(ctx,f.person_id,'refresh_rotated',f.id,{clientId:f.client_id,generation:current.generation});return json(issued);
  }catch(error){await endFamily(ctx,f.id,'issuance_failed');throw error;}
 }

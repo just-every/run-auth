@@ -3,24 +3,29 @@
 // A new managed store requires an explicit decision before either operation.
 const groups = {
  portable: [
+  'auth_signin_branding',
   'auth_onboarding',
-  'auth_launcher_bookmarks', 'auth_launcher_preferences',
+  'auth_launcher_bookmarks', 'auth_launcher_preferences', 'auth_display_languages',
   'auth_import_history',
   'auth_app_role_order', 'auth_app_reductions', 'auth_app_denials', 'auth_privileged_resources', 'auth_privileged_app_roles', 'auth_decision_operations',
   'auth_reviews', 'auth_review_items', 'auth_review_events', 'auth_review_schedules',
   'auth_retention_expiry', 'auth_retention_policy', 'auth_retention_holds', 'auth_request_policies', 'auth_access_requests',
+  'auth_request_manager_policies', 'auth_request_manager_steps',
   'auth_obligations', 'auth_obligation_history', 'auth_followup_cases',
-  'auth_activity', 'auth_activity_details', 'auth_app_assignments', 'auth_apps',
+  'auth_offboarding_plans', 'auth_offboarding_apps',
+  'auth_activity', 'auth_activity_details', 'auth_app_assignments', 'auth_apps', 'auth_network_zones', 'auth_swa_apps',
   'auth_attribute_defs', 'auth_client_versions', 'auth_clients', 'auth_domains',
   'auth_emails', 'auth_erasure_holds', 'auth_erasure_journal', 'auth_erasure_policy',
   'auth_erasure_receipts', 'auth_events', 'auth_former_subjects', 'auth_grant_maps',
   'auth_grants', 'auth_group_exclusions', 'auth_group_members', 'auth_group_owners',
   'auth_groups', 'auth_import_batches', 'auth_mapping_versions', 'auth_oidc_clients',
+  'auth_oidc_device_policies',
   'auth_org_invitations', 'auth_organizations', 'auth_origins_seen', 'auth_passkeys',
+  'auth_password_policy_versions',
   'auth_people', 'auth_person_fields', 'auth_person_sources', 'auth_provider_states',
   'auth_rer_withdrawals', 'auth_resource_apis', 'auth_role_cases', 'auth_role_events',
   'auth_role_grants', 'auth_role_operations', 'auth_roles', 'auth_scim_accounts',
-  'auth_subjects', 'oa_bootstrap', 'oa_domain_rules', 'oa_external_identities',
+  'auth_ssh_targets', 'auth_subjects', 'oa_bootstrap', 'oa_domain_rules', 'oa_external_identities',
   'oa_first_run', 'oa_invitation_cancellations', 'oa_operators',
   'rer_dependency_installation',
  ],
@@ -30,7 +35,7 @@ const groups = {
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
-  'auth_factor_policies',
+  'auth_factor_policies', 'auth_oidc_country_history', 'auth_linux_devices', 'auth_password_groups',
   'auth_automation_runs', 'auth_automation_steps',
   'auth_mail_suppressions',
   'auth_notification_policy',
@@ -48,6 +53,7 @@ const groups = {
  // passkey verification keys above are the deliberately portable exception.
  secret: [
   'auth_totp_factors','auth_person_recovery_codes',
+  'auth_ssh_ca', 'auth_password_credentials',
   'auth_onboarding_links','auth_temporary_pass_requests','auth_temporary_passes',
   'auth_automation_connections', 'auth_automations', 'auth_automation_versions',
   'auth_recovery_enrollments',
@@ -59,7 +65,7 @@ const groups = {
   'auth_identity_pairs', 'auth_identity_release_notices', 'auth_erasure_person_receipts',
   'auth_refresh_families', 'auth_refresh_credentials',
   'auth_followup_link_tokens', 'auth_agent_keys', 'auth_erasure_remote', 'auth_event_subscriptions', 'auth_hooks',
-  'auth_oidc_secrets', 'auth_recovery_tokens', 'auth_saml_keys', 'auth_scim_connectors',
+  'auth_oidc_secrets', 'auth_recovery_tokens', 'auth_saml_keys', 'auth_scim_connectors', 'auth_swa_credentials',
   'auth_settings', 'auth_signing_keys', 'oa_credentials', 'oa_dev_credentials',
   'rer_dependency_keys',
  ],
@@ -77,7 +83,7 @@ const groups = {
   'auth_delegation_resource_assertions', 'auth_delegation_assertions',
   'auth_delegation_dpop_nonces', 'auth_delegation_dpop_proofs',
   'auth_assertions', 'auth_challenges', 'auth_codes', 'auth_erasure_commits',
-  'auth_erasure_previews', 'auth_erasure_reset_consents', 'auth_event_deliveries', 'auth_import_rows', 'auth_limits',
+  'auth_erasure_previews', 'auth_erasure_reset_consents', 'auth_event_deliveries', 'auth_import_okta', 'auth_import_rows', 'auth_limits',
   'auth_link_codes', 'auth_link_intents', 'auth_link_requests', 'auth_link_tokens',
   'auth_logout_deliveries', 'auth_notices', 'auth_oidc_codes', 'auth_oidc_logouts',
   'auth_oidc_sessions', 'auth_provisioning', 'auth_recoveries', 'auth_rer_approvals',
@@ -101,6 +107,9 @@ const groups = {
  ],
 };
 const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
+// Active isolated employers cannot travel in installation archives. Older
+// erased namespaces may never have installed this policy store.
+const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';
 export const STORE_REGISTRY = Object.freeze(Object.fromEntries(Object.entries(groups).flatMap(([classification, names]) =>
  names.map(name => [name, Object.freeze({name, classification, portable: classification === 'portable', scoped: !globalOnly.has(name)})]))));
 
@@ -142,11 +151,11 @@ export function resolveStore(name, organizations = []) {
  }
  const store = definition(logical);
  if (!store || namespace && !store.scoped) throw new StoreRegistryError('unknown_managed_store', name);
- return {...store, physical: name, namespace};
+ return {...store, portable:store.portable&&(!namespace||portableInNamespace(store)), physical: name, namespace};
 }
 
 export function portableTables(organizations = []) {
  const records = registeredOrganizations(organizations);
  const stores = Object.values(STORE_REGISTRY).filter(store => store.portable);
- return [...stores.map(store => store.name), ...records.flatMap(record => stores.filter(store => store.scoped).map(store => record.namespace + store.name))];
+ return [...stores.map(store => store.name), ...records.flatMap(record => stores.filter(portableInNamespace).map(store => record.namespace + store.name))];
 }

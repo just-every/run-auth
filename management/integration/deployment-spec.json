@@ -486,6 +486,84 @@
       "name": "0081_owner_signins.sql",
       "sha256": "282371e5a3e6f3bfb228eb43ed8c99f6550d43634cf1f1f34794aa819060ab9f",
       "sql": "-- One-time owner sign-in grants minted by rer signin with the deployment's\n-- Cloudflare credentials. Only the token digest is stored.\nCREATE TABLE IF NOT EXISTS oa_owner_signins (\n id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id), operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0082_auth_offboarding.sql",
+      "sha256": "5e98546eef7bcd9cdf471d9d198e0a9aa6e5e92549737fd8f1f16d07ed31a319",
+      "sql": "-- The termination and its SCIM scope commit together. Provisioning jobs may\n-- be retried or superseded independently of this record of the leaver event.\nCREATE TABLE auth_offboarding_plans (\n id TEXT PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id),\n started_at INTEGER NOT NULL\n);\nCREATE INDEX auth_offboarding_person ON auth_offboarding_plans(person_id,started_at);\nCREATE TABLE auth_offboarding_apps (\n plan_id TEXT NOT NULL REFERENCES auth_offboarding_plans(id),\n app_id TEXT NOT NULL REFERENCES auth_apps(id),\n dispatched_at INTEGER,\n verified_at INTEGER,\n operation TEXT CHECK(operation IN ('deactivate','delete','none')),\n PRIMARY KEY(plan_id,app_id)\n);\nCREATE INDEX auth_provisioning_claims ON auth_provisioning(app_id,subject_type,subject_id,claimed_until)\n WHERE claimed_until IS NOT NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0083_auth_request_manager_approvals.sql",
+      "sha256": "e602f65e0bf612568c5b02827a05228f6dec051cb2244bd2aaf2994fb55c0f3a",
+      "sql": "-- Separate tables let existing employer namespaces acquire the feature on open.\nCREATE TABLE auth_request_manager_policies (\n app_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_request_policies(app_id) ON DELETE CASCADE\n);\nCREATE TABLE auth_request_manager_steps (\n request_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_access_requests(id) ON DELETE CASCADE,\n manager_id TEXT NOT NULL,\n manager_source TEXT NOT NULL,\n manager_set_at INTEGER NOT NULL,\n approval_id TEXT REFERENCES auth_decision_operations(id),\n approved_version INTEGER\n);\nCREATE TRIGGER auth_request_manager_step_update AFTER UPDATE ON auth_request_manager_steps\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0084_auth_move_in_okta.sql",
+      "sha256": "8566f1e534e2cd11eb9a0c209dc0e338ec52b5472d69bb8fcb3a48543113668d",
+      "sql": "-- Preview data shares the lifetime of its staging batch and carries no live access.\nCREATE TABLE auth_import_okta (\n batch_id TEXT PRIMARY KEY NOT NULL REFERENCES auth_import_batches(id) ON DELETE CASCADE,\n snapshot TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0085_auth_country_history.sql",
+      "sha256": "1fa9faf5ad9dbf3982648ac02bc29cef59a47f0cef516ccd363d0c5e249a935e",
+      "sql": "CREATE TABLE auth_oidc_country_history (\n id INTEGER PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n session_id TEXT NOT NULL,\n country TEXT NOT NULL,\n UNIQUE (person_id, session_id, country)\n);\nCREATE INDEX auth_oidc_country_recent ON auth_oidc_country_history(person_id,id DESC);\nCREATE TRIGGER auth_oidc_country_trim AFTER INSERT ON auth_oidc_country_history\nBEGIN\n DELETE FROM auth_oidc_country_history WHERE person_id=NEW.person_id AND id IN (\n  SELECT id FROM auth_oidc_country_history WHERE person_id=NEW.person_id ORDER BY id DESC LIMIT -1 OFFSET 20\n );\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0086_auth_ssh.sql",
+      "sha256": "ea4f5fb025656da3731d686a4e580e3264cae73c9820c38a459fab849b59f796",
+      "sql": "-- Each organization controls one SSH CA and its own server-group mappings.\nCREATE TABLE auth_ssh_ca (\n id INTEGER PRIMARY KEY CHECK(id=1),\n public_key TEXT NOT NULL,\n sealed_private TEXT NOT NULL\n);\nCREATE TABLE auth_ssh_targets (\n id TEXT PRIMARY KEY,\n name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n group_id TEXT NOT NULL REFERENCES auth_groups(id) ON DELETE CASCADE\n);\nCREATE INDEX auth_ssh_targets_group ON auth_ssh_targets(group_id);\n-- Mapping a group to a server changes the proof required for group decisions.\nCREATE TRIGGER auth_ssh_target_added AFTER INSERT ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\nCREATE TRIGGER auth_ssh_target_removed AFTER DELETE ON auth_ssh_targets\n BEGIN UPDATE auth_role_epoch SET epoch=epoch+1 WHERE id=1; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0087_auth_network_zones.sql",
+      "sha256": "0a12c8613c7749e306b993bd6f4df0c0adf8ec7bbab41f53b33cd3f7ab845c2d",
+      "sql": "CREATE TABLE auth_network_zones (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n ranges TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n\nCREATE INDEX auth_oidc_codes_client ON auth_oidc_codes(client_id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0088_auth_swa.sql",
+      "sha256": "71c9f7c04b19308089c5c46f7643ba98bfc6288016fd1212aaf71610c79c7525",
+      "sql": "-- Keep the password recipe separate from the existing SAML and OIDC settings.\nCREATE TABLE auth_swa_apps (\n app_id TEXT PRIMARY KEY REFERENCES auth_apps(id) ON DELETE CASCADE,\n username_selector TEXT NOT NULL,\n password_selector TEXT NOT NULL\n);\n\nCREATE TABLE auth_swa_credentials (\n app_id TEXT NOT NULL REFERENCES auth_swa_apps(app_id) ON DELETE CASCADE,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n sealed_credential TEXT NOT NULL,\n PRIMARY KEY(app_id,person_id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0089_auth_signin_branding.sql",
+      "sha256": "842d79b04fd8c3441a68eca7aa708e0dffba8113391d079c616e4cdd606ab734",
+      "sql": "CREATE TABLE auth_signin_branding (\n singleton INTEGER PRIMARY KEY CHECK (singleton=1),\n revision TEXT NOT NULL,\n draft TEXT,\n published TEXT,\n -- SQL NULL means no rollback. The JSON null value represents stock Auth copy.\n previous TEXT\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0090_auth_display_language.sql",
+      "sha256": "aad5aa841898185454c6784c646b9ea4b890a3ac0f87e46642cd09f732bdf34f",
+      "sql": "CREATE TABLE auth_display_languages (\n person_id TEXT PRIMARY KEY NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n language TEXT NOT NULL CHECK (language IN ('en','es','ar'))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0091_auth_device_trust.sql",
+      "sha256": "c4f373d09a53da4d3f0b7f2348189dd6122b07194570a6219577ef145f76ed2a",
+      "sql": "CREATE TABLE auth_linux_devices (\n id TEXT PRIMARY KEY,\n person_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n public_key TEXT NOT NULL,\n label TEXT NOT NULL,\n session_id TEXT,\n pairing_id TEXT,\n paired_at INTEGER NOT NULL,\n last_issued_at INTEGER,\n checked_at INTEGER,\n revoked_at INTEGER\n);\nCREATE INDEX auth_linux_devices_person ON auth_linux_devices(person_id, session_id);\n\nCREATE TABLE auth_oidc_device_policies (\n app_id TEXT PRIMARY KEY REFERENCES auth_oidc_clients(app_id) ON DELETE CASCADE,\n max_age_seconds INTEGER NOT NULL CHECK(max_age_seconds BETWEEN 5 AND 900)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0092_auth_passwords.sql",
+      "sha256": "1b517ab1edc021131ab23bb6e987013719cb5e29537f85af6634211e0860a483",
+      "sql": "-- Web password compatibility is disabled until a group is explicitly enabled.\nCREATE TABLE auth_password_groups (\n group_id TEXT PRIMARY KEY REFERENCES auth_groups(id) ON DELETE CASCADE\n);\n\nCREATE TABLE auth_password_credentials (\n person_id TEXT PRIMARY KEY REFERENCES oa_operators(id),\n revision TEXT NOT NULL,\n salt TEXT NOT NULL,\n verifier TEXT NOT NULL,\n failed_attempts INTEGER NOT NULL DEFAULT 0,\n locked_until INTEGER NOT NULL DEFAULT 0\n);\n\n-- Suspension, identity changes and passkey recovery invalidate old credentials.\nCREATE TRIGGER auth_password_version AFTER UPDATE OF version ON oa_operators\nWHEN NEW.version<>OLD.version\nBEGIN\n DELETE FROM auth_password_credentials WHERE person_id=NEW.id;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0093_auth_password_session_revocation.sql",
+      "sha256": "578e98abe87fd3ec431f125899aca3928c98a0b99510ad7b23849deb941b7c18",
+      "sql": "-- End password sessions when the last enabled membership is lost. Preserve\n-- the credential for a future sign-in if the employer opts the person in again.\nCREATE TRIGGER auth_password_membership_removed AFTER DELETE ON auth_group_members\nWHEN EXISTS(SELECT 1 FROM auth_password_groups WHERE group_id=OLD.group_id)\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE person_id=OLD.person_id AND revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=OLD.person_id\n );\nEND;\n\nCREATE TRIGGER auth_password_group_disabled AFTER DELETE ON auth_password_groups\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND person_id IN (SELECT person_id FROM auth_group_members WHERE group_id=OLD.group_id)\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=auth_sessions.person_id\n );\nEND;\n\n-- Cover sessions created before the revocation triggers were installed.\nUPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\nWHERE revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\nAND NOT EXISTS(\n SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n WHERE m.person_id=auth_sessions.person_id\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0094_auth_passwords.sql",
+      "sha256": "e763f94d1f659a51f100e91f85a92e0dd2a3434f89c726c1c1636a62c8714430",
+      "sql": "-- Published settings are versioned per employer. Credential verifiers stay local.\nCREATE TABLE auth_password_policy_versions (\n sequence INTEGER PRIMARY KEY,\n revision TEXT NOT NULL UNIQUE,\n settings TEXT NOT NULL\n);\n\n-- Both password modes share the verifier table. Legacy group triggers\n-- govern group-only installations; a published policy owns future eligibility.\nDROP TRIGGER auth_password_membership_removed;\nDROP TRIGGER auth_password_group_disabled;\n\nCREATE TRIGGER auth_password_membership_removed AFTER DELETE ON auth_group_members\nWHEN NOT EXISTS(SELECT 1 FROM auth_password_policy_versions)\n AND EXISTS(SELECT 1 FROM auth_password_groups WHERE group_id=OLD.group_id)\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE person_id=OLD.person_id AND revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=OLD.person_id\n );\nEND;\n\nCREATE TRIGGER auth_password_group_disabled AFTER DELETE ON auth_password_groups\nWHEN NOT EXISTS(SELECT 1 FROM auth_password_policy_versions)\nBEGIN\n UPDATE auth_sessions SET revoked_at=CAST(strftime('%s','now') AS INTEGER)*1000\n WHERE revoked_at IS NULL AND amr LIKE '%\"pwd\"%'\n AND person_id IN (SELECT person_id FROM auth_group_members WHERE group_id=OLD.group_id)\n AND NOT EXISTS(\n  SELECT 1 FROM auth_group_members m JOIN auth_password_groups g ON g.group_id=m.group_id\n  WHERE m.person_id=auth_sessions.person_id\n );\nEND;\n\nCREATE TRIGGER auth_password_person_deleted BEFORE DELETE ON oa_operators\nBEGIN\n DELETE FROM auth_password_credentials WHERE person_id=OLD.id;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -510,6 +588,7 @@
   ],
   "optionalSecretNames": [
     "AUTH_UPSTREAM_PROVIDERS",
+    "AUTH_DESKTOP_SSO",
     "MAIL_API_KEY"
   ],
   "schedules": [
