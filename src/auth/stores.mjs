@@ -103,10 +103,10 @@ const groups = {
   // Platform's migration ledger is controller bookkeeping, never product data.
   'rer_portability_import_leases', 'rer_portability_recovery_audit', 'rer_migrations',
   // rer 0.2.134 keeps large export manifests in chunks here during an export.
-  'rer_portability_object_inventory',
+  'rer_portability_object_inventory', 'rer_first_run',
  ],
 };
-const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
+const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims', 'rer_first_run']);
 // Active isolated employers cannot travel in installation archives. Older
 // erased namespaces may never have installed this policy store.
 const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';

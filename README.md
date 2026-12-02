@@ -62,6 +62,12 @@ For a quick check of the checkout declarations, run `pnpm exec rer check --profi
 
 Use [Adapting Auth](docs/adapting-auth.md) to customize the sign-in brand, add directory fields, export people and set group rules. [Saltmarsh Outdoor Co.](examples/saltmarsh-outdoor-co/) is a worked example. Also see the [Kettle & Crumb example](examples/kettle-and-crumb/).
 
+### Start with company details
+
+Run `rer setup --answers .rer/setup-answers.json` with an explicit `OWNER_EMAIL` and a `company` object. The company name fills the application name unless the answers already supply `APP_NAME`. Set `company.email` to a public sign-in support address if you have one.
+
+After setup claims the owner, the public homepage opens sign-in for the company. The owner and admitted staff land in **My account** after signing in and can find the same support address there. Auth records the initial sign-in configuration in **Activity** under the installer. The owner enrolls a passkey, then admits staff through **People** with fresh email confirmation. App owners link their apps through the normal approval flow.
+
 ## Implemented and pending
 
 The independent slice includes browser-bound email proof, WebAuthn, recovery, people invitations/domain admission/suspension, account and activity pages, encrypted ES256 signing keys, and authorization code with PKCE, state, nonce and `private_key_jwt`. Google, Microsoft and Okta can be configured through the private optional `AUTH_UPSTREAM_PROVIDERS` JSON setting; no live upstream account is configured here. In People or Sign-in methods, a passkey-authenticated owner or administrator can require one configured provider for an exact email domain. This is separate from allowing new accounts at a domain. The owner is exempt; everyone else must prove that provider before email, passkey or recovery can continue.
