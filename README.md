@@ -78,7 +78,7 @@ Auth is an `oidc-provider@1` link provider: the Apps page approves and removes a
 
 ## Moving people in
 
-People, **Move people in** stages a user list exported from Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin, shows what needs a decision, admits chosen rows as ordinary invitations and can undo the batch. Nothing but email, name, disabled state and the provider's id moves: no passwords, factors, roles, groups, sessions or apps. `rer export` leaves out staged rows that were never admitted. Read [MOVE-IN.md](MOVE-IN.md) before using it, including who should keep their current provider.
+People, **Move people in** stages a user list exported from Google Workspace, Microsoft Entra, Auth0, Okta, JumpCloud or OneLogin, shows what needs a decision, admits chosen rows as ordinary invitations and can undo the batch. Nothing but email, name, disabled state and the provider's id moves: no passwords, factors, roles, groups, sessions or apps. `rer export` leaves out staged rows that were never admitted. Read [MOVE-IN.md](MOVE-IN.md) before using it, including who should keep their current provider. An administrator’s agent can also preview and apply a saved Okta Workforce Identity API export, creating active members and static groups without sending invitations. The import returns a count and an outcome for each supplied row. [Move people in](MOVE-IN.md)
 
 See [Auth commands](AUTH-COMMANDS.md) for browser sign-in, recovery, private settings and the exceptions to the copied [Base command contract](SEED-COMMAND-CONTRACT.md). [Acceptance](ACCEPTANCE.md) names the real checks and remaining dependencies.
 

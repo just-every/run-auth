@@ -57,6 +57,7 @@ import {jwks,JWKS_CACHE_SECONDS,ensureSigningKey} from './keys.mjs';
 import {adminAction,model,sendInvitation} from './admin.mjs';
 import {createUpstreams} from './upstreams.mjs';
 import {stage,moveInAction,formerSubjects} from './move-in/routes.mjs';
+import {oktaWorkforceImport} from './move-in/okta.mjs';
 import {CAMPAIGNS} from './migration/campaign-state.mjs';
 import {campaignRead,campaignAction} from './migration/campaign-routes.mjs';
 import {preparer,agentsAction} from './agents/routes.mjs';
@@ -154,6 +155,7 @@ function scopedRuntime(options) {
    if(request.method==='POST') {
     if(path==='/oidc/token')return await delegationToken(ctx,request)??await resourceToken(ctx,request)??await adminToken(ctx,request)??await genericToken(ctx,request)??await token(ctx,request);
     if(path==='/api/auth/move-in/stage')return await stage(ctx,request);
+    if(path==='/api/auth/move-in/okta')return await oktaWorkforceImport(ctx,request);
     if(path==='/api/auth/resource-apis/check')return await grantCheck(ctx,request);
     if(path===HR_FEEDS+'/ingest'||path===HR_FEEDS+'/upload') {
      if(request.headers.get('origin')!==ctx.origin)fail('origin_required',403);

@@ -109,11 +109,24 @@ async function currentSchema(db, namespace) {
 }
 
 async function createSchema(db, schema) {
- const queries = schema.missing.map(row => db.prepare(rewrite(row.sql, schema.names, true)));
- // D1 batches are transactional. Chunks leave the registry pending throughout
- // provisioning, so a partially created organization cannot be opened.
- for (let offset = 0; offset < queries.length; offset += BATCH_SIZE) {
-  await db.batch(queries.slice(offset, offset + BATCH_SIZE));
+ // Create the marker and backfill existing employer receipts in one batch.
+ // An isolated employer receives its own DDL here, outside root migration 0095.
+ for (let offset = 0; offset < schema.missing.length; offset += BATCH_SIZE) {
+  const objects = schema.missing.slice(offset, offset + BATCH_SIZE);
+  const queries = objects.map(row => db.prepare(rewrite(row.sql, schema.names, true)));
+  if (objects.some(row => row.name === 'auth_okta_import_commits')) {
+   const prepare = sql => db.prepare(rewrite(sql, schema.names));
+   const legacy = `FROM auth_import_batches b LEFT JOIN auth_activity a ON a.event='okta_workforce_imported' AND a.subject_id=b.id
+    LEFT JOIN auth_activity_details d ON d.activity_id=a.id WHERE b.format='okta-workforce'
+    AND NOT EXISTS(SELECT 1 FROM auth_okta_import_commits m WHERE m.file_hash=b.file_hash)`;
+   queries.push(
+    prepare(`INSERT INTO auth_import_okta(batch_id,snapshot) SELECT b.id,d.detail ${legacy}
+     AND json_extract(d.detail,'$.batchId')=b.id ON CONFLICT(batch_id) DO NOTHING`),
+    prepare(`INSERT INTO auth_okta_import_commits(file_hash,batch_id,carried_users)
+     SELECT b.file_hash,b.id,json_extract(d.detail,'$.entities.users.carried') ${legacy}`),
+   );
+  }
+  await db.batch(queries);
  }
 }
 

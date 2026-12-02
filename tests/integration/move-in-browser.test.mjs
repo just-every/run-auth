@@ -4,7 +4,7 @@ import {hookServer} from '../auth/hooks-server.mjs';
 import {migrationJourney} from './helpers/migration-journey.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium,expect} from '@playwright/test';
@@ -221,3 +221,129 @@ async function reviewOktaBundleBrowser(t) {
  assert.equal(await outbox(app),mailBefore,'Okta staging sends no mail');
  assert.deepEqual(errors,[],'no browser runtime errors');
 }
+
+test('Okta Copperline rehearsal on the emitted Worker reconciles the file and five owner and employee records',async t=>{
+ const setupStarted=performance.now(),app=await openApp();t.after(()=>app.close());await app.claim();
+ const {browser,context:owner,page}=await ownerBrowser(t);
+ const signIn=async(browserPage,address,returnTo)=>{
+  await browserPage.goto(app.origin+'/signin?returnTo='+encodeURIComponent(returnTo));
+  await browserPage.getByLabel('Email address',{exact:true}).fill(address);
+  const sent=browserPage.waitForResponse(response=>response.url().endsWith('/auth/identity/email/request'));
+  await browserPage.getByRole('button',{name:'Email me a sign-in link'}).click();
+  assert.equal((await sent).status(),202);
+  await browserPage.goto((await app.link()).href);
+  await browserPage.getByRole('button',{name:'Continue to Auth'}).click();
+  await expect(browserPage).toHaveURL(app.origin+returnTo);
+ };
+ await enrollOwner(app,page);
+ const ownerReady=performance.now();
+ const fileName='okta-copperline-workforce.json',text=await readFile(new URL('../fixtures/move-in/'+fileName,import.meta.url),'utf8');
+ const source=JSON.parse(text),organization='https://copperline.example.com',route='/api/auth/move-in/okta';
+ const submit=async(digest,expected)=>{
+  const response=await owner.request.post(app.origin+route,{headers:{origin:app.origin},data:{fileName,text,organization,exportDate:'2026-12-02',digest}});
+  assert.equal(response.status(),expected);
+  return response.json();
+ };
+ const read=async(path,session=owner.request)=>{
+  const response=await session.get(app.origin+path);assert.equal(response.status(),200,path);return response.json();
+ };
+ const mailBefore=await outbox(app);
+ assert.ok(mailBefore>0,'owner setup delivered to the measured local outbox');
+ const beforeImport=await read('/api/auth/directory');
+ assert.equal(beforeImport.total,1);
+ const previewStarted=performance.now(),preview=await submit(undefined,200),previewed=performance.now();
+ assert.equal(preview.status,'preview');
+ assert.equal((await read('/api/auth/directory')).total,1);
+ // Copy the closed local database after the dry run and before any imported write.
+ const backupStarted=performance.now();
+ await app.pause();
+ await cp(join(app.directory,'.wrangler/state'),join(app.directory,'pre-okta-state'),{recursive:true});
+ await app.resume();
+ const applyStarted=performance.now(),receipt=await submit(preview.digest,201),applied=performance.now();
+ const replayStarted=performance.now(),replay=await submit(preview.digest,200),replayed=performance.now();
+ assert.equal(replay.replayed,true);
+ assert.deepEqual(replay.entities,receipt.entities);
+ assert.equal(await outbox(app),mailBefore,'preview, apply and replay enqueue no mail');
+ const seconds=(from,to)=>((to-from)/1000).toFixed(2);
+ t.diagnostic(`Owner ready ${seconds(setupStarted,ownerReady)}s. Dry run ${seconds(previewStarted,previewed)}s. Restore point and restart ${seconds(backupStarted,applyStarted)}s. Apply ${seconds(applyStarted,applied)}s. Replay ${seconds(replayStarted,replayed)}s.`);
+
+ const [firstPage,secondPage]=await Promise.all([read('/api/auth/directory?limit=200'),read('/api/auth/directory?limit=200&offset=200')]);
+ assert.equal(firstPage.total,1+receipt.entities.users.carried);
+ const people=new Map([...firstPage.people,...secondPage.people].map(person=>[person.id,person]));
+ const imported=receipt.entities.users.rows.filter(row=>row.authId);
+ assert.equal(imported.length,296);
+ for(const row of imported){
+  const person=people.get(row.authId),record=source[row.path][row.row-1];
+  assert.equal(person.sourceIds.directory,'okta:'+organization+':'+record.id);
+  assert.equal(person.state,row.state);
+  assert.equal(person.role,'member');
+  assert.deepEqual(person.apps,[]);
+ }
+ const {groups}=await read('/api/auth/directory/groups');
+ assert.equal(groups.length,receipt.entities.groups.carried);
+ assert.equal(groups.reduce((count,group)=>count+group.members.length,0),receipt.entities.memberships.carried);
+ for(const row of receipt.entities.groups.rows.filter(row=>row.authId)){
+  const group=groups.find(group=>group.id===row.authId);
+  assert.equal(group.name,source[row.path][row.row-1].profile.name);
+  assert.deepEqual(group.apps,[]);assert.equal(group.rule,null);
+ }
+ for(const row of receipt.entities.memberships.rows.filter(row=>row.authId))assert.ok(groups.find(group=>group.id===row.authId).members.some(person=>person.id===row.personId));
+ for(const [kind,result] of Object.entries(receipt.entities)){
+  assert.equal(result.in,result.carried+result.reportedNotCarried,kind);
+  assert.ok(result.rows.filter(row=>!row.authId).every(row=>row.reasons?.length),kind);
+ }
+ const view=await read('/api/auth/move-in?batch='+receipt.batchId);
+ assert.deepEqual(view.oktaReceipt.entities,receipt.entities);
+ await page.goto(app.origin+'/app/move-in?batch='+receipt.batchId);
+ await expect(page.getByRole('heading',{name:'Okta import receipt'})).toBeVisible();
+ await expect(page.getByRole('row',{name:'People 301 296 5'})).toBeVisible();
+ await page.goto(app.origin+'/app/people');
+ await expect(page.locator('[data-person-row]')).toHaveCount(297);
+ await expect(page.locator('.group-row').getByText('Field Service – Équipe Nord',{exact:true})).toBeVisible();
+ const profileLabels={name:'Name',department:'Department',location:'Location',title:'Job title'};
+ for(const row of imported.slice(0,5)){
+  const record=source[row.path][row.row-1],person=people.get(row.authId),profile=record.profile;
+  const expected={name:profile.displayName??profile.firstName+' '+profile.lastName,department:profile.department,location:profile.city,title:row.row===5?null:profile.title};
+  const ownerRow=page.locator('[data-person-row]').filter({hasText:profile.email});
+  await expect(ownerRow.locator('.person-name')).toHaveText(expected.name);
+  await expect(ownerRow.locator('.email-text')).toHaveText(profile.email);
+  await expect(ownerRow.getByText('Active',{exact:true})).toBeVisible();
+  await ownerRow.locator('[data-edit-person]').click();
+  for(const [field,value] of Object.entries(expected))await expect(page.locator('#edit-'+field)).toHaveValue(value??'');
+  await expect(page.locator('#edit-email')).toHaveValue(profile.email);
+  await page.getByRole('dialog',{name:'Edit person'}).getByRole('button',{name:'Cancel'}).click();
+
+  // Only the employee's later ordinary sign-in requests a link in this local outbox.
+  const employee=await browser.newContext();
+  try{
+   const employeePage=await employee.newPage();
+   await signIn(employeePage,profile.email,'/app');
+   await employeePage.goto(app.origin+'/app/account');
+   const own=await read('/api/auth/profile',employee.request);
+   assert.deepEqual(own.person,{id:person.id,email:profile.email,name:expected.name});
+   for(const [field,value] of Object.entries(expected)){
+    const result=own.fields.find(x=>x.key===field);
+    assert.equal(result.value,value);
+    if(value){
+     assert.equal(result.protectedBy,'directory');
+     const control=employeePage.locator('[data-profile-autosave] .field').filter({has:employeePage.getByText(profileLabels[field],{exact:true})});
+     await expect(control.locator('.field-value')).toHaveText(value);
+    }
+   }
+   const forbidden=await employee.request.get(app.origin+'/api/auth/move-in?batch='+receipt.batchId);
+   assert.equal(forbidden.status(),403);
+  }finally{await employee.close();}
+ }
+ t.diagnostic(`Five owner and employee spot checks completed in ${seconds(replayed,performance.now())}s.`);
+ await app.pause();
+ const state=join(app.directory,'.wrangler/state');
+ await rename(state,join(app.directory,'post-okta-state'));
+ await rename(join(app.directory,'pre-okta-state'),state);
+ await app.resume();
+ const restored=await read('/api/auth/directory');
+ assert.equal(restored.total,1);
+ assert.deepEqual(restored.people.map(p=>[p.id,p.email]),beforeImport.people.map(p=>[p.id,p.email]));
+ assert.equal((await read('/api/auth/move-in?batch='+receipt.batchId)).batch,null);
+ assert.equal(await outbox(app),mailBefore);
+ assert.equal((await submit(undefined,200)).status,'preview');
+});

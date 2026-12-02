@@ -4,7 +4,7 @@
 import {all} from '../../core.mjs';
 import {definitions,valuesByPerson,effective} from './fields.mjs';
 
-export const stateOf=person=>person.status==='invited'?'invited':person.status==='active'?'active':person.terminatedAt?'terminated':'suspended';
+export const stateOf=person=>person.status==='invited'?'invited':person.status==='active'?'active':person.terminatedAt!=null?'terminated':'suspended';
 
 export async function loadDirectory(ctx) {
  const [defs,rows,fieldMap,groupRows,memberRows,exclusionRows,ownerRows,assignmentRows,sourceRows,cancelled]=await Promise.all([
