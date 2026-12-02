@@ -158,6 +158,9 @@ export async function model(ctx,request,page='account') {
 // The one invitation message, from People and from move-in alike.
 export async function sendInvitation(ctx,address) {
  await syncObligations(ctx);
+ await deliverInvitation(ctx,address);
+}
+async function deliverInvitation(ctx,address) {
  const branding=brandingFor(ctx.organizationId);
  if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
@@ -199,8 +202,14 @@ export async function adminAction(ctx,request,path,data) {
   if(typeof data.personId!=='string'||!data.personId)fail('invalid_person');
   const person=await reinviteHeldPerson(ctx,s,data.personId,guard);
   await audit(ctx,s.person_id,'person_reinvited',person.id);
-  await sendInvitation(ctx,person.email);
   await emit(ctx,'person.invited',await personSubject(ctx,person.id),{});
+  await syncObligations(ctx);
+  try {
+   await deliverInvitation(ctx,person.email);
+  } catch {
+   await audit(ctx,s.person_id,'person_reinvite_mail_failed',person.id);
+   return json({error:'reinvite_mail_failed',message:'The account is invited. Email delivery failed. Share the sign-in address with the person.'},502);
+  }
   return json({ok:true},201);
  }
  if(path==='/people/invite') {

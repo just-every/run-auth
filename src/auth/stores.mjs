@@ -3,7 +3,7 @@
 // A new managed store requires an explicit decision before either operation.
 const groups = {
  portable: [
-  'auth_signin_branding',
+  'auth_signin_branding', 'auth_installation_sign_in',
   'auth_onboarding',
   'auth_launcher_bookmarks', 'auth_launcher_preferences', 'auth_display_languages',
   'auth_import_history',
@@ -106,7 +106,7 @@ const groups = {
   'rer_portability_object_inventory', 'rer_first_run',
  ],
 };
-const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims', 'rer_first_run']);
+const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims', 'rer_first_run', 'auth_installation_sign_in']);
 // Active isolated employers cannot travel in installation archives. Older
 // erased namespaces may never have installed this policy store.
 const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';
