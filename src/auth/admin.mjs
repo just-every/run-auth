@@ -157,6 +157,23 @@ export async function sendInvitation(ctx,address) {
  const branding=brandingFor(ctx.organizationId);
  if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
+async function reinviteHeldPerson(ctx,s,address,guard) {
+ const person=await one(ctx,`SELECT p.id,p.version FROM oa_operators p
+  JOIN oa_invitation_cancellations c ON c.operator_id=p.id AND c.operator_version=p.version
+  WHERE p.email=? AND p.status='inactive' AND p.role!='owner'`,address);
+ if(!person)fail('person_already_exists',409);
+ const account=await requireAccountRank(ctx,s,person.id,guard);
+ const [changed]=await ctx.db.batch([
+  ctx.db.prepare(`UPDATE oa_operators SET status='invited' WHERE id=? AND version=? AND status='inactive'
+   AND EXISTS(SELECT 1 FROM oa_invitation_cancellations WHERE operator_id=oa_operators.id AND operator_version=oa_operators.version)
+   AND NOT EXISTS(SELECT 1 FROM auth_people WHERE person_id=oa_operators.id AND terminated_at IS NOT NULL)
+   AND ${account.clause}`).bind(person.id,person.version,...account.args),
+  ctx.db.prepare('DELETE FROM oa_invitation_cancellations WHERE operator_id=? AND operator_version=? AND changes()=1')
+   .bind(person.id,person.version),
+ ]);
+ if(!changed.meta.changes){await requireAuthority(ctx,s,guard);fail('person_already_exists',409);}
+ return person.id;
+}
 const ADMIN_ACTIONS=['/people/invite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
 const OWNER_ACTIONS=['/people/role','/keys/stage','/keys/retire'];
 const domainOf=data=>{const domain=String(data.domain||'').trim().toLowerCase();if(!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)||domain.length>253)fail('invalid_domain');return domain;};
@@ -177,12 +194,18 @@ export async function adminAction(ctx,request,path,data) {
  if(path==='/people/invite') {
   const address=email(data.email);if(!address||(!ctx.local && /\.(localhost|test|invalid)$/.test(address)))fail('invalid_email');
   const name=String(data.name||address).trim().slice(0,160);
-  // Invitation does not silently reactivate a suspended account or grant a role.
-  const created=await run(ctx,`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${g} ON CONFLICT(email) DO NOTHING`,random(),address,name,ctx.now(),...ga);
-  if(!created.meta.changes){await requireAuthority(ctx,s,guard);fail('person_already_exists',409);}
+  const id=random();
+  const created=await run(ctx,`INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) SELECT ?,?,?,'member','invited',1,? WHERE ${g} ON CONFLICT(email) DO NOTHING`,id,address,name,ctx.now(),...ga);
+  if(!created.meta.changes)await requireAuthority(ctx,s,guard);
+  const personId=created.meta.changes?id:await reinviteHeldPerson(ctx,s,address,guard);
   await sendInvitation(ctx,address);
-  await audit(ctx,s.person_id,'person_invited',address);
-  if(created.meta.changes){const p=await one(ctx,'SELECT id FROM oa_operators WHERE email=?',address);await emit(ctx,'person.invited',{type:'person',id:p.id,email:address},{name});}
+  if(created.meta.changes) {
+   await audit(ctx,s.person_id,'person_invited',address);
+   await emit(ctx,'person.invited',{type:'person',id:personId,email:address},{name});
+  } else {
+   await audit(ctx,s.person_id,'person_reinvited',personId);
+   await emit(ctx,'person.invited',await personSubject(ctx,personId),{});
+  }
   return json({ok:true},201);
  }
  if(path==='/people/domain'||path==='/domains/add') {

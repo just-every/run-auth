@@ -163,8 +163,11 @@ export async function continuityDrill(t) {
  await app.pause();await cli('reset','--yes');
  assert.equal(await lstat(join(app.directory,'.dev.vars')).catch(()=>null),null);
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
- await cli('import','--input','exports/synthetic-auth-12.rer','--yes');await app.resume();
+ const imported=await cli('import','--input','exports/synthetic-auth-12.rer','--yes');await app.resume();
+ assert.match(imported,/1 team member restored without sign-in/);
  assert.equal((await app.get('/api/auth/me',{cookie:owner.cookie})).status,401,'archived directory never restores a live owner session');
+ assert.equal((await app.get('/api/auth/me',{cookie:worker.cookie})).status,401,'archived directory never restores a live staff session');
+ assert.equal((await authenticate(runtime,worker.key)).response.status,403,'held staff cannot sign in with an archived passkey');
  const restored=await app.signIn();
  const displayLanguage=async cookie=>(await (await app.get('/api/auth/me',{cookie})).json()).displayLanguage;
  assert.equal(await displayLanguage(restored),'es','the restored owner uses the archived preference without a preview cookie');
@@ -172,12 +175,10 @@ export async function continuityDrill(t) {
  assert.equal((await app.post('/auth/passkeys/register/options',{},restored)).status,403,'restored email alone cannot replace the lost factors');
 
  await app.pause();const recovery=await installRecovery();await app.resume();
- const workerEmailSession=await app.signIn('/app/account',workerEmail);
- assert.equal(await displayLanguage(workerEmailSession),'ar','the restored worker retains a separate language');
- assert.equal((await app.post('/api/auth/recovery/token',{token:recovery},workerEmailSession)).status,403);
+ assert.equal((await app.post('/api/auth/recovery/token',{token:recovery},worker.cookie)).status,401,'held staff cannot use their old session for local recovery');
  // Capture an unfinished public email proof before recovery. Its later replay
  // must fail just like the consumed emergency token and the two lost factors.
- const pending=await app.post('/auth/identity/email/request',{email:ownerEmail}),pendingLink=await app.link();
+ const {response:pending,link:pendingLink}=await app.requestSignIn();
  const completed=await app.post('/api/auth/recovery/token',{token:recovery},restored);assert.equal(completed.status,200);
  const emergencyNotices=await(await app.get('/api/auth/notices',{cookie:restored})).json();assert.ok(emergencyNotices.some(n=>n.recovery_id===null),'emergency recovery retains a credential-free notice');
  assert.equal((await app.post('/api/auth/recovery/token',{token:recovery},restored)).status,400);
@@ -187,7 +188,20 @@ export async function continuityDrill(t) {
  assert.equal((await app.get('/api/auth/people',{cookie:restored})).status,403,'emergency redemption still needs replacement hardware enrollment');
  const replacement=await register(runtime,restored);
  const peopleResponse=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(peopleResponse.status,200);
- const people=await peopleResponse.json();assert.ok(people.some(p=>p.email===ownerEmail)&&people.some(p=>p.email===workerEmail),'owner can administer the restored root directory');
+ const people=await peopleResponse.json();
+ assert.ok(people.some(p=>p.email===ownerEmail),'owner can administer the restored root directory');
+ assert.ok(people.some(p=>p.id===workerId&&p.email===workerEmail&&p.status==='inactive'),'the restored worker retains their held identity');
+ assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},restored)).status,403,'email-only owner cannot re-invite staff');
+ assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},replacement.cookie)).status,201);
+ assert.equal((await authenticate(runtime,worker.key)).response.status,403,'the re-invitation still requires proof');
+ const workerEmailSession=await app.signIn('/app/account',workerEmail);
+ assert.equal(await displayLanguage(workerEmailSession),'ar','the restored worker retains a separate language');
+ const workerMe=await(await app.get('/api/auth/me',{cookie:workerEmailSession})).json();
+ assert.equal(workerMe.user.id,workerId,'accepting the invitation restores the same identity');
+ assert.equal(workerMe.user.role,'member');
+ assert.equal((await authenticate(runtime,worker.key)).response.status,200,'staff retain their passkey after fresh email proof');
+ await app.pause();const unusedRecovery=await installRecovery();await app.resume();
+ assert.equal((await app.post('/api/auth/recovery/token',{token:unusedRecovery},workerEmailSession)).status,403,'authenticated staff cannot redeem unused local recovery');
  assert.deepEqual(await readZone(replacement.cookie),originalZone,'restore keeps the app’s published network ranges and revision');
  assert.deepEqual(await directorySnapshot(replacement.cookie),beforeLoss,'the archive restores the field definition, source values, rule and membership');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);

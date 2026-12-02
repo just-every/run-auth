@@ -71,7 +71,7 @@ export async function openApp({upstreamProviders,outboundService,agentModelKey,m
    assert.ok(link,'outbox has Auth confirmation link');
    return link;
   },
-  async signIn(returnTo='/app/account',address=vars.OWNER_EMAIL){
+  async requestSignIn(returnTo='/app/account',address=vars.OWNER_EMAIL){
    const earlier=new Set(await messagePaths());
    const response=await app.post('/auth/identity/email/request',{email:address,returnTo});
    assert.equal(response.status,202);
@@ -89,6 +89,10 @@ export async function openApp({upstreamProviders,outboundService,agentModelKey,m
     if(!link)await delay(50);
    }
    assert.ok(link,'real outbox delivered a new Auth confirmation link');
+   return {link,response};
+  },
+  async signIn(returnTo='/app/account',address=vars.OWNER_EMAIL){
+   const {link,response}=await app.requestSignIn(returnTo,address);
    const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(response));
    assert.equal(confirmed.status,200);
    return cookieOf(confirmed);
