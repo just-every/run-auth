@@ -1,4 +1,3 @@
-import {parseJson} from '../../modules/business-settings/json.ts';
 // The collection bodies are Okta's Management API JSON. The bundle only
 // labels each saved response with the endpoint it came from.
 import {fail} from '../core.mjs';
@@ -98,9 +97,26 @@ function checkSource(row,organization) {
  }
 }
 
-export function readOktaExport(text,local,organization) {
+function parseExportJson(text) {
  let body;
- try {body=parseJson(text.replace(/^\uFEFF/,''));}catch {fail('invalid_okta_json');}
+ try {body=JSON.parse(text);}catch {fail('invalid_okta_json');}
+ // JSON.parse validates the structure but silently keeps the last repeated key.
+ // Scan whole string tokens so braces in custom profile text stay inside strings.
+ const objects=[];
+ for(const token of text.matchAll(/("(?:\\[\s\S]|[^"\\])*")\s*(:)?|[{}]/g)) {
+  if(token[0]==='{')objects.push(new Set());
+  else if(token[0]==='}')objects.pop();
+  else if(token[2]){
+   const keys=objects.at(-1),key=JSON.parse(token[1]);
+   if(keys.has(key))fail('invalid_okta_json');
+   keys.add(key);
+  }
+ }
+ return body;
+}
+
+export function readOktaExport(text,local,organization) {
+ const body=parseExportJson(text.replace(/^\uFEFF/,''));
  const responses=Array.isArray(body)?{'/api/v1/users':body}:body;
  if(!object(responses)||!Array.isArray(responses['/api/v1/users']))fail('okta_users_response_required');
  const records=Object.fromEntries(categories.map(key=>[key,[]])),collections=[];

@@ -226,6 +226,16 @@ test('Okta workforce refuses ambiguous JSON collections and conflicting source t
   const payload='{"/api/v1/users":'+JSON.stringify([user])+',"/api/v1/us\\u0065rs":'+JSON.stringify([workforceUser('00u2','two@example.com')])+ '}';
   assert.equal((await workforceCall(r,cookie,payload)).status,400);
  });
+ await t.test('nested custom profile data can be reported without dropping the worker',async()=>{
+  let custom={label:'nested'};
+  for(let depth=0;depth<20;depth++)custom={next:custom};
+  const row={...user,profile:{...user.profile,custom}};
+  const response=await workforceCall(r,cookie,JSON.stringify([row]));
+  assert.equal(response.status,200);
+  const {users}=(await response.json()).entities;
+  assert.equal(users.carried,1);
+  assert.ok(users.rows[0].changes.some(change=>change.field==='profile.custom'));
+ });
  await t.test('the HTTP self link in Okta’s published ListUsers example identifies its HTTPS tenant',async()=>{
   const row={...user,_links:{self:{href:'http://workforce.example.com/api/v1/users/00u1'}}};
   const response=await workforceCall(r,cookie,JSON.stringify([row]));
