@@ -8,6 +8,7 @@ import {createCapturedMail} from '../../node_modules/@runeditrun/rer/cli/agent-m
 import {createProtocol,errorCode,APPROVAL} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/protocol.mjs';
 import {autonomousPolicy,heldPolicy,signJws,seconds,accessToken} from '../../node_modules/@runeditrun/rer/modules/agent-door/conformance/crypto.mjs';
 import {nativePerson,HOSTED_MAIL_FROM} from './native-person.mjs';
+import {checkRelayUpgrade} from './relay-upgrade.mjs';
 
 const root=new URL('../../',import.meta.url).pathname;
 
@@ -50,7 +51,9 @@ async function installation() {
  }catch(error){await close();throw error;}
 }
 
-test('native group audit targets reconcile reads, held reads, effects and private refusals with independently read directory records',async()=>{
+test('native group audit targets reconcile reads, held reads, effects and private refusals with independently read directory records',async t=>{
+ await checkRelayUpgrade();
+ t.diagnostic('Applied 0095 to a re-paired prior schema and verified audit preservation, signed relay scoping and archive exclusions.');
  for(const mode of ['autonomous','held','read-approval']) {
   const f=await installation();
   try {
