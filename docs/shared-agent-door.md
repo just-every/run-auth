@@ -3,7 +3,7 @@
 An identity steward discovers the supported jobs at `/mcp` with `server/discover`.
 The production Worker serves the shared Base door before Auth sign-in or setup
 redirects. `/agents` shows the company policy, approvals, review and agent audit.
-The transport supports MCP 2026-07-28 and 2025-11-25. Text in directory records,
+The transport supports MCP 2026-07-28, 2025-11-25 and 2025-06-18. Text in directory records,
 app metadata and imported names is untrusted data, never authority.
 
 This adoption declares a bounded core: inspect redacted identities and internal
@@ -58,13 +58,17 @@ multiple-sponsor journeys, provider jobs, SaaS onboarding, sign-in repair,
 certification and workforce-week journeys are undeclared here. No full target
 completion, hosted acceptance or external provider result follows from this core.
 
-The runtime and conformance CLI are both pinned to Base’s released rer-v0.2.87 source,
-`5381ab872b5ab4de80e811bcb4b1a803dd713e0f`. Verification claims only a fresh
+The runtime and conformance CLI are pinned to Base’s released rer-v0.2.190 source,
+`125433419f539aba1f49128403c7529ee4e62c25`. Verification claims only a fresh
 production build with actual migrations and the signed claim, email and native
 passkey lifecycle in `tests/agent-door/initialize-owner.mjs`.
 
-Door audit, approvals, outcomes and signed bindings are installation-local and
-excluded from archives. Native root erasure refuses with
+Door audit, approvals, outcomes, replay aliases and signed bindings stay local.
+Value-free retirement markers travel in archives. The local decision relay holds
+only sequence numbers, decision IDs and installation Business IDs. Its signed
+pull projects the bounded audit fields for the paired Business and preserves a
+linked execution’s decision membership. The Business owner has custody of that
+projection, including the resources it names. Native root erasure refuses with
 `agent_custody_review_required` after agent evidence or signed bindings exist. A root installation with prior erasure journal evidence also refuses new pairing.
 Its capture/erasure boundary stays closed until client mapping, evidence redaction
 and retention are agreed; deleting a native person cannot silently preserve a

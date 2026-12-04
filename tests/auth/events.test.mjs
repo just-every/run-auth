@@ -88,4 +88,26 @@ test('joiner, mover and leaver events reach a subscriber signed, in order and on
  assert.equal((await r.admin('events/disable',{id:sub.id})).status,200);const count=hook.received.length;
  await r.admin('groups/add',{groupId:group.id,personId:'bob'});
  assert.equal(hook.received.length,count);assert.equal((await read(sub.readKey)).status,401);
+ // The state written by archive import, with a transport failure after admission.
+ await r.person('restored-worker','restored-worker@example.com');
+ await r.db.batch([
+  r.db.prepare("UPDATE oa_operators SET status='inactive' WHERE id='restored-worker'"),
+  r.db.prepare("INSERT INTO oa_invitation_cancellations SELECT id,version FROM oa_operators WHERE id='restored-worker'"),
+ ]);
+ let attempts=0;
+ const mail=createServer((_request,response)=>{attempts++;response.writeHead(503).end();});
+ await new Promise(done=>mail.listen(0,'127.0.0.1',done));t.after(()=>{mail.closeAllConnections();return new Promise(done=>mail.close(done));});
+ r.mailEdge=`http://127.0.0.1:${mail.address().port}`;
+ const reinvite=()=>r.admin('people/reinvite',{personId:'restored-worker'});
+ const failed=await reinvite();
+ assert.equal(failed.status,502);
+ assert.equal((await failed.json()).error,'reinvite_mail_failed');
+ assert.equal((await r.db.prepare("SELECT status FROM oa_operators WHERE id='restored-worker'").first()).status,'invited');
+ const invitations=await r.db.prepare("SELECT count(*) AS n FROM auth_events WHERE type='person.invited' AND json_extract(subject,'$.id')='restored-worker'").first();
+ assert.equal(invitations.n,1,'the admission event survives the delivery failure');
+ assert.equal((await reinvite()).status,409);
+ assert.equal(attempts,1,'a repeat request does not send a second invitation');
+ r.mailEdge=undefined;
+ await emailSession(r,'restored-worker@example.com');
+ assert.equal((await r.db.prepare("SELECT status FROM oa_operators WHERE id='restored-worker'").first()).status,'active');
 });

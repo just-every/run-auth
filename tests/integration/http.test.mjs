@@ -77,7 +77,7 @@ test('installation branding and custom attributes stay within the installation d
 test("Auth archives preserve scoped erasure, approval state and country Activity",async t=>{
  t.diagnostic("owner erasure fences a pre-erasure rer archive with its later journal, restores anonymous evidence and resets the local installation");
  await checkErasureArchive(t);
- t.diagnostic("two-step access request policies and approvals survive rer export and import");
+ t.diagnostic("two-step approval evidence survives restore and new access requires fresh approvals");
  await checkApprovalArchive(t);
  t.diagnostic("OIDC country Activity survives a rer archive round trip and the restored country policy starts off");
  await checkCountryArchive(t);

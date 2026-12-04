@@ -21,7 +21,7 @@ function trust(env: Bindings): Trust | null {
 export function authAgentOptions(env: Bindings): AgentDoorOptions {
   const people = authPeople(env), configuredTrust = trust(env)
   return { seed: 'auth', name: 'Auth', specialist: 'identity steward', origin: env.AUTH_ORIGIN, db: env.DB,
-    trust: configuredTrust, people,
+    trust: configuredTrust, people, limits: { requestsPerMinute: 600, maxBodyBytes: 1048576 },
     currentScopes: async principal => !configuredTrust || await people.businessMember?.(principal.person) ? [...principal.scopes] : [],
     tools: nativeTools(env), resources: nativeResources(env), notTools,
     prompts: [{ name: 'inspect-workforce', title: 'Inspect workforce access', clauses: ['AUTH-DIRECTORY-001'],

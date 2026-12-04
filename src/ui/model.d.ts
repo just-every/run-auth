@@ -41,6 +41,7 @@ export interface AuthPerson {
   canEndSessions?: boolean
   created_at?: number | string | null
   createdAt?: number | string | null
+  needsInvite?: 0 | 1
 }
 
 export interface AuthDomain {
@@ -304,7 +305,10 @@ export interface FollowupModel {
  history: Array<{obligation_id:string;event:string;created_at:number;error:string|null}>
 }
 
+export interface InstallationSignIn { name: string; email?: string }
+
 export interface AuthPageModel {
+  installation?: InstallationSignIn
   factors?: FactorsModel
   devices?: DevicesModel
   deviceTrustRequired?: boolean
@@ -407,6 +411,7 @@ export interface WorkforceModel {
 type SignInBranding = import('../auth/index.mjs').SignInBranding
 
 export interface SignInPageModel {
+  installation?: InstallationSignIn
   passkeyOnly?: boolean
   language?: import('../auth/display-language.mjs').DisplayLanguage
   reproof?: string

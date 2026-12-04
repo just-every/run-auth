@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 (4 Dec 2026)
+
+- Pin rer 0.2.190 and refresh the Base agent door and Business settings. The declared MCP tools inspect workforce access and manage internal groups under native roles and company policy.
+- Start Auth with a company-branded lobby, sign-in and My account. Setup can save a public sign-in support address.
+- Archive restore holds staff until an authorized administrator re-invites them and they prove email again. Archived approval evidence stays recorded, and pending access needs current authority.
+- Inherit Base’s agent instructions for setup, adaptation, deployment and updates. Apply the migrations listed in RELEASE.json in order.
+
 ## 0.1.5 (1 Dec 2026)
 
 Auth's own browser checks pass on a company agent's machine. No migrations; an installation's sign-in is unchanged.

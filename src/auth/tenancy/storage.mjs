@@ -10,7 +10,7 @@ const BATCH_SIZE = 50;
 // belongs to an isolated employer's schema or erasure transaction.
 const rootOnlyTriggers = new Set(['auth_agent_custody_erasure', 'auth_agent_binding_erasure']);
 const tenantTable = name => /^(?:auth_|oa_|rer_)/i.test(name)
- && !['auth_organizations','auth_domain_claims'].includes(name.toLowerCase());
+ && !['auth_organizations','auth_domain_claims','auth_installation_sign_in','rer_first_run','rer_first_run_rows'].includes(name.toLowerCase());
 const quoted = name => '"' + name.replaceAll('"', '""') + '"';
 
 function namespaceFor(id) {

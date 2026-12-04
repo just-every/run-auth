@@ -29,6 +29,10 @@ export function authPeople(env: Bindings): PeopleAdapter {
   }
   return {
     person, businessMember: member,
+    async businessStopped() {
+      const settings = await env.DB.prepare('SELECT stopped FROM bs_settings WHERE singleton=1').first<{ stopped: number }>()
+      return settings?.stopped !== 0
+    },
     businessRole: p => policyRoles.get(p) ?? (p.role === 'owner' ? 'owner' : null),
     async sponsor({ sub }) {
       const settings = await env.DB.prepare('SELECT owner_id FROM bs_settings WHERE singleton=1 AND stopped=0').first<{ owner_id: string | null }>()

@@ -1,9 +1,11 @@
 // Shared by erasure previews/commits and the Base export/restore adapter. Every
-// installed logical store in migrations/core/0001..0048 is classified here.
+// installed logical store is classified here.
 // A new managed store requires an explicit decision before either operation.
 const groups = {
  portable: [
-  'auth_signin_branding',
+  'auth_signin_branding', 'auth_installation_sign_in',
+  // Value-free retirement markers prevent a restored installation from reviving a reference.
+  'agent_door_retired_refs', 'bs_retired',
   'auth_onboarding',
   'auth_launcher_bookmarks', 'auth_launcher_preferences', 'auth_display_languages',
   'auth_import_history',
@@ -33,6 +35,7 @@ const groups = {
  local: [
   'agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls',
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
+  'agent_door_replay_aliases', 'agent_door_relay',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
   'auth_security_notice_intents',
   'auth_factor_policies', 'auth_oidc_country_history', 'auth_linux_devices', 'auth_password_groups',
@@ -103,10 +106,17 @@ const groups = {
   // Platform's migration ledger is controller bookkeeping, never product data.
   'rer_portability_import_leases', 'rer_portability_recovery_audit', 'rer_migrations',
   // rer 0.2.134 keeps large export manifests in chunks here during an export.
-  'rer_portability_object_inventory',
+  'rer_portability_object_inventory', 'rer_first_run', 'rer_first_run_rows',
  ],
 };
-const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
+const globalOnly = new Set([
+ 'agent_door_state', 'agent_door_agents', 'agent_door_audit', 'agent_door_calls',
+ 'agent_door_approvals', 'agent_door_reviews', 'agent_door_events', 'agent_door_usage',
+ 'agent_door_replay_aliases', 'agent_door_relay', 'agent_door_retired_refs',
+ 'bs_settings', 'bs_overrides', 'bs_logo', 'bs_team', 'bs_audit', 'bs_assert', 'bs_retired',
+ 'auth_organizations', 'auth_domain_claims', 'oc_owner_claims', 'auth_installation_sign_in',
+ 'rer_first_run', 'rer_first_run_rows',
+]);
 // Active isolated employers cannot travel in installation archives. Older
 // erased namespaces may never have installed this policy store.
 const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';

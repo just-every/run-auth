@@ -66,8 +66,16 @@ export async function agentDocsFlow(t, siteGuide) {
   assert.equal(await (await get('/docs/agents', { method: 'HEAD' })).text(), '')
   assert.equal((await get('/docs/agents', { method: 'POST' })).status, 405)
   const { c, owner } = await app.initialize()
-  const listed = await c.mcp(['tools', 'list'].join('/')), templates = await c.mcp(['resources', 'templates', 'list'].join('/'))
-  assert.equal(listed.status, 200); assert.ok(listed.result?.tools?.length)
+  const anonymous = await c.mcp('tools/list', {}, { token: null })
+  assert.equal(anonymous.status, 401)
+  const metadataPath = '/.well-known/oauth-protected-resource/mcp'
+  assert.equal(anonymous.headers.get('www-authenticate'), `Bearer resource_metadata="${app.hosted.origin}${metadataPath}"`)
+  assert.equal((await (await get(metadataPath)).json()).resource, app.hosted.origin + '/mcp')
+  const listed = await c.mcp('tools/list'), templates = await c.mcp('resources/templates/list')
+  assert.equal(listed.status, 200)
+  assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), app.surface.tools.map(tool => tool.name).sort(),
+    'the signed Business token sees exactly the declared tool names')
+  t.diagnostic(`/mcp returned 401 and a resource-metadata challenge without credentials. Signed tools/list returned ${listed.result.tools.length} declared tools.`)
   assert.equal(templates.status, 200); assert.ok(templates.result?.resourceTemplates?.length)
   assert.deepEqual(listed.result.tools, registry.tools, 'guide uses the actual production tool descriptors and computed scopes')
   assert.deepEqual(templates.result.resourceTemplates.map(resource => resource.uriTemplate), registry.resources.map(resource => resource.uriTemplate))

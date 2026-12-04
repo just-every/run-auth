@@ -6,6 +6,7 @@ import {mkdtemp, rm, writeFile, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
 import {productionPlan,projectMiniflare} from '@runeditrun/rer/internal/onboarding/production-options.mjs';
 
 // The emitted Worker under the same Miniflare plan rer preview serves, in this process.
@@ -46,12 +47,56 @@ export async function openApp({upstreamProviders,outboundService,agentModelKey,m
   // own trigger endpoint is deliberately not a public application listener.
   runtime=await productionRuntime(directory,origin,port,'127.0.0.1',outboundService);await runtime.ready;
  }catch(error){await cleanup();throw error;}
+ const outboxHeaders={'x-rer-dev-key':vars.RER_DEV_KEY};
+ async function messagePaths(prefix='') {
+  const listing=await app.get(prefix+'/__dev/outbox',outboxHeaders);
+  assert.equal(listing.status,200);
+  return Array.from((await listing.text()).matchAll(/href="((?:\/org\/[a-f0-9]{32})?\/__dev\/outbox\?message=[^"]+)"/g),match=>match[1].replaceAll('&amp;','&'));
+ }
+ async function messageLink(path,prefix='',purpose='email') {
+  const response=await app.get((path.startsWith('/org/')?'':prefix)+path,outboxHeaders);
+  assert.equal(response.status,200);
+  const detail=await response.text();
+  const value=detail.match(purpose==='onboarding'?/href="([^"]*\/auth\/identity\/onboarding\?[^"]+)"/:/href="([^"]*\/auth\/identity\/email\/confirm\?token=[^"]+)"/)?.[1];
+  return value&&new URL(value.replaceAll('&amp;','&'),origin);
+ }
  const app={origin,vars,directory,async pause(){await runtime?.dispose();runtime=null;},async resume(){runtime=await productionRuntime(directory,origin,port,'127.0.0.1',outboundService);await runtime.ready;},close:cleanup,
   get:(path,headers={})=>fetch(origin+path,{headers,redirect:'manual'}),
   post:(path,data={},cookie)=>fetch(origin+path,{method:'POST',redirect:'manual',headers:{origin,'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(data)}),
   async claim(){const response=await app.post('/auth/bootstrap',{token:vars.SETUP_TOKEN,displayName:'Owner'});assert.equal(response.status,303);return cookieOf(response);},
-  async link(prefix='',purpose='email'){const listing=await(await app.get(prefix+'/__dev/outbox',{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const path=listing.match(/href="((?:\/org\/[a-f0-9]{32})?\/__dev\/outbox\?message=[^"]+)"/)?.[1];assert.ok(path,'real outbox has a message');const detail=await(await app.get((path.startsWith('/org/')?'':prefix)+path.replaceAll('&amp;','&'),{'x-rer-dev-key':vars.RER_DEV_KEY})).text();const value=detail.match(purpose==='onboarding'?/href="([^"]*\/auth\/identity\/onboarding\?[^"]+)"/:/href="([^"]*\/auth\/identity\/email\/confirm\?token=[^"]+)"/)?.[1];assert.ok(value,'outbox has Auth confirmation link');return new URL(value.replaceAll('&amp;','&'),origin);},
-  async signIn(returnTo='/app/account',address=vars.OWNER_EMAIL){const response=await app.post('/auth/identity/email/request',{email:address,returnTo});assert.equal(response.status,202);const link=await app.link();const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(response));assert.equal(confirmed.status,200);return cookieOf(confirmed);}
+  async link(prefix='',purpose='email'){
+   const [path]=await messagePaths(prefix);
+   assert.ok(path,'real outbox has a message');
+   const link=await messageLink(path,prefix,purpose);
+   assert.ok(link,'outbox has Auth confirmation link');
+   return link;
+  },
+  async requestSignIn(returnTo='/app/account',address=vars.OWNER_EMAIL){
+   const earlier=new Set(await messagePaths());
+   const response=await app.post('/auth/identity/email/request',{email:address,returnTo});
+   assert.equal(response.status,202);
+   // The response returns before delivery. A previous request may have left
+   // an email link in this outbox, especially after the runtime restarts.
+   const deadline=Date.now()+5000;
+   let link;
+   while(!link&&Date.now()<deadline){
+    for(const path of await messagePaths()){
+     if(earlier.has(path))continue;
+     earlier.add(path);
+     link=await messageLink(path);
+     if(link)break;
+    }
+    if(!link)await delay(50);
+   }
+   assert.ok(link,'real outbox delivered a new Auth confirmation link');
+   return {link,response};
+  },
+  async signIn(returnTo='/app/account',address=vars.OWNER_EMAIL){
+   const {link,response}=await app.requestSignIn(returnTo,address);
+   const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(response));
+   assert.equal(confirmed.status,200);
+   return cookieOf(confirmed);
+  }
  };
  return app;
 }

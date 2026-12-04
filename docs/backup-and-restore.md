@@ -24,7 +24,13 @@ rer import --input ../run-auth/exports/auth.rer --yes
 rer dev
 ```
 
-Import checks the archive and restores it in one step, and refuses app addresses the new copy cannot serve. On the same address every linked app carries on with its existing link, and people keep signing in with their passkeys. The new copy makes new signing keys, which apps pick up by themselves.
+Import checks the archive and refuses app addresses the new copy cannot serve.
+On the same address, linked apps keep their existing links and discover the new
+signing keys through JWKS. Recover the owner first. Then open **People** and
+choose **Re-invite** for restored staff. Staff prove their email in a fresh
+sign-in before they can use their retained passkey and role. Approval evidence
+is preserved. Decisions bound to the previous authority version require a new
+request and fresh approvals.
 
 ## Start over
 

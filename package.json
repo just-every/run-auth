@@ -1,6 +1,6 @@
 {
   "name": "@identity/auth",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "repository": "https://github.com/just-every/run-auth",
   "homepage": "https://run-auth.com",
@@ -67,7 +67,7 @@
     "@cloudflare/workers-types": "5.20260908.1",
     "@node-saml/node-saml": "5.1.0",
     "@playwright/test": "1.55.1",
-    "@runeditrun/rer": "0.2.161",
+    "@runeditrun/rer": "0.2.190",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "6.1.1",

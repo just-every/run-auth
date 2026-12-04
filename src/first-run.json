@@ -1,0 +1,6 @@
+{
+  "opens": "the company lobby at /, sign-in at /signin and My account after sign-in",
+  "takes": {
+    "email": { "label": "public sign-in support address", "optional": true }
+  }
+}

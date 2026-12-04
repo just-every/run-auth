@@ -297,9 +297,29 @@ export async function requestPortability(t) {
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const cookie=cookieOf(confirmed);
+ const restoredOwner={key:owner.key,cookie};
  const pending=(await (await app.get('/api/auth/requests',{cookie})).json()).requests.find(row=>row.id===requestId);
- assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',ownerId,'app']);
- assert.equal((await decide(runtime,{key:owner.key,cookie},approve)).status,200);
+ assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',null,null]);
+ assert.equal((await decide(runtime,restoredOwner,approve)).status,409,'an archived approval cannot grant access while staff are held');
+ for(const factor of [managerFactor,applicantFactor]) {
+  assert.equal((await authenticate(runtime,factor.key)).response.status,403,'a restored staff passkey needs re-invitation and email proof');
+ }
+ const rejoin=async(person,address,factor)=>{
+  assert.equal((await app.post('/api/auth/people/reinvite',{personId:person.id},cookie)).status,201);
+  await app.signIn('/app/account',address);
+  const fresh=await authenticate(runtime,factor.key);
+  assert.equal(fresh.response.status,200);
+  return {key:factor.key,cookie:cookieOf(fresh.response)};
+ };
+ const restoredManager=await rejoin(manager,'manager@northwind.example.com',managerFactor);
+ const restoredApplicant=await rejoin(applicant,'applicant@northwind.example.com',applicantFactor);
+ assert.equal((await decide(runtime,restoredOwner,approve)).status,409,'re-invitation cannot revive an approval from the old authority version');
+ assert.equal((await app.post('/api/auth/requests/cancel',{id:requestId},restoredApplicant.cookie)).status,200);
+ const replacement=await submitRequest(runtime,restoredApplicant,{appId:company.id,purpose:'Review archive records',role:'reader',durationMs:60000});
+ assert.equal(replacement.status,201);
+ const freshApproval={...approve,targetId:(await replacement.json()).id};
+ assert.equal((await decide(runtime,restoredManager,freshApproval)).status,200);
+ assert.equal((await decide(runtime,restoredOwner,freshApproval)).status,200);
 }
 
 export async function countryPortability(t) {
