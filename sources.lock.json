@@ -448,7 +448,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2b176bc5bb5e451d83f379c3d13847476017ae36e2865352c8c5e2fa466e459e",
+      "sha256": "e19372ff51c1f35df3fcfeca0ee513f43ac0cd7457a1851d29c077d69e504d78",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -824,7 +824,7 @@
       "executable": false
     },
     "migrations/core/0095_auth_agent_door_refresh.sql": {
-      "sha256": "1511c7d091affa1b89ca3485db6745de8d8d94890e3059c263448306f5b34184",
+      "sha256": "fbeb9d970647ee0f005d9467506503497d7eb0d897db780c5baa8ae131d02389",
       "executable": false
     },
     "migrations/core/0096_auth_installation_sign_in.sql": {
@@ -4200,7 +4200,7 @@
       "executable": false
     },
     "tests/agent-door/audit-targets.test.mjs": {
-      "sha256": "94b9564ee23a838a7b113db29753b7bfe9cb9646a4376d38c26842825359b909",
+      "sha256": "06f2534ba1514863464aaec2e9d23968bcb1dd1a4a93377daae3a77639a08570",
       "executable": false
     },
     "tests/agent-door/docs-flow.mjs": {
@@ -4217,6 +4217,10 @@
     },
     "tests/agent-door/native-person.mjs": {
       "sha256": "843a8e13e50f7953d3c0a1c72093e60e6553028c7855c4cdc7bb3003208a4bf8",
+      "executable": false
+    },
+    "tests/agent-door/relay-upgrade.mjs": {
+      "sha256": "174d25bf9447e6e31adb8d4277c072f88e85b3629696143dc1e66c076767516c",
       "executable": false
     },
     "tests/agent-door/untrusted-results.mjs": {
