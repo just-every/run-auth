@@ -22,9 +22,9 @@ permanently prevents another claim, including after the consumed claim expires.
    origin, canonical owner email and public signing-key ring. Claims are never a
    configuration source.
 3. Mount this handler before the operator-auth dispatcher; it owns only
-   `/auth/owner-claim`. Continue protecting application routes with real
-   operator-auth sessions. Never expose a server function taking authConfig or
-   verified payload fields from browser input.
+   `/auth/owner-claim` and is safe to construct per request. Continue protecting
+   application routes with real operator-auth sessions. Never expose a server
+   function taking authConfig or verified payload fields from browser input.
 4. Declare the release setup manifest's owner claim step with
    `type: 'owner-claim'`, `mode: 'signed'`, `emailField` naming the public
    owner-email setup field, `path: '/auth/owner-claim'`, and `tokenField` naming
@@ -71,7 +71,8 @@ key rotation may overlap old and new kids for the five-minute window, then remov
 the old kid. Public keys are EC/P-256 JWKs, never private JWKs; missing/unknown kids
 and untrusted issuers fail. Config is snapshotted when the handler is created.
 Remove the hidden setup token after successful bootstrap as part of ordinary
-application secret maintenance; never delete either admission ledger.
+application secret maintenance; the claim route then answers 409 `claim_unavailable`
+for every method. Never delete either admission ledger.
 
 ## Wire and browser transport
 
@@ -94,7 +95,7 @@ GET/HEAD writes zero and issues no cookie. The page sends
 installation checks the popup source and exact application origin before sending
 `{type:'rer-owner-claim',token}` to that origin. The consumer accepts only that
 opener and exact issuer, retains the token in its in-memory form, clears its
-opener, and waits for the owner to press Claim your workspace. Native form POST
+opener and submits the signed claim. The trusted opener can supply a `displayName` alongside the token. An installation that sets `reviewBeforeClaim: true` offers the owner a profile review before submission. Native form POST
 carries the token in the body and the exact Origin; its 303 supplies the existing
 auth cookie and a safe local redirect. JSON POST accepts the same `token`, optional
 `displayName` and `returnTo` fields. It accepts no email/config overrides.
@@ -109,12 +110,14 @@ COOP `same-origin` to these two cooperating screens.
 
 ## Atomic admission and checks
 
-Operator-auth normally commits rate limits before bootstrap. A request-local D1
-adapter reads actual existing limit counters and projects the real UPSERT result
-without writing. It defers those unchanged UPSERTs until the real bootstrap's
-unchanged three-statement batch. One D1 transaction inserts the single-use claim,
-checks an empty auth store, runs the original limits and bootstrap SQL, then
-checks owner/session identity and actual limit thresholds before committing.
+Operator-auth normally commits its client-IP rate limit before bootstrap. This
+budget is per client, so wrong setup tokens from another client cannot block a
+valid signed claim. A request-local D1 adapter reads the actual existing counter
+and projects the real UPSERT result without writing. It defers that unchanged
+UPSERT until the real bootstrap's unchanged three-statement batch. One D1
+transaction inserts the single-use claim, checks an empty auth store, runs the
+original limit and bootstrap SQL, then checks owner/session identity and the
+actual client-IP threshold before committing.
 A SQL CHECK failure or racing claim rolls the entire batch back. No application
 mock, substitute owner/session creation, in-memory lock or retry is involved.
 The adapter accepts only that exact SQL protocol and never serves other auth APIs.

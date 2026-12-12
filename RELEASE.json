@@ -1,9 +1,24 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
-  "date": "2026-12-01",
-  "publicReleaseNotes": "Auth's own browser checks pass on a busy machine: onboarding and temporary-pass journeys wait for People's own refresh instead of reloading mid-navigation. The command package is pinned to rer 0.2.161. No migrations.",
-  "migrations": [],
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
+  "date": "2026-12-12",
+  "publicReleaseNotes": "Business can verify the active installation owner and revoke one agent’s access without interrupting other agents. Auth still requires its own sign-in and passkey checks for administration.",
+  "migrations": [
+    "0082_auth_offboarding.sql",
+    "0083_auth_request_manager_approvals.sql",
+    "0084_auth_move_in_okta.sql",
+    "0085_auth_country_history.sql",
+    "0086_auth_ssh.sql",
+    "0087_auth_network_zones.sql",
+    "0088_auth_swa.sql",
+    "0089_auth_signin_branding.sql",
+    "0090_auth_display_language.sql",
+    "0091_auth_device_trust.sql",
+    "0092_auth_passwords.sql",
+    "0093_auth_password_session_revocation.sql",
+    "0094_auth_passwords.sql",
+    "0095_agent_door_refresh.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Use the committed setup manifest and deployment specification. Keep existing issuer and database migration history. Follow docs/backup-and-restore.md before moving an installation."
+  "agentUpdateInstructions": "Preserve the current database, settings and migration history. Apply all listed migrations in order. Keep outstanding agent access denials through expiry during recovery."
 }

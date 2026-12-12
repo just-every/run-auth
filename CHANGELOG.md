@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 — 2026-12-12
+
+Business can verify the active installation owner and revoke one agent’s access without interrupting other agents. Auth still requires its own sign-in and passkey checks for administration.
+
+This release also adds Okta, OneLogin and SAP imports, password policies and recovery, manager approvals and offboarding, desktop sign-in, SSH certificates, Linux device trust, network zones and country checks, sign-in branding and language settings, and more ways to connect company apps. Apply migrations 0082 through 0095 in order. Keep the existing issuer, keys and database.
+
 ## 0.1.5 (1 Dec 2026)
 
 Auth's own browser checks pass on a company agent's machine. No migrations; an installation's sign-in is unchanged.

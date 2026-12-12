@@ -4,6 +4,8 @@ import { dispatch } from './base/dispatch'
 import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { authResponse, identityAuth, notFoundDocument, openSessionResponse, runtimeBindings, type Bindings } from './auth.server'
+import { OWNER_CLAIM_STATUS_PATH, ownerClaimStatusResponse } from './modules/demo/owner-claim-status.mjs'
+import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { ownerClaimResponse } from './owner-claim.server'
 import { isPrivatePath } from './private-paths'
 
@@ -20,6 +22,7 @@ api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth
 
 export function createWorker(options: { allowDevSession?: (request: Request, env: Bindings) => Promise<boolean> } = {}) { return {
   async fetch(request: Request, env: Bindings, execution: ExecutionContext) {
+    if (new URL(request.url).pathname === OWNER_CLAIM_STATUS_PATH) return ownerClaimStatusResponse(request, runtimeBindings(env))
     if (isPrivatePath(request)) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
     // A hosted deploy runs this Worker before its static assets; built files come from ASSETS.
     const asset = await staticAssetResponse(request, env)
@@ -45,6 +48,9 @@ export function createWorker(options: { allowDevSession?: (request: Request, env
     if (auth) return auth
     return notFoundDocument(request, await dispatch(request, () => api.fetch(request, env, execution), () => start.fetch(request)))
   },
-  async scheduled(_controller, env) { await maintainAuth(identityAuth(env).context) },
+  async scheduled(_controller, env) {
+    await maintainAuth(identityAuth(env).context)
+    await expireReplayCalls({ options: { db: env.DB }, now: Date.now })
+  },
 } satisfies ExportedHandler<Bindings> }
 export default createWorker()

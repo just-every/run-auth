@@ -1,8 +1,9 @@
 // Shared by erasure previews/commits and the Base export/restore adapter. Every
-// installed logical store in migrations/core/0001..0048 is classified here.
+// installed logical store in migrations/core/0001..0095 is classified here.
 // A new managed store requires an explicit decision before either operation.
 const groups = {
  portable: [
+  'agent_door_retired_refs', 'bs_retired', 'agent_door_access_revocations',
   'auth_signin_branding',
   'auth_onboarding',
   'auth_launcher_bookmarks', 'auth_launcher_preferences', 'auth_display_languages',
@@ -31,6 +32,7 @@ const groups = {
  ],
  // Installation custody/configuration is re-established at the destination.
  local: [
+  'agent_door_replay_aliases', 'agent_door_relay', 'agent_door_installer_grants',
   'agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls',
   'agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage',
   'bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert',
@@ -106,7 +108,10 @@ const groups = {
   'rer_portability_object_inventory',
  ],
 };
-const globalOnly = new Set(['agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
+const globalOnly = new Set([
+ 'agent_door_retired_refs', 'bs_retired', 'agent_door_access_revocations',
+ 'agent_door_replay_aliases', 'agent_door_relay', 'agent_door_installer_grants',
+ 'agent_door_state','agent_door_agents','agent_door_audit','agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events','agent_door_usage','bs_settings','bs_overrides','bs_logo','bs_team','bs_audit','bs_assert','auth_organizations', 'auth_domain_claims', 'oc_owner_claims']);
 // Active isolated employers cannot travel in installation archives. Older
 // erased namespaces may never have installed this policy store.
 const portableInNamespace = store => store.scoped && store.name !== 'auth_password_policy_versions';
