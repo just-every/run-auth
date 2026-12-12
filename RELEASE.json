@@ -2,7 +2,7 @@
   "version": "0.1.6",
   "previousVersion": "0.1.5",
   "date": "2026-12-12",
-  "publicReleaseNotes": "Business can verify the active installation owner and revoke one agent’s access without interrupting other agents. Auth still requires its own sign-in and passkey checks for administration.",
+  "publicReleaseNotes": "Business can verify the active installation owner and revoke one agent’s access without interrupting other agents. Auth still requires its own sign-in and passkey checks for administration. This update also adds identity imports, manager approvals, offboarding, password policies and recovery, device trust, network zones and sign-in customization.",
   "migrations": [
     "0082_auth_offboarding.sql",
     "0083_auth_request_manager_approvals.sql",

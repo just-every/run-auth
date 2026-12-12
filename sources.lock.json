@@ -164,7 +164,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "5330d02d0533ba6b3f7cd9d24c9f60c53ae75a7a87dd3621ca966ff122b41e70",
+      "sha256": "9aef0fbcb6bb6a8c8253030317d19cdeccc31dada27670f694df81a5095dc40e",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -240,7 +240,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "e77d0210fb5fcbc6946affba2941e67d6706904ba21ffb86d1e3b4412797a2cb",
+      "sha256": "5b5e6b7dbcec48242ca0c8f14b581653544846cb5c0ec91a0107883fc08bd422",
       "executable": false
     },
     "docs/access-decisions.md": {
@@ -844,7 +844,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "6053b281724ffccf498c449ac099acc950e54be644c0c7897135dafd948d0789",
+      "sha256": "2a10a0375bc9359827a8ec471f40d169f55bf2eb9fea37e8b12368d39bbb2124",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -944,7 +944,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "c26f02d88fa8631d097ab2fd9aa98d595ff4c868edb04c1692e1e70d5924b3d0",
+      "sha256": "9f5426503e9f73fa5745b3e519235d100af4882b017ae7394d5cc873ef371579",
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
@@ -1100,7 +1100,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "890a64c1a60e683a7296761fb4dd7b7418eaaa72827d9d577af0898eab8d684b",
+      "sha256": "7028b622cf47c2fad04af67a02b29640f1b7632dabb0551604b107f60a8f80e0",
       "executable": false
     },
     "rer-project.json": {
@@ -1320,7 +1320,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "798a9510923af23aedfdb63288b504b27ec06bd67857a36177069f20305025e9",
+      "sha256": "aa9e3db4959e96881c73972493a319d084571e335f1a1a8cc676eaae32529f3b",
       "executable": false
     },
     "src/agent-door/business.ts": {
@@ -4248,7 +4248,7 @@
       "executable": false
     },
     "tests/agent-door/untrusted-results.mjs": {
-      "sha256": "509c5a747c3856d81e8a71256a28461e9035b75ab3700b7b6f686429bc9c7ba4",
+      "sha256": "5bf3b3a2aea953000a76a72f395bdac804497d95ac81c09ade88c4fc10f0910a",
       "executable": false
     },
     "tests/auth/abuse.test.mjs": {

@@ -1,7 +1,7 @@
 {
   "id": "auth",
   "name": "Auth",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "maturity": "development",
   "category": "identity",
   "spine": {

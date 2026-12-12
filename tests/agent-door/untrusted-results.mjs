@@ -39,7 +39,9 @@ async function installation(t) {
  assert.equal(paired.status,200);assert.equal((await paired.json()).rev,1);
  const surface=JSON.parse(await readFile(new URL('../../agent-surface.json',import.meta.url),'utf8'));
  const c=createProtocol({fetch:request,origin,surface,signer,person:{email,sub,cookie:owner.cookie()},business,consent:randomUUID(),points:[],agentId:`synthetic-auth-${randomUUID()}`,seq:0,revision:0,listed:new Map()});
- await c.mcp('tools/list');
+ assert.equal((await c.mcp('tools/list')).status,401,'pairing without a signed policy cannot authorize a bearer');
+ await c.adopt(autonomousPolicy());
+ assert.equal((await c.mcp('tools/list')).status,200);
  const inventory=await c.personJson('/agents/api/agents');
  c.sponsor.id=inventory.agents.find(agent=>agent.id===c.agentId)?.sponsor?.id;
  assert.ok(c.sponsor.id,'the signed roster binds an actually enrolled native owner');

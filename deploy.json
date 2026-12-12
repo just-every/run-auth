@@ -40,7 +40,8 @@
     {
       "binding": "MAIL_FROM",
       "environment": "MAIL_FROM",
-      "optional": true
+      "optional": true,
+      "verifyStandIn": "auth@example.invalid"
     },
     {
       "binding": "MAIL_API_KEY",
