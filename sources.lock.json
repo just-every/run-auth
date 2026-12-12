@@ -1428,7 +1428,7 @@
       "executable": false
     },
     "src/auth/admin.mjs": {
-      "sha256": "23f53be636239e4664bed90222696a8fa98fb9b33aaf5ed928016c7715450717",
+      "sha256": "daf21afd6247cf3cd330693528fe8fb6be5f0e84e365648c4877f7e4202558a0",
       "executable": false
     },
     "src/auth/agents/app-kinds.mjs": {
@@ -2340,7 +2340,7 @@
       "executable": false
     },
     "src/auth/reinvite.mjs": {
-      "sha256": "8224b70d2c5885483291b2600192973b5eaff9d5d0da6ef17fd16d25afe15be9",
+      "sha256": "70c6b587a0c5834b385baac5a98a87ef3ce4e0d51cccd68be6c5010a3e3f4eeb",
       "executable": false
     },
     "src/auth/reporting/csv.mjs": {

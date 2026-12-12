@@ -64,7 +64,7 @@ export async function model(ctx,request,page='account') {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([
    all(ctx,`SELECT id,email,display_name AS name,role,status,created_at
-    ${s.role==='owner'?`,CASE WHEN ${canReinvite} THEN version END AS reinviteVersion`:''}
+    ${s.role==='owner'&&ctx.organizationId==='root'?`,CASE WHEN ${canReinvite} THEN version END AS reinviteVersion`:''}
     FROM oa_operators ORDER BY email`),
    all(ctx,'SELECT domain,created_at FROM auth_domains ORDER BY domain'),
    appsModel(ctx),
