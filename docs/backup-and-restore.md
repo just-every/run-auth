@@ -24,7 +24,11 @@ rer import --input ../run-auth/exports/auth.rer --yes
 rer dev
 ```
 
-Import checks the archive and restores it in one step, and refuses app addresses the new copy cannot serve. On the same address every linked app carries on with its existing link, and people keep signing in with their passkeys. The new copy makes new signing keys, which apps pick up by themselves.
+Import checks the archive and restores it in one step, and refuses app addresses the new copy cannot serve. On the same address every linked app carries on with its existing link, and the retained owner can sign in with their passkey. The new copy makes new signing keys, which apps pick up by themselves.
+
+Other staff start suspended. As the owner, sign in with a passkey and confirm your email in **Sign-in methods**. In **People**, check each address and role before choosing **Re-invite**. The person must confirm a new email link before their existing account opens. They keep their profile, preferences and history, and register new passkeys. To cancel a pending invitation, choose **Suspend**.
+
+An old manager approval cannot grant access after restore. The requester can cancel the pending request and submit a new one after both people return.
 
 ## Start over
 

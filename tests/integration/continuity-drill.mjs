@@ -139,6 +139,8 @@ export async function continuityDrill(t) {
   assert.ok(!output.includes(token),'recovery command never prints its token');return token;
  };
 
+ const archivedProof=await app.post('/auth/identity/email/request',{email:workerEmail}),archivedLink=await app.link();
+ assert.equal(archivedProof.status,202);
  await app.pause();const preLossToken=await installRecovery();
  await cli('export','--output','exports/synthetic-auth-12.rer');
  const {fileRecords}=await import('@runeditrun/rer/modules/portability/files');
@@ -163,8 +165,22 @@ export async function continuityDrill(t) {
  await app.pause();await cli('reset','--yes');
  assert.equal(await lstat(join(app.directory,'.dev.vars')).catch(()=>null),null);
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
- await cli('import','--input','exports/synthetic-auth-12.rer','--yes');await app.resume();
+ await cli('import','--input','exports/synthetic-auth-12.rer','--yes');
+ // Check the worker's restored data without treating the archive as admission.
+ await cli('export','--output','exports/restored.rer');
+ const staffRows=[];
+ for await(const record of fileRecords(join(app.directory,'exports/restored.rer'))) {
+  if(record.kind==='part')staffRows.push(...record.items.filter(item=>item.kind==='row'&&
+   ['auth_display_languages','oa_operators','oa_invitation_cancellations'].includes(item.table)));
+ }
+ assert.ok(staffRows.some(({table,row})=>table==='auth_display_languages'&&row.person_id===workerId&&row.language==='ar'));
+ assert.ok(staffRows.some(({table,row})=>table==='oa_operators'&&row.id===workerId&&row.status==='inactive'));
+ assert.ok(staffRows.some(({table,row})=>table==='oa_invitation_cancellations'&&row.operator_id===workerId));
+ await app.resume();
  assert.equal((await app.get('/api/auth/me',{cookie:owner.cookie})).status,401,'archived directory never restores a live owner session');
+ assert.equal((await app.get('/api/auth/me',{cookie:worker.cookie})).status,401);
+ const held=await authenticate(runtime,worker.key);
+ assert.equal(held.response.status,403);assert.equal((await held.response.json()).error,'account_unavailable');
  const restored=await app.signIn();
  const displayLanguage=async cookie=>(await (await app.get('/api/auth/me',{cookie})).json()).displayLanguage;
  assert.equal(await displayLanguage(restored),'es','the restored owner uses the archived preference without a preview cookie');
@@ -172,9 +188,9 @@ export async function continuityDrill(t) {
  assert.equal((await app.post('/auth/passkeys/register/options',{},restored)).status,403,'restored email alone cannot replace the lost factors');
 
  await app.pause();const recovery=await installRecovery();await app.resume();
- const workerEmailSession=await app.signIn('/app/account',workerEmail);
- assert.equal(await displayLanguage(workerEmailSession),'ar','the restored worker retains a separate language');
- assert.equal((await app.post('/api/auth/recovery/token',{token:recovery},workerEmailSession)).status,403);
+ const lastProof=await app.link();
+ assert.equal((await app.post('/auth/identity/email/request',{email:workerEmail})).status,202);
+ assert.ok((await app.link()).href===lastProof.href,'held staff receive no new proof');
  // Capture an unfinished public email proof before recovery. Its later replay
  // must fail just like the consumed emergency token and the two lost factors.
  const pending=await app.post('/auth/identity/email/request',{email:ownerEmail}),pendingLink=await app.link();
@@ -192,6 +208,48 @@ export async function continuityDrill(t) {
  assert.deepEqual(await directorySnapshot(replacement.cookie),beforeLoss,'the archive restores the field definition, source values, rule and membership');
  assert.equal((await authenticate(runtime,replacement.key)).response.status,200);
  await checkRestoredOffboarding(replacement.cookie);
+ const current=async()=> {
+  const response=await app.get('/api/auth/people',{cookie:replacement.cookie});assert.equal(response.status,200);
+  const rows=(await response.json()).filter(p=>p.email===workerEmail);
+  assert.equal(rows.length,1);assert.equal(rows[0].id,workerId);return rows[0];
+ };
+ const heldWorker=await current();
+ assert.equal(heldWorker.status,'inactive');
+ assert.ok(Number.isInteger(heldWorker.reinviteVersion));
+ const invite=version=>app.post('/api/auth/people/reinvite',{personId:workerId,email:workerEmail,version},replacement.cookie);
+ const suspended=await app.post('/api/auth/directory/edit',{personId:workerId,state:'active'},replacement.cookie);
+ assert.equal(suspended.status,409);
+ assert.equal((await app.post('/api/auth/people/invite',{email:workerEmail},replacement.cookie)).status,409);
+ assert.equal((await invite(heldWorker.reinviteVersion)).status,201);
+ assert.equal((await current()).status,'invited');
+ const cancelled=await app.post('/auth/identity/email/request',{email:workerEmail}),cancelledLink=await app.link();
+ assert.equal(cancelled.status,202);
+ assert.equal((await app.post('/api/auth/people/suspend',{personId:workerId},replacement.cookie)).status,200);
+ assert.equal((await invite(heldWorker.reinviteVersion)).status,409,'an old form cannot reopen a cancelled invitation');
+ const again=await current();
+ assert.equal(again.status,'inactive');
+ assert.equal((await invite(again.reinviteVersion)).status,201);
+ for(const [start,link,reason] of [[archivedProof,archivedLink,'invalid_challenge'],[cancelled,cancelledLink,'email_proof_stale']]) {
+  const denied=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(start));
+  assert.equal(denied.status,400);assert.equal((await denied.json()).error,reason);
+ }
+ assert.equal((await current()).status,'invited');
+ const admitted=await app.signIn('/app/account',workerEmail);
+ assert.equal(await displayLanguage(admitted),'ar');
+ const me=(await (await app.get('/api/auth/me',{cookie:admitted})).json()).user;
+ assert.deepEqual([me.id,me.role],[workerId,'member']);
+ assert.equal((await current()).status,'active');
+ assert.equal((await app.get('/api/auth/me',{cookie:worker.cookie})).status,401);
+ assert.equal((await authenticate(runtime,worker.key)).response.status,400);
+ const renewed=await register(runtime,admitted);
+ assert.equal((await authenticate(runtime,renewed.key)).response.status,200);
+ assert.deepEqual(await directorySnapshot(replacement.cookie),beforeLoss);
+ await app.pause();const freshRecovery=await installRecovery();await app.resume();
+ assert.equal((await app.post('/api/auth/recovery/token',{token:freshRecovery},renewed.cookie)).status,403);
+ assert.equal((await app.post('/api/auth/people/suspend',{personId:workerId},replacement.cookie)).status,200);
+ const ordinary=await current();
+ assert.equal(ordinary.status,'inactive');assert.equal(ordinary.reinviteVersion,null);
+ assert.equal((await authenticate(runtime,renewed.key)).response.status,403);
  t.diagnostic('MEASURED root-only CLI archive/reset/restore, separate private configuration custody, real outbox email proof, owner-only local recovery, replacement hardware, dead archived sessions, old-token and lost-factor replay refusal');
  t.diagnostic('UNMEASURED isolated employer-owner archive/restore (AUTH-TRANSFER-002), remotely hosted issuer disaster recovery (AUTH-OPS-001); AUTH-IDENTITY-001 explicitly permits the local owner emergency token, and this rehearsal grants no new recovery authority');
 }

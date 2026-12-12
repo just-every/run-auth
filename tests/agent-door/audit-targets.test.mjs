@@ -13,7 +13,7 @@ const root=new URL('../../',import.meta.url).pathname;
 
 // Fresh production migrations, signed disposable binding and ordinary native
 // enrollment. Only paid mail and WebAuthn hardware are network-edge fixtures.
-async function installation() {
+async function installation(checkOwner) {
  const surface=JSON.parse(await readFile(new URL('../../agent-surface.json',import.meta.url),'utf8'));
  const addresses=[1,2,3].map(n=>['synthetic-auth-'+n,'example.com'].join('@'));
  const mail=addresses.map(email=>createCapturedMail(email));
@@ -28,8 +28,32 @@ async function installation() {
  const close=async()=>{mail.forEach(box=>box.close());await hosted.close();};
  try {
   const request=(url,init={})=>{assert.equal(new URL(url).origin,origin);return hosted.fetch(new URL(url).href.slice(origin.length+1),{...init,signal:AbortSignal.timeout(30000),headers:Object.fromEntries(new Headers(init.headers))});};
-  const signed=(typ,body)=>signJws(signer.privateKey,signer.kid,typ,{v:1,iss:signer.issuer,aud:origin,jti:randomUUID(),iat:seconds(),exp:seconds()+300,...body});
-  const owner=await nativePerson({request,origin,email:addresses[0],mail:mail[0],claim:{path:'/auth/owner-claim',token:await signed('rer-owner-claim+jwt',{installationId:signer.installationId,email:addresses[0]})}});
+  const signed=(typ,body,iat=seconds())=>signJws(signer.privateKey,signer.kid,typ,{v:1,iss:signer.issuer,aud:origin,jti:randomUUID(),iat,exp:iat+300,...body});
+  const binding={installationId:signer.installationId,email:addresses[0]};
+  const claim={path:'/auth/owner-claim',token:await signed('rer-owner-claim+jwt',binding)};
+  const owner=await nativePerson({request,origin,email:addresses[0],mail:mail[0],claim});
+  if(checkOwner) {
+   assert.equal((await owner.call(claim.path,{token:claim.token})).status,409);
+   await hosted.rebind(['SETUP_TOKEN']);
+   assert.equal((await owner.call(claim.path,{})).status,409);
+   const status=(token,body={})=>request(origin+'/api/rer/owner-claim-status',{method:'POST',
+    headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+   const challenge=randomUUID();
+   const grant=overrides=>signed('rer-import-grant+jwt',{...binding,action:'owner-claim-status',jti:challenge,...overrides});
+   const verified=await status(await grant());
+   assert.equal(verified.status,200);
+   const result=await verified.json();
+   const db=await hosted.database('DB');
+   const id=await db.prepare("SELECT id FROM oa_operators WHERE email=? AND role='owner' AND status='active'").bind(binding.email).first('id');
+   assert.ok(id);
+   assert.deepEqual(result.owner,{id,role:'owner',status:'active'});
+   assert.deepEqual([result.challenge,result.installationId,result.email,result.appOrigin],[challenge,binding.installationId,binding.email,origin]);
+   for(const [response,code] of [[await status(),401],[await status(await grant(),{extra:true}),400],
+    [await status(await grant({installationId:randomUUID()})),403],[await status(await grant({email:addresses[1]})),403],
+    [await status(await grant({action:'other'})),403],[await status(await grant({iat:seconds()-400,exp:seconds()-100})),403]]) {
+    assert.equal(response.status,code);assert.deepEqual(Object.keys(await response.json()),['error']);
+   }
+  }
   const post=async(path,data,status=200)=>{const response=await owner.call('/api/auth/'+path,data);assert.equal(response.status,status,path);return response.json();};
   for(const [i,name] of [[1,'Morgan Worker'],[2,'Riley Reader']])await post('people/invite',{email:addresses[i],name},201);
   await nativePerson({request,origin,email:addresses[1],mail:mail[1]});
@@ -52,7 +76,7 @@ async function installation() {
 
 test('native group audit targets reconcile reads, held reads, effects and private refusals with independently read directory records',async()=>{
  for(const mode of ['autonomous','held','read-approval']) {
-  const f=await installation();
+  const f=await installation(mode==='autonomous');
   try {
    const {c,scoped,post,get,roleChange,ownerRecord,worker,readerRecord}=f;
    const policy=mode==='autonomous'?autonomousPolicy():heldPolicy();

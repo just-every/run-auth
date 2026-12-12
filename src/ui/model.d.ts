@@ -39,6 +39,7 @@ export interface AuthPerson {
   role?: string
   status?: string
   canEndSessions?: boolean
+  reinviteVersion?: number | null
   created_at?: number | string | null
   createdAt?: number | string | null
 }

@@ -4,6 +4,8 @@
 
 Business can verify the active installation owner and revoke one agent’s access without interrupting other agents. Auth still requires its own sign-in and passkey checks for administration.
 
+After restore, the owner can re-invite held staff from People. Fresh email verification reopens the existing account with its history and preferences. Staff enroll new passkeys and submit fresh requests for any stale approvals.
+
 This release also adds Okta, OneLogin and SAP imports, password policies and recovery, manager approvals and offboarding, desktop sign-in, SSH certificates, Linux device trust, network zones and country checks, sign-in branding and language settings, and more ways to connect company apps. Apply migrations 0082 through 0095 in order. Keep the existing issuer, keys and database.
 
 ## 0.1.5 (1 Dec 2026)

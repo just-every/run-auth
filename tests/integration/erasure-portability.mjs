@@ -286,6 +286,17 @@ export async function requestPortability(t) {
  await cli(['export','--output','exports/approvals.rer']);
  const exported=await approvalRows('exports/approvals.rer');
  assert.deepEqual(exported.map(item=>item.table),tables,'both manager approval stores travel');
+ // The exported request can still be completed on the original installation.
+ const route=async(cookie,id=requestId)=>{
+  const response=await app.get('/api/auth/requests',{cookie});assert.equal(response.status,200);
+  const row=(await response.json()).requests.find(item=>item.id===id);
+  if(id===requestId)assert.deepEqual([row.manager_id,row.manager_approval_name,row.manager_approval_reason],[manager.id,'Sam Ellis',approve.reason]);
+  return [row.person_id,row.state,row.next_decider_id,row.approval_stage];
+ };
+ await app.resume();
+ assert.deepEqual(await route(owner.cookie),[applicant.id,'pending',ownerId,'app']);
+ assert.equal((await decide(runtime,owner,approve)).status,200);
+ await app.pause();
  await cli(['reset','--yes']);
  await writeFile(join(app.directory,'.dev.vars'),varsText(app.vars),{mode:0o600});
  await cli(['import','--input','exports/approvals.rer','--yes']);
@@ -297,9 +308,40 @@ export async function requestPortability(t) {
  const proof=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL},cookieOf(authenticated.response)),link=await app.link();
  const confirmed=await app.post('/auth/identity/email/confirm',{token:link.searchParams.get('token')},cookieOf(proof));assert.equal(confirmed.status,200);
  const cookie=cookieOf(confirmed);
- const pending=(await (await app.get('/api/auth/requests',{cookie})).json()).requests.find(row=>row.id===requestId);
- assert.deepEqual([pending.person_id,pending.state,pending.next_decider_id,pending.approval_stage],[applicant.id,'pending',ownerId,'app']);
- assert.equal((await decide(runtime,{key:owner.key,cookie},approve)).status,200);
+ // Import holds both staff accounts and advances the manager's authority version.
+ for(const {key} of [managerFactor,applicantFactor]) {
+  const {response}=await authenticate(runtime,key);
+  assert.equal(response.status,403);assert.equal((await response.json()).error,'account_unavailable');
+ }
+ const held=[applicant.id,'pending',null,null];
+ assert.deepEqual(await route(cookie),held);
+ const restoredOwner={key:owner.key,cookie};
+ const refuseStale=async()=>{
+  for(const operation of ['approve','deny']) {
+   const refused=await decide(runtime,restoredOwner,{...approve,operation});
+   assert.equal(refused.status,409);assert.equal((await refused.json()).error,'request_state_changed');
+  }
+  assert.deepEqual(await route(cookie),held,'an archived approval cannot grant access');
+ };
+ await refuseStale();
+ const people=await (await app.get('/api/auth/people',{cookie})).json();
+ const admit=async person=>{
+  const {email,reinviteVersion}=people.find(p=>p.id===person.id);
+  assert.equal((await app.post('/api/auth/people/reinvite',{personId:person.id,email,version:reinviteVersion},cookie)).status,201);
+  return register(runtime,await app.signIn('/app/account',email));
+ };
+ const newManager=await admit(manager),newApplicant=await admit(applicant);
+ await refuseStale();
+ assert.equal((await app.post('/api/auth/requests/cancel',{id:requestId},newApplicant.cookie)).status,200);
+ assert.deepEqual(await route(cookie),[applicant.id,'cancelled',null,null]);
+ const fresh=await submitRequest(runtime,newApplicant,{appId:company.id,purpose:'Review current records',role:'reader',durationMs:60000});
+ assert.equal(fresh.status,201);
+ const {id}=await fresh.json(),decision={...approve,targetId:id};
+ assert.deepEqual(await route(cookie,id),[applicant.id,'pending',manager.id,'manager']);
+ assert.equal((await decide(runtime,newManager,decision)).status,200);
+ assert.deepEqual(await route(cookie,id),[applicant.id,'pending',ownerId,'app']);
+ assert.equal((await decide(runtime,restoredOwner,{...decision,operation:'deny',reason:'Access no longer needed'})).status,200);
+ assert.deepEqual(await route(cookie,id),[applicant.id,'denied',null,null]);
 }
 
 export async function countryPortability(t) {

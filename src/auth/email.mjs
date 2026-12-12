@@ -37,6 +37,7 @@ async function startProof(ctx, request, data, address, bound, report = false) {
   person=await one(ctx,'SELECT * FROM oa_operators WHERE email=?',address);
  }
  const current=await session(ctx,request),tap=current?.person_id===person?.id&&JSON.parse(current.amr).includes('tap')?current:null;
+ if(person?.status==='inactive')return;
  if(person&&!tap&&await one(ctx,`SELECT 1 FROM auth_onboarding WHERE person_id=? AND (rescinded_at IS NOT NULL OR (personal_verified_at IS NULL AND NOT EXISTS(SELECT 1 FROM auth_passkeys k JOIN auth_emails e ON e.person_id=k.person_id WHERE k.person_id=auth_onboarding.person_id AND e.proof_kind='work')))`,person.id))return;
  if(!person||!await invitationAdmitted(ctx,person)){if(report)fail('account_unavailable',403);return;}
  if(person.status==='invited')await syncObligations(ctx);
@@ -85,11 +86,23 @@ export async function confirmEmail(ctx,request,data) {
  const login=countryProof&&await pendingAuthorizationLogin(ctx,request,proof.payload.returnTo);
  const stepUp=login?.countryStepUp;
  const continuesCountryProof=stepUp?.proofId===countryProof?.id&&stepUp?.personId===person.id&&stepUp.country===(ctx.requestCountry??null)&&countryProof.expiresAt>ctx.now();
- await ctx.db.batch([
-  ctx.db.prepare("UPDATE oa_operators SET status='active' WHERE id=? AND status='invited'").bind(proof.person_id),
-  ctx.db.prepare("INSERT INTO auth_emails(person_id,verified_at,proof_kind) VALUES(?,?,'work') ON CONFLICT(person_id) DO UPDATE SET verified_at=excluded.verified_at,proof_kind='work'").bind(proof.person_id,ctx.now()),
+ // Only the browser proof issued for this exact invitation can retire
+ // archived hardware and remove the hold. Cancellation advances the version.
+ const invited=person.status==='invited',version=person.version+(invited?1:0);
+ const accepting="SELECT id FROM oa_operators WHERE id=? AND version=? AND status='invited'";
+ const writes=await ctx.db.batch([
+  ...invited?[
+   ctx.db.prepare(`DELETE FROM auth_passkeys WHERE person_id IN (${accepting})
+    AND EXISTS(SELECT 1 FROM oa_invitation_cancellations WHERE operator_id=?)`).bind(person.id,person.version,person.id),
+   ctx.db.prepare(`DELETE FROM oa_invitation_cancellations WHERE operator_id IN (${accepting})`).bind(person.id,person.version),
+   ctx.db.prepare(`UPDATE oa_operators SET status='active' WHERE id IN (${accepting})`).bind(person.id,person.version),
+  ]:[],
+  ctx.db.prepare(`INSERT INTO auth_emails(person_id,verified_at,proof_kind)
+   SELECT id,?,'work' FROM oa_operators WHERE id=? AND status='active' AND version=?
+   ON CONFLICT(person_id) DO UPDATE SET verified_at=excluded.verified_at,proof_kind='work'`).bind(ctx.now(),person.id,version),
  ]);
- const s=await createSession(ctx,proof.person_id,[...proof.payload.amr,...(hardware?['hwk']:[])],proof.payload.upstreamProofId,{request,app:await notificationApp(ctx,proof.payload.returnTo,request),localEmailVerifiedAt:ctx.now(),expiresAt:(hardware??enrollment)?.expires_at,sourceSession:hardware??enrollment,personVersion:person.status==='active'?person.version:null,passkeyVerifiedAt:countryProof?.verifiedAt??null,countryProof:continuesCountryProof?countryProof:null});
+ if(!writes.at(-1).meta.changes)fail('email_proof_stale');
+ const s=await createSession(ctx,proof.person_id,[...proof.payload.amr,...(hardware?['hwk']:[])],proof.payload.upstreamProofId,{request,app:await notificationApp(ctx,proof.payload.returnTo,request),localEmailVerifiedAt:ctx.now(),expiresAt:(hardware??enrollment)?.expires_at,sourceSession:hardware??enrollment,personVersion:version,passkeyVerifiedAt:countryProof?.verifiedAt??null,countryProof:continuesCountryProof?countryProof:null});
  await syncObligations(ctx);
  await audit(ctx,proof.person_id,'email_confirmed');
  if(person.status==='invited'){await emit(ctx,'person.activated',{type:'person',id:person.id,email:person.email},{method:'email'});await evaluatePerson(ctx,person.id);}

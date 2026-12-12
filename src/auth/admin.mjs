@@ -23,6 +23,7 @@ import {syncObligations} from './obligations/sources.mjs';
 import {followupRead} from './obligations/routes.mjs';
 import {roleModel,roleRead,sessionResetAccess} from './roles/index.mjs';
 import {delegationInventory,delegationConsentView} from './agents/delegation/index.mjs';
+import {canReinvite,reinvite} from './reinvite.mjs';
 import {requireAccountRank} from './ranks.mjs';
 import {ownerState,SCOPE_PERMISSIONS} from './admin-api/scoped-authority.mjs';
 import {AuthError} from './core.mjs';
@@ -62,7 +63,9 @@ export async function model(ctx,request,page='account') {
  if(isAdmin) {
   let apps;
   [result.people,result.domains,apps,result.activity,result.domainRules]=await Promise.all([
-   all(ctx,'SELECT id,email,display_name AS name,role,status,created_at FROM oa_operators ORDER BY email'),
+   all(ctx,`SELECT id,email,display_name AS name,role,status,created_at
+    ${s.role==='owner'?`,CASE WHEN ${canReinvite} THEN version END AS reinviteVersion`:''}
+    FROM oa_operators ORDER BY email`),
    all(ctx,'SELECT domain,created_at FROM auth_domains ORDER BY domain'),
    appsModel(ctx),
    all(ctx,`SELECT a.*,p.email AS actor_email,service.name AS service_name,custodian.email AS service_owner_email,d.detail FROM auth_activity a LEFT JOIN oa_operators p ON p.id=a.actor_id LEFT JOIN auth_admin_service_apps service ON a.actor_id='admin-service:'||service.id LEFT JOIN oa_operators custodian ON custodian.id=service.owner_id LEFT JOIN auth_activity_details d ON d.activity_id=a.id ORDER BY a.id DESC LIMIT 100`),
@@ -158,7 +161,7 @@ export async function sendInvitation(ctx,address) {
  if(ctx.mail)await ctx.mail({to:address,subject:`You are invited to ${branding.name}`,text:`Sign in to ${ctx.origin}${ctx.basePath??''}/signin with your email address to accept your invitation.`,html:`<p>You are invited to ${escapeHtml(branding.name)}. Sign in with your email address to accept.</p>`});
 }
 const ADMIN_ACTIONS=['/people/invite','/people/domain','/domains/add','/people/domain-rule','/people/suspend'];
-const OWNER_ACTIONS=['/people/role','/keys/stage','/keys/retire'];
+const OWNER_ACTIONS=['/people/reinvite','/people/role','/keys/stage','/keys/retire'];
 const domainOf=data=>{const domain=String(data.domain||'').trim().toLowerCase();if(!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)||domain.length>253)fail('invalid_domain');return domain;};
 export async function adminAction(ctx,request,path,data) {
  if(path==='/signout') {
@@ -173,6 +176,13 @@ export async function adminAction(ctx,request,path,data) {
  // rechecked with its authority by the write itself.
  requireLocalEmail(ctx,s);
  const guard=authority(ctx,s,owner?['owner']:['owner','admin']),g=guard.clause,ga=guard.args;
+ if(path==='/people/reinvite') {
+  const person=await reinvite(ctx,s,guard,data);
+  await audit(ctx,s.person_id,'person_reinvited',person.id);
+  await sendInvitation(ctx,person.email);
+  await emit(ctx,'person.invited',{type:'person',id:person.id,email:person.email},{name:person.name});
+  return json({ok:true},201);
+ }
  if(path==='/people/invite'&&(data.personalEmail||data.startLocal))return onboardingAction(ctx,request,'/onboarding/create',data);
  if(path==='/people/invite') {
   const address=email(data.email);if(!address||(!ctx.local && /\.(localhost|test|invalid)$/.test(address)))fail('invalid_email');

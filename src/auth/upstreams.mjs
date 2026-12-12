@@ -41,16 +41,18 @@ export function createUpstreams(ctx) {
   const binding=await one(ctx,'SELECT operator_id FROM oa_external_identities WHERE issuer=? AND subject=?',principal.issuer,principal.subject);if(binding.operator_id!==person.id)fail('upstream_binding_changed',403);
   const upstreamProofId=random();
   await run(ctx,'INSERT INTO auth_upstream_proofs(id,person_id,provider_id,issuer,subject,configuration_hash,verified_at,expires_at) VALUES(?,?,?,?,?,?,?,?)',upstreamProofId,person.id,principal.provider,principal.issuer,principal.subject,await configurationHash(provider),ctx.now(),Math.min(ctx.now()+SESSION_MAX_AGE,campaign?.campaign.cutover_at??Infinity));
-  if(person.status==='invited') {
+  // A restored binding is never enough to accept a new invitation.
+  const needsProof=person.status==='invited'&&await one(ctx,'SELECT 1 FROM oa_invitation_cancellations WHERE operator_id=?',person.id);
+  if(person.status==='invited'&&!needsProof) {
    const activated=await run(ctx,"UPDATE oa_operators SET status='active' WHERE id=? AND status='invited'",person.id);
    if(activated.meta.changes){await emit(ctx,'person.activated',{type:'person',id:person.id,email:person.email},{method:'upstream'});await evaluatePerson(ctx,person.id);}
    person=await one(ctx,"SELECT * FROM oa_operators WHERE id=? AND status='active'",person.id);
    if(!person)fail('account_unavailable',403);
   }
-  if(proven)await run(ctx,'INSERT INTO auth_emails(person_id,verified_at) VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET verified_at=excluded.verified_at',person.id,ctx.now());
+  if(proven&&!needsProof)await run(ctx,'INSERT INTO auth_emails(person_id,verified_at) VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET verified_at=excluded.verified_at',person.id,ctx.now());
   const proof=await one(ctx,'SELECT verified_at FROM auth_emails WHERE person_id=?',person.id);
   const login=await pendingAuthorizationLogin(ctx,request,returnTo);
-  if(!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||login?.reauthenticate) {
+  if(needsProof||!proof||ctx.now()-proof.verified_at>=EMAIL_MAX_AGE||login?.reauthenticate) {
    const browser=random();await sendProof(ctx,person,await hash(browser),['oidc','email'],returnTo,upstreamProofId);
    return {returnTo:login?`/signin?reproof=1&returnTo=${encodeURIComponent(returnPath(returnTo))}`:'/signin?reproof=1',cookie:cookie(ctx,bindingName(ctx),browser,900)};
   }

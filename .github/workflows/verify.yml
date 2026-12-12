@@ -123,6 +123,7 @@ jobs:
         run: pnpm run build
       - if: matrix.shard == 'app'
         run: |
+          pnpm run check:deployment-spec
           pnpm run typecheck
           pnpm run test:runtime
           pnpm run test:email-link
