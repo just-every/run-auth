@@ -14,7 +14,7 @@ import { isDisplayLanguage, previewLanguageCookie, type DisplayLanguage } from '
 import { displayCopy } from './ui/display-language'
 import { session } from './auth/core.mjs'
 import { FRAME_SOURCES, framedPage } from './auth/page-frame.mjs'
-import { mailOffOwnerSignIn, OWNER_SIGNIN_PATH } from './owner-signin.server'
+import { installationOwnerSignIn, OWNER_SIGNIN_PATH } from './owner-signin.server'
 
 const branding = brandingFor()
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -133,7 +133,7 @@ export async function authResponse(request: Request, original: Bindings, executi
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })
   return new Response(request.method === 'HEAD' ? null : brandingFor().styles, { headers: { ...privateHeaders, 'content-type': 'text/css; charset=utf-8' } })
  }
- if (path === OWNER_SIGNIN_PATH) return env.MAIL_PROVIDER === 'none' ? await mailOffOwnerSignIn(request, env, authConfig(env)) : devNotFound()
+ if (path === OWNER_SIGNIN_PATH) return installationOwnerSignIn(request, env, authConfig(env))
  const auth = identityAuth(env, allowDevSession, work => execution.waitUntil(work))
  if (ownsIdentity) return await auth.fetch(request) ?? devNotFound()
  if (!['GET', 'HEAD'].includes(request.method) && path !== '/setup') return new Response(null, { status: 405, headers: { ...privateHeaders, allow: 'GET, HEAD' } })

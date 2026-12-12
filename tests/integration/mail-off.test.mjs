@@ -15,16 +15,30 @@ function mintOwnerSignin(app) {
  return token;
 }
 
-test('mail off: sign-in mail is refused with mail_off and the owner signs in once with the rer signin link',async t=>{
- const app=await openApp({mailOff:true});t.after(()=>app.close());
- await app.claim();
- const requested=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL,returnTo:'/app'});
- assert.equal(requested.status,503);assert.equal((await requested.json()).error,'mail_off');
- await app.pause();const token=mintOwnerSignin(app);await app.resume();
- const confirm=await app.get(`/auth/owner-signin?token=${token}`);assert.equal(confirm.status,200);
- const signin=()=>fetch(app.origin+'/auth/owner-signin',{method:'POST',redirect:'manual',headers:{origin:app.origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token})});
- const signed=await signin();assert.equal(signed.status,303);assert.equal(signed.headers.get('location'),'/auth/owner-signin');
- const cookie=cookieOf(signed);assert.equal((await app.get('/auth/owner-signin',{cookie})).status,200);
- const session=await(await app.get('/auth/session',{cookie})).json();assert.equal(session.operator.email,app.vars.OWNER_EMAIL);assert.equal(session.operator.role,'owner');
- assert.equal((await signin()).status,400,'the link signs in once');
+test('a one-time owner grant opens the installation but grants no Auth access with mail off or the local outbox',async()=>{
+ for(const mailOff of [true,false]){
+  const app=await openApp({mailOff});
+  try {
+   await app.claim();
+   if(mailOff){
+    const requested=await app.post('/auth/identity/email/request',{email:app.vars.OWNER_EMAIL,returnTo:'/app'});
+    assert.equal(requested.status,503);assert.equal((await requested.json()).error,'mail_off');
+   }
+   const denied=await app.post('/auth/owner-signin',{});
+   assert.equal(denied.status,400);
+   assert.equal(denied.headers.get('set-cookie'),null);
+   assert.equal((await app.get('/auth/session')).status,401);
+   await app.pause();const token=mintOwnerSignin(app);await app.resume();
+   const confirm=await app.get(`/auth/owner-signin?token=${token}`);assert.equal(confirm.status,200);
+   const signin=()=>mailOff
+    ? fetch(app.origin+'/auth/owner-signin',{method:'POST',redirect:'manual',headers:{origin:app.origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token})})
+    : app.post('/auth/owner-signin',{token});
+   const signed=await signin();assert.equal(signed.status,303);assert.equal(signed.headers.get('location'),'/auth/owner-signin');
+   const cookie=cookieOf(signed);assert.equal((await app.get('/auth/owner-signin',{cookie})).status,200);
+   const session=await(await app.get('/auth/session',{cookie})).json();assert.equal(session.operator.email,app.vars.OWNER_EMAIL);assert.equal(session.operator.role,'owner');
+   assert.equal((await app.get('/api/auth/me',{cookie})).status,401);
+   assert.equal((await app.post('/auth/identity/passkeys/register/options',{},cookie)).status,401);
+   assert.equal((await signin()).status,400,'the link signs in once');
+  } finally {await app.close();}
+ }
 });
