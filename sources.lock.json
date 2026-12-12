@@ -164,7 +164,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "9aef0fbcb6bb6a8c8253030317d19cdeccc31dada27670f694df81a5095dc40e",
+      "sha256": "2ee00ccaaa27f5ef0dd5dd65b682234256dfe63b7dfa7eda0fb18772d22b0bbb",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -844,7 +844,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "2a10a0375bc9359827a8ec471f40d169f55bf2eb9fea37e8b12368d39bbb2124",
+      "sha256": "75f7532abc751573a51395158796a5328ce8c7c811bed6bde7d22fe6894cfca0",
       "executable": false
     },
     "packages/admin-python/pyproject.toml": {
@@ -944,7 +944,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "9f5426503e9f73fa5745b3e519235d100af4882b017ae7394d5cc873ef371579",
+      "sha256": "bdd73458177c6ab2db996d7903751466e8b40c8e5c86505937d07e19efdadd7a",
       "executable": false
     },
     "public/auth-assets/auth-ui.js": {
